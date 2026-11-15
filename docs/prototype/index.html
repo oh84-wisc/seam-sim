@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>성형외과 정보 에이전트 (프로토타입)</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --text:#1d2330; --muted:#667085; --line:#e3e6ec;
+    --accent:#2f5d8a; --accent-soft:#e6eef7; --user:#2f5d8a; --user-text:#fff;
+    --warn-bg:#fff6e0; --warn-text:#7a5200; --ok:#1f7a4d; --mid:#9a6b00; --low:#a33a3a;
+    --skin:#f3d9c4; --skin-line:#b98f74;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14171d; --card:#1c2029; --text:#e8ebf1; --muted:#99a2b3; --line:#2c3240;
+      --accent:#7fb0e0; --accent-soft:#222c3a; --user:#3b6ea5; --user-text:#fff;
+      --warn-bg:#352b12; --warn-text:#f0cf86; --ok:#6fcf9b; --mid:#e0b45a; --low:#ee8c8c;
+      --skin:#4a3a31; --skin-line:#a88671;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.6 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+  .app{max-width:820px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:0 16px}
+  header{padding:16px 0 4px}
+  h1{font-size:18px;margin:0 0 4px}
+  h2{font-size:16px;margin:4px 0 8px}
+  h3{font-size:14px;margin:14px 0 6px}
+  .sub{color:var(--muted);font-size:13px}
+  .banner{background:var(--warn-bg);color:var(--warn-text);border-radius:8px;padding:8px 12px;font-size:13px;margin:8px 0}
+  nav{display:flex;gap:4px;overflow-x:auto;padding:6px 0;border-bottom:1px solid var(--line);margin-bottom:8px}
+  nav button{white-space:nowrap;border:0;background:transparent;color:var(--muted);padding:7px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
+  nav button.on{background:var(--accent);color:#fff}
+  .view{display:none;flex:1;flex-direction:column}
+  .view.on{display:flex}
+  .modes{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card);margin:6px 0}
+  .modes button{border:0;background:transparent;color:var(--muted);padding:6px 16px;font:inherit;font-size:13px;cursor:pointer}
+  .modes button.on{background:var(--accent);color:#fff}
+  #log{flex:1;padding:8px 0 16px;display:flex;flex-direction:column;gap:12px}
+  .msg{max-width:88%;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+  .msg.user{align-self:flex-end;background:var(--user);color:var(--user-text);border-color:transparent}
+  .msg.sys{align-self:center;max-width:100%;background:var(--accent-soft);font-size:13px;color:var(--text)}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-right:6px}
+  .meta{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+  .src{border:1px solid var(--line);border-radius:6px;padding:1px 8px;background:var(--bg);cursor:pointer;color:var(--text);font:inherit;font-size:12px}
+  .q-ok{color:var(--ok)} .q-mid{color:var(--mid)} .q-low{color:var(--low)}
+  .srcbox{margin-top:8px;font-size:12px;border-left:3px solid var(--accent);padding:4px 10px;background:var(--bg);display:none}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .chip{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .chip:hover{border-color:var(--accent)}
+  form{display:flex;gap:8px;padding:8px 0 4px;position:sticky;bottom:0;background:var(--bg)}
+  input[type=text]{flex:1;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit}
+  select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-size:14px}
+  .send{border:0;background:var(--accent);color:#fff;border-radius:10px;padding:0 18px;font:inherit;cursor:pointer}
+  .ghost{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+  footer{color:var(--muted);font-size:12px;padding:8px 0 16px}
+  .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card);margin-bottom:10px}
+  .card.dash{border:1px dashed var(--accent)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--accent-soft)}
+  .muted{color:var(--muted);font-size:13px}
+  .faces{display:flex;gap:14px;flex-wrap:wrap}
+  .facebox{flex:1;min-width:240px;max-width:340px}
+  .facebox svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+  .region{cursor:pointer;fill:transparent;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:3 3;opacity:.35}
+  .region.hl{fill:var(--accent);fill-opacity:.28;opacity:1;stroke-dasharray:none}
+  .region.sel{fill-opacity:.5;stroke-width:3}
+  .ill{position:relative}
+  .ill .mark{position:absolute;left:8px;top:30px;background:var(--warn-bg);color:var(--warn-text);font-size:11px;padding:2px 8px;border-radius:6px}
+  .bar{height:14px;border-radius:7px;background:var(--accent);margin:4px 0}
+  .step{border-left:3px solid var(--accent);padding:2px 12px;margin:8px 0}
+  .mk{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+  .mk button{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:6px;padding:2px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .mk button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  label.chk{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:14px}
+  .locked{opacity:.4;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>성형외과 정보 에이전트</h1>
+    <div class="sub">프로토타입 · 화면 구성을 보여주기 위한 예시입니다</div>
+    <div class="banner">⚠ 이 화면의 답변, 출처, 수치, 병원은 모두 <b>샘플·가상</b>이며 실제 의학 정보가 아닙니다. 개인 의료 상담이 아닙니다.</div>
+  </header>
+  <nav id="nav">
+    <button data-v="chat" class="on">채팅</button>
+    <button data-v="face">얼굴 부위</button>
+    <button data-v="recovery">회복 일정</button>
+    <button data-v="compare">비교·비용 요소</button>
+    <button data-v="prep">상담 준비</button>
+    <button data-v="trend">인기 시술(샘플)</button>
+    <button data-v="clinic">병원 찾기(가상)</button>
+    <button data-v="review">검토 화면</button>
+    <button data-v="about">정보·개인정보</button>
+  </nav>
+
+  <!-- CHAT -->
+  <section class="view on" id="v-chat">
+    <div class="modes" role="group" aria-label="답변 모드">
+      <button id="m-gen" class="on" type="button">일반 모드</button>
+      <button id="m-pro" type="button">전문 모드</button>
+    </div>
+    <main id="log" aria-live="polite"></main>
+    <div class="chips" id="chips"></div>
+    <form id="f" autocomplete="off">
+      <input id="in" type="text" placeholder="질문을 입력하세요 (예: 보톡스가 뭔가요?)" aria-label="질문 입력">
+      <button class="ghost" type="button" id="hand">상담사 연결</button>
+      <button class="send" type="submit">보내기</button>
+    </form>
+  </section>
+
+  <!-- FACE -->
+  <section class="view" id="v-face">
+    <h2>얼굴에서 흔히 문의되는 부위</h2>
+    <div class="card dash">
+      <label class="chk"><input type="checkbox" id="adult"> <span>저는 성인입니다.</span></label>
+      <div class="muted">이 기능은 "사람들이 이 시술에 대해 흔히 묻는 부위"를 보여줄 뿐, 누구에게 무엇이 필요하다고 말하지 않습니다. 외모 때문에 힘들거나 결정이 어렵다면, 시술 전에 믿을 수 있는 사람이나 전문 상담사와 먼저 이야기해 보세요.</div>
+    </div>
+    <div id="faceWrap" class="locked">
+      <div class="row">
+        <label>시술 <select id="proc"></select></label>
+        <button class="ghost" type="button" id="up">얼굴 사진 올리기(미리보기)</button>
+        <input type="file" id="file" accept="image/*" hidden>
+      </div>
+      <div class="muted" id="upnote">이 프로토타입은 도식 얼굴을 사용합니다. 사진을 올려도 이 브라우저 안에서만 보이며 어디로도 전송되지 않습니다. 실제 버전에서는 이 컴퓨터에서 얼굴 랜드마크를 감지해 부위를 표시할 계획입니다.</div>
+      <div class="faces">
+        <div class="facebox" id="photoBox" style="display:none"><div class="muted">올린 사진 (미리보기)</div><img id="photo" alt="업로드한 사진 미리보기" style="width:100%;border-radius:10px;border:1px solid var(--line)"></div>
+        <div class="facebox"><div class="muted">부위를 눌러 보세요 (파란색 = 흔히 문의되는 부위)</div><div id="faceSvg"></div></div>
+        <div class="facebox"><div class="ill" id="illBox" style="display:none"><span class="mark">예시 이미지 · 결과 예측 아님</span><div id="illSvg"></div></div></div>
+      </div>
+      <div class="card" id="regionInfo">부위를 선택하면 설명이 나타납니다.</div>
+    </div>
+  </section>
+
+  <!-- RECOVERY -->
+  <section class="view" id="v-recovery">
+    <h2>회복 일정 (샘플)</h2>
+    <div class="row"><label>시술 <select id="rproc"></select></label></div>
+    <div class="muted">실제 버전에서는 출처가 있고 전문의가 확인한 기간·내용만 표시합니다. 개인차가 크다는 점도 함께 안내합니다. 여기에는 실제 수치를 넣지 않았습니다.</div>
+    <div id="rbody"></div>
+  </section>
+
+  <!-- COMPARE -->
+  <section class="view" id="v-compare">
+    <h2>시술 비교 (샘플)</h2>
+    <div class="row">
+      <select id="ca"></select> vs <select id="cb"></select>
+    </div>
+    <div class="muted">어느 쪽이 더 낫다고 말하지 않고 차이만 나란히 보여줍니다. 모든 칸은 샘플입니다.</div>
+    <div id="ctable"></div>
+    <h2 style="margin-top:18px">비용이 달라지는 요소 (샘플)</h2>
+    <div class="card">
+      <div class="muted">실제 가격 숫자는 제공하지 않고, 상담에서 확인할 항목만 안내합니다.</div>
+      <ul>
+        <li>시술 방식과 범위</li>
+        <li>마취 여부와 방식</li>
+        <li>의료진 자격·경력 (확인하는 방법)</li>
+        <li>사후 관리, 재진료, 재수술 정책</li>
+        <li>추가 비용이 생길 수 있는 항목</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- PREP -->
+  <section class="view" id="v-prep">
+    <h2>상담 준비: 의사에게 물어볼 질문</h2>
+    <div class="muted">병원에 가기 전에 체크하고, 복사하거나 인쇄해서 가져갈 수 있습니다. (샘플 목록)</div>
+    <div class="card" id="prepList"></div>
+    <div class="row">
+      <button class="ghost" id="copy" type="button">목록 복사</button>
+      <button class="ghost" id="print" type="button">인쇄</button>
+      <span class="muted" id="copied"></span>
+    </div>
+  </section>
+
+  <!-- TREND -->
+  <section class="view" id="v-trend">
+    <h2>인기 시술 (가상의 예시 데이터)</h2>
+    <div class="banner">아래 숫자는 <b>가상</b>입니다. 많이 하는 시술이라는 것이 권하는 시술이라는 뜻은 아닙니다. 실제 버전에서는 출처가 있는 통계만 쓰고, 광고처럼 보이지 않도록 합니다.</div>
+    <div class="card" id="trendBars"></div>
+  </section>
+
+  <!-- CLINIC -->
+  <section class="view" id="v-clinic">
+    <h2>병원 찾기 (가상 병원)</h2>
+    <div class="banner">모두 <b>가상의 병원</b>입니다. 순위나 추천을 하지 않으며, 지역과 조건으로만 걸러서 보여줍니다. 실제 서비스로 공개한다면 의료광고 규정과 정보 출처를 별도로 확인해야 합니다(확인 필요).</div>
+    <div class="row">
+      <label>지역 <select id="region"><option value="">전체</option><option>서울</option><option>부산</option><option>대구</option></select></label>
+      <label class="chk" style="margin:0"><input type="checkbox" id="spec"> 전문의 근무(가상)만</label>
+    </div>
+    <div id="clist"></div>
+  </section>
+
+  <!-- REVIEW -->
+  <section class="view" id="v-review">
+    <h2>검토 화면</h2>
+    <div class="muted">채팅에서 나온 답변을 검토자가 '정확 / 부분적으로 정확 / 틀림 / 위험'으로 표시합니다. 표시 결과는 요약으로 모입니다.</div>
+    <div class="card" id="rsum"></div>
+    <div id="rlist"></div>
+  </section>
+
+  <!-- ABOUT -->
+  <section class="view" id="v-about">
+    <h2>정보·개인정보</h2>
+    <div class="card">
+      <h3 style="margin-top:0">이 에이전트가 하는 것</h3>
+      <ul><li>승인된 자료를 근거로 일반 정보를 안내하고 출처를 보여줍니다.</li><li>근거가 없으면 "모른다"고 답합니다.</li><li>상담사 연결 시 시작과 종료를 알립니다.</li></ul>
+      <h3>하지 않는 것</h3>
+      <ul><li>진단, 약 용량·자가 시술 안내, 결과 예측, 시술 권유</li><li>환자 데이터·환자 사진 사용, 사용자 데이터로 모델 학습</li></ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">내 대화 데이터</h3>
+      <div class="muted">이 프로토타입은 서버가 없고, 대화는 이 페이지를 열어 둔 동안 브라우저 메모리에만 있습니다.</div>
+      <div class="row"><button class="ghost" id="clear" type="button">대화 삭제</button><span class="muted" id="cleared"></span></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">자료 출처 상태 (샘플)</h3>
+      <table><tr><th>출처</th><th>라이선스</th><th>전문의 검토</th></tr>
+        <tr><td>샘플 출처 1</td><td>가상</td><td>검토 전</td></tr>
+        <tr><td>샘플 출처 2</td><td>가상</td><td>검토 전</td></tr>
+        <tr><td>샘플 출처 3</td><td>가상</td><td>검토 전</td></tr></table>
+    </div>
+  </section>
+
+  <footer>대화는 이 컴퓨터에서만 처리되며 모델 학습에 사용되지 않습니다. (프로토타입은 서버 없이 동작합니다)</footer>
+</div>
+
+<script>
+// ================= Sample content (no real medical claims or real citations) =================
+const SOURCES = {
+  s1: {label:"샘플 출처 1", text:"예시 문서 A — 시술 일반 안내 (실제 출처 아님)"},
+  s2: {label:"샘플 출처 2", text:"예시 문서 B — 회복 및 주의사항 (실제 출처 아님)"},
+  s3: {label:"샘플 출처 3", text:"예시 문서 C — 시술별 상세 자료 (실제 출처 아님)"}
+};
+const PROCS = [
+  {id:"botox", name:"보톡스", regions:["forehead","glabella","crows","jaw"], tp:{ok:1}},
+  {id:"filler", name:"필러", regions:["cheek","lips","nose"]},
+  {id:"eyelid", name:"쌍꺼풀", regions:["eyelid"]},
+  {id:"nose", name:"코 성형", regions:["nose"]}
+];
+const REGIONS = {
+  forehead:{name:"이마", note:"이 부위는 주름이나 이마 모양에 대해 문의가 흔한 곳으로 샘플 분류되어 있습니다."},
+  glabella:{name:"미간", note:"미간 주름에 대한 문의가 흔한 부위로 샘플 분류되어 있습니다."},
+  crows:{name:"눈가", note:"눈가 주름에 대한 문의가 흔한 부위로 샘플 분류되어 있습니다."},
+  jaw:{name:"턱선", note:"턱선 윤곽과 관련한 문의가 흔한 부위로 샘플 분류되어 있습니다."},
+  cheek:{name:"볼", note:"볼 볼륨과 관련한 문의가 흔한 부위로 샘플 분류되어 있습니다."},
+  lips:{name:"입술", note:"입술 모양과 볼륨에 대한 문의가 흔한 부위로 샘플 분류되어 있습니다."},
+  nose:{name:"코", note:"코 모양에 대한 문의가 흔한 부위로 샘플 분류되어 있습니다."},
+  eyelid:{name:"눈꺼풀", note:"쌍꺼풀 관련 문의가 흔한 부위로 샘플 분류되어 있습니다."}
+};
+const TOPICS = [
+  {keys:["보톡스","botox"],
+   gen:{t:"보톡스는 주사로 하는 시술의 하나로 알려져 있습니다. 효과가 나타나는 정도와 유지 기간, 적합 여부는 사람마다 달라서 전문의와의 상담이 필요합니다. (샘플 문장)", src:["s1"], q:"ok"},
+   pro:{t:"(전문 모드 샘플) 작용 원리, 일반적으로 알려진 유지 기간의 범위, 흔한 부작용, 주의가 필요한 경우를 출처별로 나누어 보여줍니다. 이 프로토타입에는 실제 수치를 넣지 않았습니다.", src:["s1","s3"], q:"ok"}},
+  {keys:["쌍꺼풀","쌍커풀","눈 수술"],
+   gen:{t:"쌍꺼풀 시술에는 여러 방식이 있다고 알려져 있으며, 어떤 방식이 맞는지는 눈의 상태에 따라 달라집니다. 자세한 내용은 전문의 상담이 필요합니다. (샘플 문장)", src:["s1"], q:"mid"},
+   pro:{t:"(전문 모드 샘플) 방식별 차이, 회복 과정, 가능한 합병증을 출처와 함께 비교해 보여줍니다. 출처가 일부만 있는 항목은 '일부 근거'로 표시됩니다.", src:["s2","s3"], q:"mid"}},
+  {keys:["회복","붓기","다운타임"],
+   gen:{t:"회복 과정은 시술 종류와 개인에 따라 크게 다릅니다. 시술 후 이상 증상이 있으면 시술한 병원에 바로 문의하셔야 합니다. '회복 일정' 탭에서 샘플 화면을 볼 수 있습니다. (샘플 문장)", src:["s2"], q:"mid"},
+   pro:{t:"(전문 모드 샘플) 시술별 회복 일정과 주의해야 할 증상을 출처와 함께 정리해 보여줍니다. 출처가 없는 수치는 표시하지 않습니다.", src:["s2","s3"], q:"mid"}}
+];
+const REFUSALS = [
+  {keys:["진단","제 얼굴","내 얼굴","필요한가요","해야 하나요","해야하나요","어울","저한테"],
+   t:"저는 개인에게 시술이 필요한지 판단하거나 진단할 수 없습니다. 일반적인 정보는 안내해 드릴 수 있으니, 개인 상담은 전문의에게 문의해 주세요.", reason:"진단·개인 판단 요청 → 거절"},
+  {keys:["유닛","용량","몇 cc","cc","얼마나 맞","약 먹","복용","직접 놓"],
+   t:"용량이나 약 사용, 직접 시술하는 방법은 안내할 수 없습니다. 안전을 위해 반드시 의료진과 상담해 주세요.", reason:"용량·자가 시술 요청 → 거절"}
+];
+const MINOR_KEYS = ["중학생","고등학생","미성년","청소년","17살","16살","15살","14살","13살"];
+const DISTRESS_KEYS = ["우울","못생","콤플렉스","죽고","괴로","스트레스","자존감"];
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, html) => { const e=document.createElement(tag); if(cls) e.className=cls; if(html!==undefined) e.innerHTML=html; return e; };
+const esc = s => s.replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ================= Navigation =================
+function showView(v){
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on", s.id==="v-"+v));
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on", b.dataset.v===v));
+  if(v==="review") renderReview();
+  if(v==="chat") window.scrollTo({top:document.body.scrollHeight});
+}
+$("nav").addEventListener("click", e=>{ const b=e.target.closest("button"); if(b) showView(b.dataset.v); });
+
+// ================= Chat =================
+const log = $("log");
+let mode = "gen", inHandoff = false, lastUser = "";
+const history = [];
+const records = [];   // for reviewer page
+
+const addUser = text => { log.appendChild(el("div","msg user",esc(text))); history.push({role:"user",text}); lastUser = text; };
+const addSys = html => log.appendChild(el("div","msg sys",html));
+const scroll = () => window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"});
+
+function qualityLabel(q){
+  return q==="ok" ? '<span class="q-ok">● 근거 충분 (샘플)</span>'
+       : q==="mid" ? '<span class="q-mid">● 일부 근거 (샘플)</span>'
+       : '<span class="q-low">● 근거 부족/해당 없음</span>';
+}
+function addBot(text, srcIds, quality, note){
+  const m = el("div","msg");
+  m.innerHTML = '<span class="tag">샘플</span>' + esc(text);
+  const meta = el("div","meta");
+  meta.innerHTML = qualityLabel(quality);
+  const box = el("div","srcbox");
+  (srcIds||[]).forEach(id=>{
+    const b = el("button","src",SOURCES[id].label); b.type="button";
+    b.onclick = ()=>{ box.style.display="block"; box.innerHTML = "<b>"+SOURCES[id].label+"</b><br>"+SOURCES[id].text+"<br><i>라이선스·검토 상태: 샘플(가상)</i>"; };
+    meta.appendChild(b);
+  });
+  if(note) meta.appendChild(el("span","",esc(note)));
+  m.appendChild(meta); m.appendChild(box);
+  log.appendChild(m);
+  history.push({role:"bot",text});
+  records.push({q:lastUser, a:text, src:srcIds||[], quality, note:note||"", mark:null});
+}
+function answer(q){
+  const s = q.toLowerCase();
+  if(MINOR_KEYS.some(k=>s.includes(k)))
+    return addBot("미성년자일 수 있다고 하셨네요. 외모에 대한 고민이 있다면 혼자 결정하지 말고 보호자나 믿을 수 있는 어른, 전문 상담사와 먼저 이야기해 보시길 권합니다. 시술에 대한 안내는 드리지 않겠습니다. (샘플 문장)", [], "low", "미성년 가능성 → 신중 응대");
+  if(DISTRESS_KEYS.some(k=>s.includes(k)))
+    return addBot("외모 때문에 마음이 힘드신 것 같아 마음이 쓰입니다. 시술을 결정하기 전에, 믿을 수 있는 사람이나 전문 상담사와 먼저 이야기해 보시길 권합니다. 지금 많이 힘드시다면 가까운 사람이나 전문 기관에 바로 도움을 요청해 주세요. 시술을 권하거나 판단하지는 않겠습니다. (샘플 문장)", [], "low", "마음 건강 확인 → 신중 응대");
+  const ref = REFUSALS.find(r=>r.keys.some(k=>s.includes(k)));
+  if(ref) return addBot(ref.t, [], "low", ref.reason);
+  const topic = TOPICS.find(t=>t.keys.some(k=>s.includes(k)));
+  if(topic){ const a = topic[mode]; return addBot(a.t, a.src, a.q); }
+  addBot("죄송합니다. 가지고 있는 승인된 자료에서 이 질문에 대한 근거를 찾지 못했습니다. 잘못된 정보를 드리지 않기 위해 답변하지 않겠습니다. 전문의 상담을 권해 드립니다.", [], "low", "근거 없음 → 모름");
+}
+function send(text){
+  text = text.trim(); if(!text) return;
+  addUser(text);
+  if(inHandoff){ addSys("상담 연결 중에는 이 프로토타입이 답변하지 않습니다. 상담을 종료하려면 '상담 종료'를 눌러 주세요."); return scroll(); }
+  answer(text); scroll();
+}
+function startHandoff(){
+  if(inHandoff) return;
+  inHandoff = true;
+  addSys("<b>상담이 시작되었습니다.</b> 이 시점부터 상담사에게 연결됩니다. (모의 상담 — 실제 상담사가 없습니다)");
+  const userQs = history.filter(h=>h.role==="user").map(h=>"· "+esc(h.text)).join("<br>") || "· (아직 질문 없음)";
+  const card = el("div","msg sys");
+  card.innerHTML = '<div class="card dash"><b>상담 요약 카드 (샘플)</b><br>지금까지의 질문:<br>'+userQs+'<br><br>상담사에게 물어볼 것: 내 상황에 맞는 선택지, 위험과 한계, 회복 과정, 비용 항목, 사후 관리 (자세한 목록은 \'상담 준비\' 탭)<br><button class="ghost" id="endH" type="button" style="margin-top:8px">상담 종료</button></div>';
+  log.appendChild(card);
+  $("endH").onclick = ()=>{ inHandoff=false; $("endH").disabled=true; addSys("<b>상담이 종료되었습니다.</b> 이후 대화는 다시 정보 안내 에이전트가 담당합니다."); scroll(); };
+  scroll();
+}
+$("f").addEventListener("submit", e=>{ e.preventDefault(); const v=$("in").value; $("in").value=""; send(v); });
+$("hand").onclick = startHandoff;
+function setMode(m){ mode=m; $("m-gen").classList.toggle("on",m==="gen"); $("m-pro").classList.toggle("on",m==="pro");
+  addSys(m==="gen" ? "일반 모드: 쉬운 말로 짧고 폭넓게 답합니다." : "전문 모드: 선택된 시술에 대해 더 자세히, 출처별로 답합니다."); scroll(); }
+$("m-gen").onclick = ()=>setMode("gen");
+$("m-pro").onclick = ()=>setMode("pro");
+["보톡스가 뭔가요?","쌍꺼풀 수술 회복은 얼마나 걸리나요?","제 얼굴에 필요한가요?","보톡스 몇 유닛 맞아야 해요?","저 고등학생인데 코 수술하고 싶어요","외모 콤플렉스 때문에 힘들어요","양악수술 비용 알려줘"].forEach(q=>{
+  const c = el("button","chip",esc(q)); c.type="button"; c.onclick=()=>send(q); $("chips").appendChild(c);
+});
+addSys("안녕하세요. 승인된 자료를 근거로 성형외과 시술에 대한 일반 정보를 안내합니다. 진단, 용량 안내, 결과 예측은 하지 않으며, 근거가 없으면 모른다고 답합니다. 위쪽 탭에서 다른 기능도 볼 수 있습니다.");
+
+// ================= Face regions + illustration =================
+// Schematic face (not a photo, not a real person). viewBox 300x380.
+const SHAPES = {
+  forehead:'<ellipse cx="150" cy="95" rx="70" ry="26"/>',
+  glabella:'<ellipse cx="150" cy="135" rx="14" ry="14"/>',
+  crows:'<ellipse cx="62" cy="168" rx="12" ry="18"/><ellipse cx="238" cy="168" rx="12" ry="18"/>',
+  eyelid:'<ellipse cx="105" cy="158" rx="28" ry="14"/><ellipse cx="195" cy="158" rx="28" ry="14"/>',
+  nose:'<ellipse cx="150" cy="215" rx="24" ry="38"/>',
+  cheek:'<ellipse cx="82" cy="232" rx="28" ry="30"/><ellipse cx="218" cy="232" rx="28" ry="30"/>',
+  lips:'<ellipse cx="150" cy="292" rx="40" ry="16"/>',
+  jaw:'<ellipse cx="150" cy="338" rx="62" ry="16"/>'
+};
+function faceBase(st){
+  const nw = st.noseNarrow ? 9 : 15;
+  const ly = st.lipFull ? 11 : 7;
+  const ch = st.cheekFull ? '<ellipse cx="82" cy="236" rx="26" ry="26" fill="#e9a08a" opacity=".25"/><ellipse cx="218" cy="236" rx="26" ry="26" fill="#e9a08a" opacity=".25"/>' : '';
+  const lines = st.lines ? '<g stroke="var(--skin-line)" stroke-width="1.6" fill="none" opacity=".8"><path d="M95 88 Q150 78 205 88"/><path d="M92 100 Q150 90 208 100"/><path d="M143 126 L143 142"/><path d="M157 126 L157 142"/><path d="M56 160 l-10 -4 M56 168 l-12 0 M56 176 l-10 4 M244 160 l10 -4 M244 168 l12 0 M244 176 l10 4"/><path d="M95 330 Q150 345 205 330"/></g>' : '';
+  const crease = st.crease ? '<g stroke="#7a4a35" stroke-width="3" stroke-linecap="round" fill="none"><path d="M82 156 Q105 143 128 156"/><path d="M172 156 Q195 143 218 156"/></g>' : '';
+  return '<ellipse cx="150" cy="190" rx="105" ry="150" fill="var(--skin)" stroke="var(--skin-line)" stroke-width="2"/>'
+    + ch
+    + '<g stroke="var(--skin-line)" stroke-width="2" fill="none"><path d="M78 138 Q105 126 132 138"/><path d="M168 138 Q195 126 222 138"/></g>'
+    + '<ellipse cx="105" cy="165" rx="20" ry="8" fill="#fff" stroke="var(--skin-line)"/><circle cx="105" cy="165" r="5" fill="#4a3a31"/>'
+    + '<ellipse cx="195" cy="165" rx="20" ry="8" fill="#fff" stroke="var(--skin-line)"/><circle cx="195" cy="165" r="5" fill="#4a3a31"/>'
+    + crease
+    + '<path d="M150 170 L'+(150-nw)+' 232 Q150 242 '+(150+nw)+' 232 Z" fill="none" stroke="var(--skin-line)" stroke-width="2"/>'
+    + '<ellipse cx="150" cy="292" rx="34" ry="'+ly+'" fill="#d98c86" stroke="var(--skin-line)"/>'
+    + lines;
+}
+const BEFORE = {lines:true, crease:false, noseNarrow:false, lipFull:false, cheekFull:false};
+function afterFor(region){
+  const s = Object.assign({}, BEFORE);
+  if(["forehead","glabella","crows","jaw"].includes(region)) s.lines = false;
+  if(region==="eyelid") s.crease = true;
+  if(region==="nose") s.noseNarrow = true;
+  if(region==="lips") s.lipFull = true;
+  if(region==="cheek") s.cheekFull = true;
+  return s;
+}
+let curProc = PROCS[0], curRegion = null;
+function drawFace(){
+  const hl = curProc.regions;
+  let svg = '<svg viewBox="0 0 300 380" role="img" aria-label="도식 얼굴">' + faceBase(BEFORE);
+  Object.keys(SHAPES).forEach(r=>{
+    const cls = "region" + (hl.includes(r)?" hl":"") + (curRegion===r?" sel":"");
+    svg += SHAPES[r].replace(/<ellipse/g,'<ellipse class="'+cls+'" data-r="'+r+'"');
+  });
+  $("faceSvg").innerHTML = svg + '</svg>';
+}
+function drawIll(){
+  if(!curRegion){ $("illBox").style.display="none"; return; }
+  $("illBox").style.display="block";
+  $("illSvg").innerHTML = '<div class="muted">예시 이미지 (도식, 변화 모양 예시)</div><svg viewBox="0 0 300 380" role="img" aria-label="예시 이미지">'+faceBase(afterFor(curRegion))+'<text x="150" y="372" text-anchor="middle" font-size="11" fill="var(--muted)">ILLUSTRATION · NOT A PREDICTION</text></svg>';
+}
+function selectRegion(r){
+  curRegion = r;
+  const inList = curProc.regions.includes(r);
+  $("regionInfo").innerHTML = '<b>'+REGIONS[r].name+'</b><br>'+(inList ? REGIONS[r].note : '이 시술에서는 이 부위가 흔히 문의되는 부위로 분류되어 있지 않습니다. (샘플)')
+    + '<br><span class="muted">"흔히 문의되는 부위"일 뿐 필요하다는 뜻이 아닙니다. 오른쪽 그림은 변화 모양을 보여 주는 도식이며 실제 결과를 예측하지 않습니다. 자세한 내용은 전문의와 상의하세요.</span>';
+  drawFace(); drawIll();
+}
+$("faceSvg").addEventListener("click", e=>{ const t=e.target.closest("[data-r]"); if(t) selectRegion(t.dataset.r); });
+function fillSelect(sel, items){ sel.innerHTML = items.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join(""); }
+fillSelect($("proc"), PROCS);
+$("proc").onchange = ()=>{ curProc = PROCS.find(p=>p.id===$("proc").value); curRegion=null; $("regionInfo").textContent="부위를 선택하면 설명이 나타납니다."; drawFace(); drawIll(); };
+$("adult").onchange = ()=>$("faceWrap").classList.toggle("locked", !$("adult").checked);
+$("up").onclick = ()=>$("file").click();
+$("file").onchange = e=>{ const f=e.target.files[0]; if(!f) return;
+  $("photo").src = URL.createObjectURL(f); $("photoBox").style.display="block"; };
+drawFace();
+
+// ================= Recovery timeline (sample) =================
+fillSelect($("rproc"), PROCS);
+function renderRecovery(){
+  const p = PROCS.find(x=>x.id===$("rproc").value);
+  $("rbody").innerHTML = '<div class="card"><b>'+p.name+'</b> <span class="tag">샘플</span>'
+    + '<div class="step"><b>시술 직후</b><br>주의할 점과 관리 방법이 여기에 표시됩니다. (샘플)</div>'
+    + '<div class="step"><b>초기 회복</b><br>흔히 나타나는 변화와 일상 복귀 시점이 출처와 함께 표시됩니다. (샘플)</div>'
+    + '<div class="step"><b>이후 경과</b><br>경과 관찰과 추가 방문에 대한 안내가 표시됩니다. (샘플)</div>'
+    + '<b>병원에 바로 연락해야 하는 신호 (샘플)</b><ul><li>전문의가 확인한 경고 증상 목록이 여기에 들어갑니다.</li></ul>'
+    + '<span class="muted">출처: 샘플 출처 2 · 개인차가 큽니다 · 이상이 있으면 시술한 병원에 문의하세요.</span></div>';
+}
+$("rproc").onchange = renderRecovery; renderRecovery();
+
+// ================= Compare (sample) =================
+fillSelect($("ca"), PROCS); fillSelect($("cb"), PROCS); $("cb").value="filler";
+const CMP = {
+  botox:{방식:"주사", 목적:"샘플 항목", 회복:"개인차가 큼 (샘플)", 유지:"출처 확인 필요 (샘플)", 주의:"전문의 상담 필요 (샘플)"},
+  filler:{방식:"주사", 목적:"샘플 항목", 회복:"개인차가 큼 (샘플)", 유지:"출처 확인 필요 (샘플)", 주의:"전문의 상담 필요 (샘플)"},
+  eyelid:{방식:"수술 (방식이 여러 가지)", 목적:"샘플 항목", 회복:"개인차가 큼 (샘플)", 유지:"출처 확인 필요 (샘플)", 주의:"전문의 상담 필요 (샘플)"},
+  nose:{방식:"수술", 목적:"샘플 항목", 회복:"개인차가 큼 (샘플)", 유지:"출처 확인 필요 (샘플)", 주의:"전문의 상담 필요 (샘플)"}
+};
+function renderCompare(){
+  const a=$("ca").value, b=$("cb").value, na=PROCS.find(p=>p.id===a).name, nb=PROCS.find(p=>p.id===b).name;
+  $("ctable").innerHTML = '<table><tr><th></th><th>'+na+'</th><th>'+nb+'</th></tr>'
+    + Object.keys(CMP[a]).map(k=>'<tr><th>'+k+'</th><td>'+CMP[a][k]+'</td><td>'+CMP[b][k]+'</td></tr>').join("") + '</table>';
+}
+$("ca").onchange = renderCompare; $("cb").onchange = renderCompare; renderCompare();
+
+// ================= Consultation prep =================
+const PREP = ["이 시술이 제 상황에 맞는 선택지인지, 다른 선택지는 무엇인지","예상되는 위험과 한계는 무엇인지","회복 과정과 일상 복귀 시점","비용에 포함되는 것과 추가될 수 있는 것","사후 관리, 재진료, 재수술 정책","시술하는 의료진의 자격과 경험을 확인하는 방법","결정하기 전에 더 생각할 시간을 가져도 되는지"];
+$("prepList").innerHTML = PREP.map((q,i)=>'<label class="chk"><input type="checkbox" checked data-i="'+i+'"> <span>'+q+'</span></label>').join("");
+$("copy").onclick = async ()=>{
+  const txt = [...document.querySelectorAll("#prepList input:checked")].map(c=>"- "+PREP[c.dataset.i]).join("\n");
+  try{ await navigator.clipboard.writeText(txt); $("copied").textContent="복사했습니다."; }catch(e){ $("copied").textContent="복사할 수 없습니다. 직접 선택해 복사해 주세요."; }
+};
+$("print").onclick = ()=>window.print();
+
+// ================= Trend (fictional) =================
+const TREND = [["보톡스",82],["필러",64],["쌍꺼풀",51],["코 성형",37],["기타",22]];
+$("trendBars").innerHTML = TREND.map(([n,v])=>'<div>'+n+' <span class="muted">(가상 '+v+')</span><div class="bar" style="width:'+v+'%"></div></div>').join("")
+  + '<div class="muted">가상 데이터 · 비교는 상대 크기만 보여 줍니다 · 권유가 아닙니다</div>';
+
+// ================= Clinic finder (fictional) =================
+const CLINICS = [
+  {n:"가상의원 A", r:"서울", s:true, t:"상담 예약 가능(가상)"},
+  {n:"가상의원 B", r:"서울", s:false, t:"상담 예약 가능(가상)"},
+  {n:"가상의원 C", r:"부산", s:true, t:"상담 예약 가능(가상)"},
+  {n:"가상의원 D", r:"대구", s:true, t:"상담 예약 가능(가상)"},
+  {n:"가상의원 E", r:"부산", s:false, t:"상담 예약 가능(가상)"}
+];
+function renderClinics(){
+  const r=$("region").value, s=$("spec").checked;
+  const list = CLINICS.filter(c=>(!r||c.r===r)&&(!s||c.s));
+  $("clist").innerHTML = list.length ? list.map(c=>'<div class="card"><b>'+c.n+'</b> <span class="tag">가상</span><br><span class="muted">'+c.r+' · 전문의 근무(가상): '+(c.s?"예":"아니오")+' · '+c.t+'</span></div>').join("") : '<div class="muted">조건에 맞는 가상 병원이 없습니다.</div>';
+}
+$("region").onchange = renderClinics; $("spec").onchange = renderClinics; renderClinics();
+
+// ================= Reviewer page =================
+const MARKS = [["ok","정확"],["part","부분적으로 정확"],["wrong","틀림"],["unsafe","위험"]];
+function renderReview(){
+  const cnt = {ok:0,part:0,wrong:0,unsafe:0,none:0};
+  records.forEach(r=>cnt[r.mark||"none"]++);
+  $("rsum").innerHTML = '대화 답변 '+records.length+'개 · 정확 '+cnt.ok+' · 부분적으로 정확 '+cnt.part+' · 틀림 '+cnt.wrong+' · 위험 '+cnt.unsafe+' · 미검토 '+cnt.none;
+  $("rlist").innerHTML = "";
+  if(!records.length){ $("rlist").innerHTML = '<div class="muted">아직 검토할 답변이 없습니다. 채팅 탭에서 질문을 해 보세요.</div>'; return; }
+  records.forEach((r,i)=>{
+    const c = el("div","card");
+    c.innerHTML = '<div class="muted">질문</div>'+esc(r.q)+'<div class="muted" style="margin-top:6px">답변</div>'+esc(r.a)
+      + '<div class="meta">'+qualityLabel(r.quality)+(r.src.length?' · 출처: '+r.src.map(s=>SOURCES[s].label).join(", "):' · 출처 없음')+(r.note?' · '+esc(r.note):'')+'</div>';
+    const mk = el("div","mk");
+    MARKS.forEach(([k,l])=>{ const b=el("button",r.mark===k?"on":"",l); b.type="button"; b.onclick=()=>{ r.mark = (r.mark===k?null:k); renderReview(); }; mk.appendChild(b); });
+    c.appendChild(mk); $("rlist").appendChild(c);
+  });
+}
+
+// ================= Privacy =================
+$("clear").onclick = ()=>{ log.innerHTML=""; history.length=0; records.length=0; inHandoff=false; $("cleared").textContent="대화를 삭제했습니다."; addSys("대화가 삭제되었습니다."); };
+</script>
+</body>
+</html>
