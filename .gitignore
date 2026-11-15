@@ -1,0 +1,46 @@
+# Secrets
+.env
+.env.*
+*.key
+secrets/
+
+# Logs and user data (stay local)
+logs/
+*.log
+conversations/
+uploads/
+
+# Photos and generated images (never commit faces)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+photos/
+faces/
+
+# Ratings and result data
+ratings*.json
+results/
+sim/data/
+sim/results/
+
+# Model weights
+sim/models/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.bin
+*.task
+
+# Build, env, editor
+.venv/
+venv/
+node_modules/
+__pycache__/
+dist/
+build/
+.DS_Store
+.idea/
+.vscode/

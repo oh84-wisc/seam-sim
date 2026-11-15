@@ -1,0 +1,5 @@
+{
+  "_note": "NOT frozen (spec 4.2, 7.3). Informational automatic flags only; the human flag decides. Tuned after the first 25 rated cells; final values go in the report. Faces are AI-generated.",
+  "drift_flag_threshold": 6.0,
+  "noop_threshold": 1.0
+}

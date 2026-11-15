@@ -1,0 +1,7 @@
+{
+  "_note": "FROZEN with procedures.json at S5a (spec 4.2 step 4, section 10). Do not edit after FROZEN.txt exists. Faces are AI-generated.",
+  "min_mean_each_score": 3.0,
+  "max_flag_rate": 0.20,
+  "max_median_gen_seconds": 180,
+  "tie_margin": 0.5
+}

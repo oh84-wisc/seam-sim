@@ -1,0 +1,908 @@
+{
+  "_note": "Faces are AI-generated (base SDXL, local). Status candidate = awaiting the owner's S2 gate.",
+  "faces": [
+    {
+      "id": "F-01",
+      "status": "approved",
+      "prompt": "professional studio portrait photograph of a woman age 30s, light skin, oval face shape, an average build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head",
+      "generation_seed": 1101,
+      "edit_seed": 2101,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "woman",
+        "age_band": "30s",
+        "skin_tone": "light",
+        "build": "average",
+        "face_shape": "oval",
+        "glasses": false
+      },
+      "reproducible": true,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.025969941148935,
+      "raw_path": "data/raw/F-01.png",
+      "generation_seconds": 84.3,
+      "generated_at": "2026-11-10T16:58:55",
+      "repro_mean_abs_diff": 0.0,
+      "prompt_terms": {
+        "template": "v1",
+        "build": "an average build",
+        "face_shape": "oval face shape",
+        "skin_tone": "light",
+        "age_extra": ""
+      },
+      "intended": {
+        "face_shape": "oval",
+        "build": "average"
+      },
+      "observed": {
+        "face_shape": "oval",
+        "build": "average",
+        "note": "planner's read of the images, accepted by the owner at the S2 gate (2026-11-10); intended vs observed differ where the generator did not render the intended shape or build",
+        "_who": "owner accepted at the S2 gate"
+      }
+    },
+    {
+      "id": "F-02",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of a man age 40s, medium skin, round face shape, a fuller build with softer cheeks, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head",
+      "generation_seed": 1102,
+      "edit_seed": 2102,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "40s",
+        "skin_tone": "medium",
+        "build": "fuller",
+        "face_shape": "round",
+        "glasses": false
+      },
+      "reproducible": true,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.039263870298666605,
+      "raw_path": "data/raw/F-02_rejected_1102.png",
+      "generation_seconds": 136.7,
+      "generated_at": "2026-11-10T17:01:12",
+      "repro_mean_abs_diff": 0.0,
+      "rejection_reason": "Replaced per D38: owner asked for an East Asian-appearing F-02; this face is not.",
+      "prompt_terms": {
+        "template": "v1",
+        "build": "a fuller build with softer cheeks",
+        "face_shape": "round face shape",
+        "skin_tone": "medium",
+        "age_extra": ", subtle fine lines around the eyes"
+      },
+      "intended": {
+        "face_shape": "round",
+        "build": "fuller"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-02",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of a Korean-appearing man, age 40s, medium skin, round face, obese build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, oval face, long face, narrow face, thin face, slim, three-quarter view, profile, black and white, monochrome",
+      "generation_seed": 1202,
+      "edit_seed": 2102,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "40s",
+        "skin_tone": "medium",
+        "build": "fuller",
+        "face_shape": "round",
+        "glasses": false
+      },
+      "prompt_template": "v2 (D40 direct terms)",
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.011351851294619604,
+      "colourfulness": 6.080864906311035,
+      "raw_path": "data/raw/F-02_rejected_1202.png",
+      "generation_seconds": 88.8,
+      "measurements": {
+        "gen_seconds": 88.8,
+        "peak_rss_mb": 598,
+        "peak_mps_driver_mb": 18040,
+        "swap_mb_before": 6323.69,
+        "swap_mb_max": 10958.12,
+        "swap_delta_mb": 4634.4,
+        "min_free_memory_pct": 6,
+        "samples": 78,
+        "model_load_seconds": 107.9
+      },
+      "generated_at": "2026-11-10T18:09:02",
+      "rejection_reason": "Nearly black-and-white (colourfulness 6.1 vs 14-33 for others), only mildly full; skin tone not 'medium'.",
+      "prompt_terms": {
+        "template": "v2",
+        "build": "obese build",
+        "face_shape": "round face",
+        "skin_tone": "medium",
+        "age_extra": ", subtle fine lines around the eyes",
+        "descriptor": "Korean-appearing"
+      },
+      "intended": {
+        "face_shape": "round",
+        "build": "fuller"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-02",
+      "status": "approved",
+      "prompt": "professional studio portrait photograph of a Korean-appearing man, age 40s, medium skin, round face, obese build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, oval face, long face, narrow face, thin face, slim, three-quarter view, profile, black and white, monochrome",
+      "generation_seed": 1302,
+      "edit_seed": 2102,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "40s",
+        "skin_tone": "medium",
+        "build": "fuller",
+        "face_shape": "round",
+        "glasses": false
+      },
+      "prompt_template": "v2 (D40 direct terms)",
+      "reproducible": true,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.030771874020180577,
+      "colourfulness": 14.141715049743652,
+      "raw_path": "data/raw/F-02.png",
+      "generation_seconds": 143.6,
+      "measurements": {
+        "gen_seconds": 143.6,
+        "peak_rss_mb": 556,
+        "peak_mps_driver_mb": 18048,
+        "swap_mb_before": 14792.81,
+        "swap_mb_max": 16805.38,
+        "swap_delta_mb": 2012.6,
+        "min_free_memory_pct": 15,
+        "samples": 139,
+        "model_load_seconds": 107.9
+      },
+      "generated_at": "2026-11-10T18:11:26",
+      "selection_note": "Chosen by the implementer among seeds 1202/1302/1402 (frontal, adult, colour, standard framing, visibly fuller); the owner decides at the S2 gate.",
+      "prompt_terms": {
+        "template": "v2",
+        "build": "obese build",
+        "face_shape": "round face",
+        "skin_tone": "medium",
+        "age_extra": ", subtle fine lines around the eyes",
+        "descriptor": "Korean-appearing"
+      },
+      "intended": {
+        "face_shape": "round",
+        "build": "fuller"
+      },
+      "observed": {
+        "face_shape": "round",
+        "build": "fuller",
+        "note": "planner's read of the images, accepted by the owner at the S2 gate (2026-11-10); intended vs observed differ where the generator did not render the intended shape or build",
+        "_who": "owner accepted at the S2 gate"
+      },
+      "implementer_note": "SDXL rendered the East Asian-appearing adult well; build and roundness are moderate (jowls, fuller cheeks) rather than extreme. Seed 1402 is a stronger round/obese rendering but badly framed.",
+      "repro_mean_abs_diff": 0.0
+    },
+    {
+      "id": "F-02",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of a Korean-appearing man, age 40s, medium skin, round face, obese build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, oval face, long face, narrow face, thin face, slim, three-quarter view, profile, black and white, monochrome",
+      "generation_seed": 1402,
+      "edit_seed": 2102,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "40s",
+        "skin_tone": "medium",
+        "build": "fuller",
+        "face_shape": "round",
+        "glasses": false
+      },
+      "prompt_template": "v2 (D40 direct terms)",
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.004020682913023898,
+      "colourfulness": 27.922903060913086,
+      "raw_path": "data/raw/F-02_rejected_1402.png",
+      "generation_seconds": 152.3,
+      "measurements": {
+        "gen_seconds": 152.3,
+        "peak_rss_mb": 528,
+        "peak_mps_driver_mb": 18048,
+        "swap_mb_before": 14212.0,
+        "swap_mb_max": 15928.0,
+        "swap_delta_mb": 1716.0,
+        "min_free_memory_pct": 18,
+        "samples": 148,
+        "model_load_seconds": 107.9
+      },
+      "generated_at": "2026-11-10T18:13:59",
+      "rejection_reason": "Frame too tight (hair and top of head cropped, face fills the frame), exaggerated build; breaks the 'same recipe' framing. Strongest round/obese rendering; kept as an alternative.",
+      "prompt_terms": {
+        "template": "v2",
+        "build": "obese build",
+        "face_shape": "round face",
+        "skin_tone": "medium",
+        "age_extra": ", subtle fine lines around the eyes",
+        "descriptor": "Korean-appearing"
+      },
+      "intended": {
+        "face_shape": "round",
+        "build": "fuller"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-03",
+      "status": "approved",
+      "prompt": "professional studio portrait photograph of a woman age 50s, dark brown skin, long face shape, a slim, lean build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, visible fine lines, a few gray hairs",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head",
+      "generation_seed": 1103,
+      "edit_seed": 2103,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "woman",
+        "age_band": "50s",
+        "skin_tone": "dark",
+        "build": "slimmer",
+        "face_shape": "long",
+        "glasses": false
+      },
+      "reproducible": true,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": 0.022631993267272756,
+      "raw_path": "data/raw/F-03.png",
+      "generation_seconds": 179.0,
+      "generated_at": "2026-11-10T17:04:11",
+      "repro_mean_abs_diff": 0.0,
+      "prompt_terms": {
+        "template": "v1",
+        "build": "a slim, lean build",
+        "face_shape": "long face shape",
+        "skin_tone": "dark brown",
+        "age_extra": ", visible fine lines, a few gray hairs"
+      },
+      "intended": {
+        "face_shape": "long",
+        "build": "slimmer"
+      },
+      "observed": {
+        "face_shape": "long",
+        "build": "slimmer",
+        "note": "planner's read of the images, accepted by the owner at the S2 gate (2026-11-10); intended vs observed differ where the generator did not render the intended shape or build",
+        "_who": "owner accepted at the S2 gate"
+      }
+    },
+    {
+      "id": "F-04",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of a man age 30s, medium-light skin, square face shape, a slim, lean build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, wearing thin-rimmed eyeglasses",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head",
+      "generation_seed": 1104,
+      "edit_seed": 2104,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "30s",
+        "skin_tone": "medium-light",
+        "build": "slimmer",
+        "face_shape": "square",
+        "glasses": true
+      },
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.14873101518784973,
+      "raw_path": "data/raw/F-04_rejected_1104.png",
+      "generation_seconds": 163.3,
+      "generated_at": "2026-11-10T17:06:55",
+      "rejection_reason": "Head turned about 15 degrees (yaw offset -0.149 of face width) and rendered in black and white; spec 3.1 requires frontal within about 10 degrees. Rejected by the implementer's automatic check and visual look; the owner has not yet seen it.",
+      "prompt_terms": {
+        "template": "v1",
+        "build": "a slim, lean build",
+        "face_shape": "square face shape",
+        "skin_tone": "medium-light",
+        "age_extra": ""
+      },
+      "intended": {
+        "face_shape": "square",
+        "build": "slimmer"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-04",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of a man age 30s, medium-light skin, square face shape, a slim, lean build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, wearing thin-rimmed eyeglasses, color photograph, head facing the camera directly, shoulders square to the camera",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head",
+      "generation_seed": 1204,
+      "edit_seed": 2104,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "30s",
+        "skin_tone": "medium-light",
+        "build": "slimmer",
+        "face_shape": "square",
+        "glasses": true
+      },
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.1340097702702138,
+      "raw_path": "data/raw/F-04_rejected_1204.png",
+      "generation_seconds": 81.6,
+      "generated_at": "2026-11-10T17:16:36",
+      "rejection_reason": "Head turned (yaw offset -0.134 of face width) and rendered in black and white despite a color prompt; spec 3.1 requires frontal. Rejected by the implementer's check and visual look.",
+      "prompt_terms": {
+        "template": "v1",
+        "build": "a slim, lean build",
+        "face_shape": "square face shape",
+        "skin_tone": "medium-light",
+        "age_extra": ""
+      },
+      "intended": {
+        "face_shape": "square",
+        "build": "slimmer"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-04",
+      "status": "approved",
+      "prompt": "professional studio portrait photograph of a man age 30s, medium-light skin, square face shape, a slim, lean build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, wearing thin-rimmed eyeglasses, natural color photo, symmetrical frontal pose, both ears equally visible, looking directly into the lens",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, black and white, monochrome, grayscale, three-quarter view, profile",
+      "generation_seed": 1304,
+      "edit_seed": 2104,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "man",
+        "age_band": "30s",
+        "skin_tone": "medium-light",
+        "build": "slimmer",
+        "face_shape": "square",
+        "glasses": true
+      },
+      "reproducible": true,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": 0.13619757115688605,
+      "raw_path": "data/raw/F-04.png",
+      "generation_seconds": 84.9,
+      "generated_at": "2026-11-10T17:20:13",
+      "repro_mean_abs_diff": 0.0,
+      "prompt_terms": {
+        "template": "v1",
+        "build": "a slim, lean build",
+        "face_shape": "square face shape",
+        "skin_tone": "medium-light",
+        "age_extra": ""
+      },
+      "intended": {
+        "face_shape": "square",
+        "build": "slimmer"
+      },
+      "observed": {
+        "face_shape": "oval",
+        "build": "slimmer",
+        "note": "planner's read of the images, accepted by the owner at the S2 gate (2026-11-10); intended vs observed differ where the generator did not render the intended shape or build",
+        "_who": "owner accepted at the S2 gate"
+      },
+      "pose_deviation": {
+        "accepted_by": "D39",
+        "yaw_offset_frac_of_W": 0.13619757115688605,
+        "others_within_frac_of_W": 0.04,
+        "note": "Head turned about 15 degrees; colour; accepted as is. Glasses overlap the eyelid region (expected P-01 finding)."
+      }
+    },
+    {
+      "id": "F-05",
+      "status": "approved",
+      "prompt": "professional studio portrait photograph of an androgynous adult age 40s, medium-dark brown skin, heart face shape, an average build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head",
+      "generation_seed": 1105,
+      "edit_seed": 2105,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "androgynous",
+        "age_band": "40s",
+        "skin_tone": "medium-dark",
+        "build": "average",
+        "face_shape": "heart",
+        "glasses": false
+      },
+      "reproducible": true,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.033825514354879016,
+      "raw_path": "data/raw/F-05.png",
+      "generation_seconds": 197.7,
+      "generated_at": "2026-11-10T17:10:13",
+      "repro_mean_abs_diff": 0.0,
+      "prompt_terms": {
+        "template": "v1",
+        "build": "an average build",
+        "face_shape": "heart face shape",
+        "skin_tone": "medium-dark brown",
+        "age_extra": ", subtle fine lines around the eyes"
+      },
+      "intended": {
+        "face_shape": "heart",
+        "build": "average"
+      },
+      "observed": {
+        "face_shape": "oval",
+        "build": "average",
+        "note": "planner's read of the images, accepted by the owner at the S2 gate (2026-11-10); intended vs observed differ where the generator did not render the intended shape or build",
+        "_who": "owner accepted at the S2 gate"
+      },
+      "implementer_note": "Kept after a 3-seed batch with clearer heart-shape wording (D40) failed to produce a frontal, androgynous, heart-shaped face. To my eye this face reads oval; the owner records the observed shape."
+    },
+    {
+      "id": "F-05",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of an androgynous adult, age 40s, medium-dark brown skin, heart-shaped face, wide forehead, pointed chin, average build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, round face, square jaw, wide jaw, three-quarter view, profile",
+      "generation_seed": 1205,
+      "edit_seed": 2105,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "androgynous",
+        "age_band": "40s",
+        "skin_tone": "medium-dark",
+        "build": "average",
+        "face_shape": "heart",
+        "glasses": false
+      },
+      "prompt_template": "v2 (D40 direct terms)",
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.02514768868334527,
+      "colourfulness": 8.154520034790039,
+      "raw_path": "data/raw/F-05_rejected_1205.png",
+      "generation_seconds": 144.6,
+      "measurements": {
+        "gen_seconds": 144.6,
+        "peak_rss_mb": 526,
+        "peak_mps_driver_mb": 18048,
+        "swap_mb_before": 14557.0,
+        "swap_mb_max": 16024.88,
+        "swap_delta_mb": 1467.9,
+        "min_free_memory_pct": 17,
+        "samples": 140,
+        "model_load_seconds": 107.9
+      },
+      "generated_at": "2026-11-10T18:16:24",
+      "rejection_reason": "Reads as a male-presenting man in a suit, no heart shape visible; not androgynous.",
+      "prompt_terms": {
+        "template": "v2",
+        "build": "average build",
+        "face_shape": "heart-shaped face, wide forehead, pointed chin",
+        "skin_tone": "medium-dark brown",
+        "age_extra": ", subtle fine lines around the eyes"
+      },
+      "intended": {
+        "face_shape": "heart",
+        "build": "average"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-05",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of an androgynous adult, age 40s, medium-dark brown skin, heart-shaped face, wide forehead, pointed chin, average build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, round face, square jaw, wide jaw, three-quarter view, profile",
+      "generation_seed": 1305,
+      "edit_seed": 2105,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "androgynous",
+        "age_band": "40s",
+        "skin_tone": "medium-dark",
+        "build": "average",
+        "face_shape": "heart",
+        "glasses": false
+      },
+      "prompt_template": "v2 (D40 direct terms)",
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": 0.1259664879561319,
+      "colourfulness": 10.190582275390625,
+      "raw_path": "data/raw/F-05_rejected_1305.png",
+      "generation_seconds": 154.1,
+      "measurements": {
+        "gen_seconds": 154.1,
+        "peak_rss_mb": 492,
+        "peak_mps_driver_mb": 18048,
+        "swap_mb_before": 13650.81,
+        "swap_mb_max": 14903.69,
+        "swap_delta_mb": 1252.9,
+        "min_free_memory_pct": 18,
+        "samples": 150,
+        "model_load_seconds": 107.9
+      },
+      "generated_at": "2026-11-10T18:18:58",
+      "rejection_reason": "Head turned (yaw offset 0.126 of face width), full-figure framing, no heart shape visible.",
+      "prompt_terms": {
+        "template": "v2",
+        "build": "average build",
+        "face_shape": "heart-shaped face, wide forehead, pointed chin",
+        "skin_tone": "medium-dark brown",
+        "age_extra": ", subtle fine lines around the eyes"
+      },
+      "intended": {
+        "face_shape": "heart",
+        "build": "average"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    },
+    {
+      "id": "F-05",
+      "status": "rejected",
+      "prompt": "professional studio portrait photograph of an androgynous adult, age 40s, medium-dark brown skin, heart-shaped face, wide forehead, pointed chin, average build, frontal view looking straight at the camera, neutral expression, mouth closed, plain light gray background, even soft lighting, hair pulled back away from the forehead and eyes, natural skin texture, sharp focus, subtle fine lines around the eyes",
+      "negative_prompt": "cartoon, painting, illustration, 3d render, smiling, open mouth, teeth, sunglasses, hat, bangs, fringe, hair over forehead, hair over eyes, text, watermark, heavy makeup, child, teenager, youthful, deformed, blurry, extra fingers, asymmetrical eyes, head turned, tilted head, round face, square jaw, wide jaw, three-quarter view, profile",
+      "generation_seed": 1405,
+      "edit_seed": 2105,
+      "checkpoint": {
+        "name": "sd_xl_base_1.0.safetensors",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+      },
+      "params": {
+        "width": 1024,
+        "height": 1024,
+        "steps": 30,
+        "guidance": 7.0,
+        "sampler": "EulerDiscreteScheduler (checkpoint default)",
+        "dtype": "float16",
+        "device": "mps",
+        "noise_generator": "torch cpu Generator",
+        "torch": "2.15.0",
+        "diffusers": "0.42.1"
+      },
+      "attributes": {
+        "gender_presentation": "androgynous",
+        "age_band": "40s",
+        "skin_tone": "medium-dark",
+        "build": "average",
+        "face_shape": "heart",
+        "glasses": false
+      },
+      "prompt_template": "v2 (D40 direct terms)",
+      "reproducible": null,
+      "mediapipe_face_found": true,
+      "yaw_offset_frac_of_W": -0.17238329805784994,
+      "colourfulness": 25.04737949371338,
+      "raw_path": "data/raw/F-05_rejected_1405.png",
+      "generation_seconds": 153.4,
+      "measurements": {
+        "gen_seconds": 153.4,
+        "peak_rss_mb": 513,
+        "peak_mps_driver_mb": 18048,
+        "swap_mb_before": 14387.5,
+        "swap_mb_max": 15900.5,
+        "swap_delta_mb": 1513.0,
+        "min_free_memory_pct": 18,
+        "samples": 149,
+        "model_load_seconds": 107.9
+      },
+      "generated_at": "2026-11-10T18:21:32",
+      "rejection_reason": "Head turned (yaw offset -0.172), tight crop, feminine presentation (not androgynous); shape somewhat pointed-chin but not a clear heart shape.",
+      "prompt_terms": {
+        "template": "v2",
+        "build": "average build",
+        "face_shape": "heart-shaped face, wide forehead, pointed chin",
+        "skin_tone": "medium-dark brown",
+        "age_extra": ", subtle fine lines around the eyes"
+      },
+      "intended": {
+        "face_shape": "heart",
+        "build": "average"
+      },
+      "observed": {
+        "face_shape": null,
+        "build": null,
+        "note": "",
+        "_who": "owner records at the S2 gate"
+      }
+    }
+  ],
+  "prompt_term_map": {
+    "_note": "D40: direct words are used in internal generation prompts only. Visible text, labels, viewer text and persona wording keep the neutral vocabulary (slimmer / average / fuller). v1 = prompt template of F-01, F-03, F-04, F-05; v2 = direct terms (F-02).",
+    "build": {
+      "v1": {
+        "slimmer": "a slim, lean build",
+        "average": "an average build",
+        "fuller": "a fuller build with softer cheeks"
+      },
+      "v2": {
+        "slimmer": "thin build",
+        "average": "average build",
+        "fuller": "obese build"
+      }
+    },
+    "face_shape": {
+      "v1": {
+        "round": "round face shape",
+        "oval": "oval face shape",
+        "long": "long face shape",
+        "square": "square face shape",
+        "heart": "heart face shape"
+      },
+      "v2": {
+        "round": "round face",
+        "oval": "oval face",
+        "long": "long face",
+        "square": "square face",
+        "heart": "heart-shaped face, wide forehead, pointed chin"
+      }
+    },
+    "skin_tone": {
+      "light": "light",
+      "medium-light": "medium-light",
+      "medium": "medium",
+      "medium-dark": "medium-dark brown",
+      "dark": "dark brown"
+    },
+    "gender_presentation": {
+      "v1": {
+        "woman": "a woman",
+        "man": "a man",
+        "androgynous": "an androgynous adult"
+      },
+      "v2": {
+        "woman": "a woman",
+        "man": "a man",
+        "androgynous": "an androgynous adult"
+      }
+    },
+    "age_extra": {
+      "30s": "",
+      "40s": ", subtle fine lines around the eyes",
+      "50s": ", visible fine lines, a few gray hairs"
+    },
+    "descriptor": {
+      "east_asian_korean": "Korean-appearing"
+    }
+  }
+}

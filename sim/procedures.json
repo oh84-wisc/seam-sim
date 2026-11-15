@@ -1,0 +1,54 @@
+{
+  "_status": "DRAFT (S2). Region lists and area bounds are for owner approval at the S2 gate. Warp parameters and prompts are placeholders until the S5 pilot calibration (one allowed adjustment, then freeze). Faces are AI-generated; all procedures are placeholders pending uncle (Q8).",
+  "_dilation": "No dilation inside regions. The only dilation is D = 0.05 x W (W = |x454 - x234|) applied by the harness (spec 2, 7.3).",
+  "_regions_note": "Landmark indices are MediaPipe Face Landmarker (478 points). Wording for any viewer text: areas where people commonly ask about this procedure.",
+  "procedures": {
+    "P-01": {
+      "name_key": "procedure.P-01.name", "desc_key": "procedure.P-01.desc",
+      "region": {"form": "polygons", "parts": [
+        [33,246,161,160,159,158,157,173,133,55,65,52,53,46],
+        [263,466,388,387,386,385,384,398,362,285,295,282,283,276]]},
+      "min_area_pct": 0.3, "max_area_pct": 1.8,
+      "warp": {"kind": "draft_crease", "amplitude_frac_of_region_width": 0.048},
+      "prompt": "Give both upper eyelids a visible, clearly defined double-eyelid crease on both eyes, and change nothing else in the photo.",
+      "b2_prompt": "photograph of natural upper eyelids with a softly defined crease, same skin tone and lighting, photorealistic",
+      "b2_feather_frac_of_W": 0.03
+    },
+    "P-02": {
+      "name_key": "procedure.P-02.name", "desc_key": "procedure.P-02.desc",
+      "region": {"form": "hull", "indices": [1,2,4,5,6,19,45,48,64,94,97,98,115,168,195,197,220,275,278,294,326,327,344,440]},
+      "min_area_pct": 0.3, "max_area_pct": 2.2,
+      "warp": {"kind": "draft_narrow_x", "amplitude_frac_of_region_width": 0.096},
+      "prompt": "Make the nose bridge and nose tip slightly narrower, and keep everything else in the photo exactly the same.",
+      "b2_prompt": "photograph of a nose with a slightly narrower bridge and tip, same skin tone and lighting, photorealistic",
+      "b2_feather_frac_of_W": 0.03
+    },
+    "P-03": {
+      "name_key": "procedure.P-03.name", "desc_key": "procedure.P-03.desc",
+      "region": {"form": "polygons", "parts": [[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]]},
+      "min_area_pct": 0.2, "max_area_pct": 1.3,
+      "warp": {"kind": "draft_scale_y", "amplitude_frac_of_region_height": 0.192},
+      "prompt": "Make the lips visibly fuller, keep the mouth closed and the expression neutral, and change nothing else in the photo.",
+      "b2_prompt": "photograph of slightly fuller closed lips, neutral expression, same skin tone and lighting, photorealistic",
+      "b2_feather_frac_of_W": 0.03
+    },
+    "P-04": {
+      "name_key": "procedure.P-04.name", "desc_key": "procedure.P-04.desc",
+      "region": {"form": "polygons", "parts": [[21,54,103,67,109,10,338,297,332,284,251,300,293,334,296,336,107,66,105,63,70]]},
+      "min_area_pct": 1.0, "max_area_pct": 6.0,
+      "warp": {"kind": "draft_none", "note": "Geometry cannot smooth skin texture; a low Change-visible score for A is an expected finding."},
+      "prompt": "Smooth the lines on the forehead slightly, and keep everything else in the photo exactly the same.",
+      "b2_prompt": "photograph of a forehead with slightly smoother skin and softer lines, same skin tone and lighting, photorealistic",
+      "b2_feather_frac_of_W": 0.03
+    },
+    "P-05": {
+      "name_key": "procedure.P-05.name", "desc_key": "procedure.P-05.desc",
+      "region": {"form": "band", "polyline": [132,58,172,136,150,149,176,148,152,377,400,378,379,365,397,288,361], "width_frac_W": 0.09, "side": "inward"},
+      "min_area_pct": 0.7, "max_area_pct": 4.0,
+      "warp": {"kind": "draft_jaw_inward", "amplitude_frac_of_region_width": 0.024},
+      "prompt": "Make the jaw contour slightly more defined, and keep everything else in the photo exactly the same, including neck, hair and background.",
+      "b2_prompt": "photograph of a slightly more defined jaw contour, same skin tone and lighting, photorealistic",
+      "b2_feather_frac_of_W": 0.03
+    }
+  }
+}
