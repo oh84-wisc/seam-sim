@@ -1,7 +1,7 @@
 # CLAUDE.md - rules for this project
 
 ## What this is
-A Korean-first plastic-surgery information agent. Its main function is a labeled face-illustration simulator, with sourced Q&A, refusal and handoff around it. The simulator is its own tab/screen of the UI. It is a solo course project shown on the owner's own machine. It is NOT a deployed service and gives NO personal medical advice. The earlier research phase (F0) is archived in the old repo `plastic-surgery-agent` (git tag `f0-archive`); its conclusions are in `docs/F0-findings.md`. An old UI mock-up is in `docs/prototype/` for layout reference only (read its README; it lacks the simulator tab).
+A Korean-first plastic-surgery information agent. Its main function is a labeled face-illustration simulator, with sourced Q&A, refusal and handoff around it. It is a solo course project shown on the owner's own machine. It is NOT a deployed service and gives NO personal medical advice. The earlier research phase (F0) is archived in the old repo `plastic-surgery-agent` (git tag `f0-archive`); its conclusions are in `docs/F0-findings.md`. The owner's original mock-up, showing what they had in mind at the start, is in `docs/prototype/` (reference).
 
 ## Workflow
 Feature pipeline (skills are typed by the owner): `/grill-with-docs` -> `/to-spec` (same session) -> `/plan-workflow docs/<feature>-spec.md` (new session) -> `/orchestrate-plan docs/<feature>-plan.json`. `/feature-flow` shows where we are.
