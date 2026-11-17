@@ -39,7 +39,7 @@ The prototype is a rough day-one mock-up for the instructor, not a template. Own
 ## From the simulator grill (2026-11-17)
 - **Ultherapy/Thermage is a trial.** If no method makes a usable "skin texture smoother" illustration, it is dropped and four treatments remain.
 - **Treatment picker layout is a placeholder.** "One button per treatment, under the face" is not final; only "unfit treatments shown as unavailable with a neutral reason" is decided.
-- **Qwen-Image-Edit-2511 on 18 GB:** unlikely to fit. In F0, FLUX.1 Kontext (12B) at 4-bit already peaked at 18.5 GB, swapped 6.8 GB and took 18 min per image (`docs/F0-findings.md`); 2511 is 20B. Owner to decide: skip the local try and include it only in a cloud spot check, or still measure it locally.
+- **Qwen-Image-Edit-2511: decided 2026-11-17.** No local try (Kontext 12B at 4-bit already peaked at 18.5 GB in F0; 2511 is 20B). Checked on a cloud GPU only if the local methods prove disappointing.
 - **Qwen-Image-2.1 on 18 GB is also uncertain.** F0 did not run it because its documented memory need was too large; mflux's 4-bit with the small text encoder may change that. Measure on the practice face first.
 - **Raising the GPU memory ceiling** (`sudo sysctl iogpu.wired_limit_mb=14336`, owner runs it, resets on restart): only if a measured model is just over the limit.
 - **SDXL inpainting (B2) is back in the test** as an old baseline (on disk). The instructor noted that LoRA on SDXL is not worthless, but hard to diagnose; same LoRA rule applies.
