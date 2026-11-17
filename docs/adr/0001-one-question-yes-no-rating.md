@@ -15,9 +15,11 @@ The viewer shows only the question line and the three buttons, plus one short hi
 ## Consequences
 - Rating is **per image**: one sample face, one visible change, one method, always next to its own original.
 - **Not sure counts as no** in every summary, and is also reported as its own count.
-- **Pass line** (fixed before rating): a cell needs at least 5 sample faces and at least 80% of its illustrations rated yes. Only cells that pass are shown to users.
+- **Pass line** (fixed before rating): at least 80% of the cell's illustrations, over all faces tried for that cell, are rated yes. There is no minimum number of faces; the summary always shows the face count next to the yes rate (e.g. "2/2" vs "5/5") so the amount of evidence stays visible. Only cells that pass are shown to users. (Amended 2026-11-16: the earlier "at least 5 sample faces" minimum was dropped by the owner.)
 - Rating is **blind**: method and file names are hidden and the order is shuffled, with the seed saved in the ratings file. Method names appear only in the summary.
-- The two F0 cells (lips × A, forehead lines × B2) are **re-rated** on the new ChatGPT sample faces under this rule; until then they are candidate cells, not proven ones.
+- **One illustration per face per cell**, from a saved seed, with one retry only if the drift check fails. No best-of-N picking, so the yes rate reflects what users would get. (Added 2026-11-17.)
+- **Prompts are frozen before rating.** Each method's edit prompt per visible change is tuned on one practice face that is never rated or shown, and frozen when the owner has looked at the practice results and approves. Changing it later makes a new method version that is rated fresh. (Added 2026-11-17.)
+- No F0 result carries over: every cell is rated fresh on the new ChatGPT sample faces under this rule. (Amended 2026-11-16: the visible change "forehead lines smoother" is retired; "lips fuller" is re-tested with the new method list.)
 - Ratings are saved locally (e.g. `results/ratings.json`). They are git-ignored, and the git hook blocks them from being committed.
 
 ## Considered options

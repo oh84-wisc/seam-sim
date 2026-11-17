@@ -45,7 +45,7 @@ What a clinic performs, such as 보톡스, 필러 or 쌍꺼풀 수술. One treat
 _Avoid_: procedure (ambiguous), surgery (not all treatments are surgery)
 
 **Visible change**:
-One described change in one face region that an illustration shows, such as "lips fuller" (P-03) or "forehead lines smoother" (P-04). The P-xx ids name visible changes.
+One described change in one face region that an illustration shows, such as "upper-eyelid crease appears" or "lips fuller". Each treatment is shown through exactly one visible change. The P-xx ids name visible changes.
 _Avoid_: procedure, effect, result
 
 **Region**:
@@ -62,12 +62,32 @@ _Avoid_: result, prediction, after photo, simulation result
 An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations. Never a real person.
 _Avoid_: patient photo, user photo, test subject
 
+**Practice face**:
+One extra sample face used only to tune prompts and measure memory and speed before rating. Never rated and never shown to the pre-consult adult.
+_Avoid_: test face, dev face
+
+**Face trait**:
+A recorded feature of a face that fit is decided from, such as a monolid, a low nose bridge, wide jaw angles, thin lips or visible skin texture. Known in advance for sample faces and face-builder faces.
+_Avoid_: flaw, problem, defect
+
+**Fit**:
+A treatment fits a face when the face has the trait its visible change starts from (for example a monolid for "upper-eyelid crease appears"). Fit only says whether an illustration can show a difference; it never says a person needs, suits or would benefit from a treatment. Treatments that do not fit are shown as unavailable with a neutral reason, and no illustration is made for them.
+_Avoid_: needs, suitable for, candidate for, recommended
+
+**Edit prompt**:
+The fixed instruction a method gives an image-editing model for one visible change (e.g. "add a natural upper-eyelid crease, change nothing else"). Tuned on the practice face, then frozen before rating.
+_Avoid_: prompt (alone), template
+
+**Face prompt**:
+The text used to create a face: what the owner gives ChatGPT for a sample face, or what the face builder sends to an image generator. Unrelated to edit prompts.
+_Avoid_: prompt (alone), generation prompt
+
 **Face input**:
 What the simulator takes in: one face image together with its landmarks. Sample faces now, and later face-builder output or the user's own photo, all arrive in this form.
 _Avoid_: upload, source image
 
 **Method**:
-One way of producing an illustration (e.g. A = landmark warp, B2 = masked inpainting).
+One way of producing an illustration: either A (landmark warp, no AI model) or one image-editing model run in a fixed way (e.g. Qwen-Image-2.1 with a mask). Different visible changes may end up using different methods.
 _Avoid_: model (a method may use no model), engine
 
 **Cell**:
@@ -75,7 +95,7 @@ One visible change paired with one method (e.g. lips fuller × A).
 _Avoid_: combo, test case
 
 **Candidate cell**:
-A cell that has not yet passed the pass line under the current rating. The two F0 cells (lips × A, forehead lines × B2) are candidate cells until re-rated.
+A cell that has not yet passed the pass line under the current rating.
 _Avoid_: working cell, supported procedure
 
 **Proven cell**:
@@ -101,7 +121,7 @@ Rating with the method and file names hidden and the order shuffled (seed saved)
 _Avoid_: anonymous rating
 
 **Pass line**:
-The rule a cell must meet to become proven, fixed before any rating: at least 5 sample faces, and at least 80% of the cell's illustrations rated yes.
+The rule a cell must meet to become proven, fixed before any rating: at least 80% of the cell's illustrations, over all faces tried, rated yes. No minimum number of faces; the face count is always shown next to the yes rate.
 _Avoid_: threshold, target score
 
 **Review viewer**:

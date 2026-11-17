@@ -3,8 +3,8 @@
 Not decided. Nothing here is in scope until the owner decides it in a `/grill-with-docs` session.
 
 ## Feature ideas (order agreed 2026-11-16: 1 → 2 → 3)
-1. **Simulator on prepared sample faces, plus the review viewer.** This is the base and the only feature being specced now. Its input is the face input (ADR-0002).
-2. **Face builder.** A start pop-up where the user picks traits with icons or example images: gender; age 20s/30s/40s/50s/60s/70+; face fullness; traits such as double eyelid, aquiline nose, facial asymmetry. An agent turns the choices into a prompt, calls an image generator, checks the result (one frontal face, landmarks found), shows one or several candidates for the user to pick, then hands over to the simulator.
+1. **Simulator on prepared sample faces, plus the review viewer and the simulator tab.** This is the base and the only feature being specced now. Its input is the face input (ADR-0002). Decisions from 2026-11-17 are in `docs/proposal.md` section 9.
+2. **Face builder** (own spec, after feature 1). It records the chosen traits as face traits, so the fit rule applies to it unchanged. A start pop-up where the user picks traits with icons or example images: gender; age 20s/30s/40s/50s/60s/70+; face fullness; traits such as double eyelid, aquiline nose, facial asymmetry. An agent turns the choices into a prompt, calls an image generator, checks the result (one frontal face, landmarks found), shows one or several candidates for the user to pick, then hands over to the simulator.
    - Open: which image API. The ChatGPT app has no API, so likely OpenAI's paid image API. Ask the owner with provider, purpose and rough cost before any call.
    - Open: how reliably traits can be controlled, and the check/retry step.
    - Fit to the instructor's agent criteria: **best of the ideas**. It has a real judge-and-retry loop over 3+ tools, and it is measurable (check pass rate, trait match).
@@ -33,8 +33,16 @@ The prototype is a rough day-one mock-up for the instructor, not a template. Own
 ## From the proposal interview (2026-11-15)
 - The owner's own versions of the scenarios (section 5) and the tool list (section 4).
 - kb_search method (keyword/BM25, local embeddings or an API). Decide after the simulator feature.
-- The FLUX.1 Kontext dev license for user-facing use ("direct interactions with end users", "biometric processing"). Ask the instructor.
-- ChatGPT sample faces: when they are ready, and their checks (adult-looking, no resemblance to a real person, varied, prompt and date recorded, OpenAI terms noted).
-- Downloads and quantization for Kontext (q4), Qwen-Image (q4) and OmniGen2. Each download needs owner approval.
+- ChatGPT sample faces (6: 5 rated + 1 practice), saved in `sim/data/faces/`: when they are ready, and their checks (adult-looking, no resemblance to a real person, prompt and date recorded, OpenAI terms noted).
 - `CLAUDE.md` needs a stated exception to "avoid high-level abstractions" for the agent loop (SDK Tool Runner); not for the UI.
-- `docs/proposal.md`, the remaining ADRs and the 20+ test-case outline are waiting for the owner's go-ahead.
+
+## From the simulator grill (2026-11-17)
+- **Ultherapy/Thermage is a trial.** If no method makes a usable "skin texture smoother" illustration, it is dropped and four treatments remain.
+- **Treatment picker layout is a placeholder.** "One button per treatment, under the face" is not final; only "unfit treatments shown as unavailable with a neutral reason" is decided.
+- **Qwen-Image-Edit-2511 on 18 GB:** unlikely to fit. In F0, FLUX.1 Kontext (12B) at 4-bit already peaked at 18.5 GB, swapped 6.8 GB and took 18 min per image (`docs/F0-findings.md`); 2511 is 20B. Owner to decide: skip the local try and include it only in a cloud spot check, or still measure it locally.
+- **Qwen-Image-2.1 on 18 GB is also uncertain.** F0 did not run it because its documented memory need was too large; mflux's 4-bit with the small text encoder may change that. Measure on the practice face first.
+- **Raising the GPU memory ceiling** (`sudo sysctl iogpu.wired_limit_mb=14336`, owner runs it, resets on restart): only if a measured model is just over the limit.
+- **SDXL inpainting (B2) is back in the test** as an old baseline (on disk). The instructor noted that LoRA on SDXL is not worthless, but hard to diagnose; same LoRA rule applies.
+- **Face-builder face prompts: template or LLM?** Decide in the face-builder grill. Leaning: a fill-in template from the chosen traits (free, repeatable, testable); the agent's judgment goes in checking the generated face and retrying, not in writing the prompt.
+- **Licenses (UNVERIFIED legal reading):** Qwen-Image-2.1 is research/non-commercial and FLUX 3 Image Klein is free under $5M revenue; both look fine for a non-commercial course project. Confirm with the instructor.
+- **LoRA, only if needed:** for "close but failed" visible changes, synthetic pairs only, pipeline check first. Whether mflux's paired (before/after) training works for FLUX.2 klein 4B is UNVERIFIED.

@@ -48,4 +48,4 @@ Feature pipeline (skills are typed by the owner): `/grill-with-docs` -> `/to-spe
 ## Tests
 - Run: `.venv/bin/python -W ignore -m unittest discover -s sim/tests`
 - Create the environment first: `uv venv --python 3.12 && uv pip sync --require-hashes sim/requirements.lock` (large install: torch, mediapipe).
-- Model weights are not in git. They live in the old repo's `f0/models/` (SDXL inpainting and the MediaPipe landmark model) until the owner decides where to keep them.
+- Model weights are not in git. They live in `sim/models/` (git-ignored).
