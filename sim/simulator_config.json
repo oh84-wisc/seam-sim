@@ -1,0 +1,20 @@
+{
+  "_note": "Shared simulator settings. Values come from F0 or the spec; each has its source in a _note field.",
+  "face_input_size": 1024,
+  "detector_max_faces": 2,
+  "_detector_note": "Two, so that more than one face can be detected and rejected as multiple_faces.",
+  "frontal_limit_frac_W": 0.03,
+  "_frontal_note": "Nose-tip x offset from the midpoint of landmarks 234 and 454, divided by face width W. The six sample faces measured at most 1.4% on 2026-11-17, so 3% leaves margin above that.",
+  "D_frac_of_W": 0.05,
+  "_D_note": "D = 0.05 x W, the only dilation (F0 h_drift.D_FRAC).",
+  "drift_tolerance_mean_abs": 0.01,
+  "_drift_note": "Mean absolute pixel difference allowed beyond the dilated region (F0 h_drift.assert_zero_outside tol).",
+  "swap_start_limit_mb": 1024,
+  "_swap_note": "A model worker starts only when swap used is below this (F0 t1_lib.swap_gate).",
+  "measure_limits": {"slow_s": 600, "swap_growth_mb": 2048},
+  "_measure_note": "F0 stop rules 2 (an attempt above 10 min is slow) and 3 (swap 2 GB above the run baseline); exceeding either sets run_locally false.",
+  "base_seed": 2101,
+  "_base_seed_note": "Seed for seeded methods; a retry uses base_seed + 1 (F0 edit seeds started at 2101).",
+  "shuffle_seed": 20261117,
+  "_shuffle_note": "Seed for the blind rating order; saved in the ratings file."
+}

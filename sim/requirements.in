@@ -2,3 +2,5 @@ diffusers==0.42.1
 mediapipe==1.2.2
 mflux==0.24.0
 psutil==7.2.2
+fastapi==0.163.1
+uvicorn==0.54.0

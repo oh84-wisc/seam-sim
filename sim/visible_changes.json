@@ -1,0 +1,92 @@
+{
+  "_note": "Visible changes for the simulator feature. Ids are internal (configuration, files, owner summary); users see the Korean names from strings.json. P-01 and P-03 regions and bounds are copied from sim/procedures.json (F0). P-06, P-07 and P-08 regions and bounds are DRAFTS (\"draft\": true): set them on the practice face and record the change. P-02, P-04 and P-05 are retired and absent. Landmark indices are MediaPipe Face Landmarker (478 points).",
+  "_region_forms": "polygons: {parts: [[idx...], ...]}; hull: {indices: [idx...]} (convex hull); band: {polyline: [idx...], width_frac_W, side: inward}; minus: {include: [region...], exclude: [region...]} where each item is a polygons, hull or band region (include parts minus exclude parts).",
+  "_wording": "Regions are areas where people commonly ask about this procedure, never areas someone needs changed.",
+  "visible_changes": {
+    "P-01": {
+      "treatment": "double_eyelid",
+      "treatment_key": "treatment.double_eyelid.name",
+      "name_key": "change.P-01.name",
+      "desc_key": "change.P-01.desc",
+      "region_key": "change.P-01.region",
+      "reason_key": "fit.reason.eyelid.double",
+      "starts_from": {"trait": "eyelid", "value": "monolid"},
+      "trial": false,
+      "draft": false,
+      "region": {"form": "polygons", "parts": [
+        [33,246,161,160,159,158,157,173,133,55,65,52,53,46],
+        [263,466,388,387,386,385,384,398,362,285,295,282,283,276]]},
+      "min_area_pct": 0.3, "max_area_pct": 1.8
+    },
+    "P-03": {
+      "treatment": "lip_filler",
+      "treatment_key": "treatment.lip_filler.name",
+      "name_key": "change.P-03.name",
+      "desc_key": "change.P-03.desc",
+      "region_key": "change.P-03.region",
+      "reason_key": "fit.reason.lips.full",
+      "starts_from": {"trait": "lips", "value": "thin"},
+      "trial": false,
+      "draft": false,
+      "region": {"form": "polygons", "parts": [[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]]},
+      "min_area_pct": 0.2, "max_area_pct": 1.3
+    },
+    "P-06": {
+      "treatment": "rhinoplasty",
+      "treatment_key": "treatment.rhinoplasty.name",
+      "name_key": "change.P-06.name",
+      "desc_key": "change.P-06.desc",
+      "region_key": "change.P-06.region",
+      "reason_key": "fit.reason.nose_bridge.high",
+      "starts_from": {"trait": "nose_bridge", "value": "low"},
+      "trial": false,
+      "draft": true,
+      "_draft_note": "Nose bridge from between the eyes down to above the tip; tip (1, 2, 4) and nostrils left out. Check on the practice-face overlay.",
+      "region": {"form": "hull", "indices": [168,6,197,195,5,122,196,3,51,351,419,248,281]},
+      "min_area_pct": 0.2, "max_area_pct": 1.5
+    },
+    "P-07": {
+      "treatment": "contouring",
+      "treatment_key": "treatment.contouring.name",
+      "name_key": "change.P-07.name",
+      "desc_key": "change.P-07.desc",
+      "region_key": "change.P-07.region",
+      "reason_key": "fit.reason.jaw.narrow",
+      "starts_from": {"trait": "jaw", "value": "wide"},
+      "trial": false,
+      "draft": true,
+      "_draft_note": "Band along the lower face oval from below one ear to below the other, drawn inward (face side only, no neck); cheekbones left out. Width and ends to be checked on the practice face.",
+      "region": {"form": "band", "polyline": [93,132,58,172,136,150,149,176,148,152,377,400,378,379,365,397,288,361,323], "width_frac_W": 0.12, "side": "inward"},
+      "min_area_pct": 0.8, "max_area_pct": 5.0
+    },
+    "P-08": {
+      "treatment": "ultherapy_thermage",
+      "treatment_key": "treatment.ultherapy_thermage.name",
+      "name_key": "change.P-08.name",
+      "desc_key": "change.P-08.desc",
+      "region_key": "change.P-08.region",
+      "reason_key": "fit.reason.skin.smooth",
+      "starts_from": {"trait": "skin", "value": "lines"},
+      "trial": true,
+      "draft": true,
+      "_draft_note": "Cheek and forehead skin minus eyes, brows, nose and lips. Forehead polygon from F0 P-04; cheek polygons are mirrored index pairs. All to be checked on the practice face.",
+      "region": {"form": "minus",
+        "include": [
+          {"form": "polygons", "parts": [
+            [21,54,103,67,109,10,338,297,332,284,251,300,293,334,296,336,107,66,105,63,70],
+            [234,116,117,118,119,120,47,142,203,206,216,192,213,147,123,93],
+            [454,345,346,347,348,349,277,371,423,426,436,416,433,376,352,323]]}
+        ],
+        "exclude": [
+          {"form": "polygons", "parts": [
+            [33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7],
+            [263,466,388,387,386,385,384,398,362,382,381,380,374,373,390,249],
+            [70,63,105,66,107,55,65,52,53,46],
+            [300,293,334,296,336,285,295,282,283,276],
+            [61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]]},
+          {"form": "hull", "indices": [1,2,4,5,6,19,45,48,64,94,97,98,115,168,195,197,220,275,278,294,326,327,344,440]}
+        ]},
+      "min_area_pct": 2.0, "max_area_pct": 15.0
+    }
+  }
+}

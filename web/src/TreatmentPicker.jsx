@@ -1,0 +1,56 @@
+// Treatment picker: one button per treatment the backend lists for the face.
+// "available" opens the illustration; the other states are greyed and show their neutral reason on tap.
+export default function TreatmentPicker({ t, treatments, selected, reasonFor, locked, onPick }) {
+  return (
+    <section className="mb-4">
+      <h2 className="mb-2 font-semibold">{t("tab.treatment_picker")}</h2>
+      <div className="flex flex-wrap gap-2">
+        {treatments.map((item) => {
+          const available = item.state === "available";
+          const picked = available && item.treatment === selected;
+          return (
+            <button
+              key={item.treatment}
+              type="button"
+              disabled={locked}
+              onClick={() => onPick(item)}
+              aria-pressed={picked || item.treatment === reasonFor}
+              className={
+                "rounded-full border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 " +
+                (available
+                  ? picked
+                    ? "border-sky-700 bg-sky-700 text-white"
+                    : "border-sky-600 bg-white text-sky-800"
+                  : "border-slate-300 bg-slate-100 text-slate-400")
+              }
+            >
+              {t(item.treatment_key)}
+              <span className="ml-1 text-xs">({t(available ? item.state_key : "tab.unavailable")})</span>
+            </button>
+          );
+        })}
+      </div>
+      <ReasonLine t={t} treatments={treatments} reasonFor={reasonFor} />
+      <p className="mt-2 text-xs text-slate-500">
+        {treatments.some((x) => x.state !== "available") ? t("tab.tap_for_reason") : ""}
+      </p>
+    </section>
+  );
+}
+
+// The neutral reason for the tapped unavailable treatment.
+function ReasonLine({ t, treatments, reasonFor }) {
+  const item = treatments.find((x) => x.treatment === reasonFor);
+  if (!item || item.state === "available") {
+    return null;
+  }
+  return (
+    <p className="mt-3 rounded-md bg-slate-100 p-2 text-sm text-slate-700" role="status">
+      <span className="font-medium">{t(item.treatment_key)}</span>
+      {" · "}
+      {t(item.state_key)}
+      {": "}
+      {t(item.reason_key || "fit.reason.no_example")}
+    </p>
+  );
+}

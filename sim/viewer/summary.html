@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summary</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body data-page="summary">
+<header class="top">
+  <h1 data-key="view.summary_title"></h1>
+  <nav class="links">
+    <a href="review.html" data-key="view.nav_review"></a>
+    <a href="practice.html" data-key="view.nav_practice"></a>
+    <a href="summary.html" class="here" data-key="view.nav_summary"></a>
+  </nav>
+</header>
+<main>
+  <p id="message" class="message" data-key="view.loading"></p>
+
+  <section id="summary" class="hidden">
+    <p class="pass-line" data-key="summary.pass_line"></p>
+
+    <h2 data-key="summary.chosen_method"></h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="summary.col.visible_change"></th>
+            <th data-key="summary.col.treatment"></th>
+            <th data-key="summary.chosen_method"></th>
+            <th data-key="summary.col.yes_rate"></th>
+          </tr>
+        </thead>
+        <tbody id="chosen-body"></tbody>
+      </table>
+    </div>
+
+    <h2 data-key="summary.not_proven_treatments"></h2>
+    <ul class="plain" id="not-proven"></ul>
+
+    <h2 data-key="view.summary_title"></h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="summary.col.visible_change"></th>
+            <th data-key="summary.col.method"></th>
+            <th data-key="summary.col.version"></th>
+            <th data-key="summary.col.faces_tried"></th>
+            <th data-key="summary.col.yes"></th>
+            <th data-key="summary.col.no"></th>
+            <th data-key="summary.col.not_sure"></th>
+            <th data-key="summary.col.failed"></th>
+            <th data-key="summary.col.unrated"></th>
+            <th data-key="summary.col.yes_rate"></th>
+            <th data-key="summary.col.state"></th>
+            <th data-key="summary.col.mean_seconds"></th>
+          </tr>
+        </thead>
+        <tbody id="cells-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body data-page="review">
+<header class="top">
+  <h1 data-key="view.review_title"></h1>
+  <nav class="links">
+    <a href="review.html" class="here" data-key="view.nav_review"></a>
+    <a href="practice.html" data-key="view.nav_practice"></a>
+    <a href="summary.html" data-key="view.nav_summary"></a>
+  </nav>
+</header>
+<main>
+  <p id="message" class="message" data-key="view.loading"></p>
+
+  <section id="viewer" class="hidden">
+    <div class="controls">
+      <span class="group">
+        <button type="button" id="mode-compare" aria-pressed="true" data-key="view.compare"></button>
+        <button type="button" id="mode-side" aria-pressed="false" data-key="view.side_by_side"></button>
+      </span>
+      <span class="group" id="compare-tools">
+        <label for="opacity" data-key="view.opacity"></label>
+        <input type="range" id="opacity" min="0" max="100" step="1" value="50">
+        <span id="opacity-value"></span>
+        <button type="button" id="blink" aria-pressed="false" data-key="view.blink_off"></button>
+        <span data-key="view.zoom"></span>
+        <button type="button" id="zoom-1" aria-pressed="true" data-key="view.zoom_1x"></button>
+        <button type="button" id="zoom-2" aria-pressed="false" data-key="view.zoom_2x"></button>
+        <button type="button" id="zoom-3" aria-pressed="false" data-key="view.zoom_3x"></button>
+      </span>
+    </div>
+
+    <div id="compare-view" class="stage-wrap">
+      <div class="stage" id="stage">
+        <div class="zoomer" id="zoomer">
+          <img id="cmp-original" alt="">
+          <img id="cmp-illustration" class="over" alt="">
+        </div>
+      </div>
+      <div class="label-caption" id="label-caption"></div>
+    </div>
+
+    <div id="side-view" class="side hidden">
+      <figure>
+        <img id="side-original" alt="">
+        <figcaption data-key="view.original"></figcaption>
+      </figure>
+      <figure>
+        <img id="side-illustration" alt="">
+        <figcaption data-key="view.illustration"></figcaption>
+      </figure>
+    </div>
+
+    <div class="rating" id="rating">
+      <p class="question" id="question"></p>
+      <p class="hint" id="hint"></p>
+      <div class="answers">
+        <button type="button" id="answer-yes" data-answer="yes" aria-pressed="false" data-key="rating.answer.yes"></button>
+        <button type="button" id="answer-no" data-answer="no" aria-pressed="false" data-key="rating.answer.no"></button>
+        <button type="button" id="answer-not_sure" data-answer="not_sure" aria-pressed="false" data-key="rating.answer.not_sure"></button>
+      </div>
+      <div class="note-row">
+        <label for="note" data-key="rating.note"></label>
+        <textarea id="note" maxlength="2000"></textarea>
+      </div>
+      <div class="save-state" id="save-state"></div>
+    </div>
+
+    <div class="pager">
+      <button type="button" id="prev" data-key="view.previous"></button>
+      <span class="pos" id="position"></span>
+      <button type="button" id="next" data-key="view.next"></button>
+      <span class="progress" id="progress"></span>
+    </div>
+  </section>
+</main>
+<script src="viewer.js"></script>
+</body>
+</html>
