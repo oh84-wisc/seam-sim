@@ -1,0 +1,303 @@
+{
+  "spec": "docs/simulator-spec.md",
+  "glossary": "GLOSSARY.md",
+  "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+    "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+    "docs/adr/0004-agent-loop-uses-sdk-tool-runner.md",
+    "docs/adr/0005-handoff-to-placeholder-clinician.md"
+  ],
+  "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests",
+  "notes": [
+    "ADR-0004 (agent loop) and ADR-0005 (handoff) cover the chat agent, which is out of scope for this feature; no unit references them.",
+    "New code lives in the package sim/simulator/ (importable after sim/ is put on sys.path by sim/tests/sim_support.py). The F0 code in sim/scripts/ stays untouched, because the existing tests import it; new code may port its logic but must not import it.",
+    ".gitignore ignores every folder named faces/, results/, logs/, photos/, uploads/ and every *.png. Never put code or committed config inside such a folder.",
+    "Run data (face inputs, illustrations, manifest, screenshots) lives under sim/data/ and the ratings file under sim/results/ratings.json; both are git-ignored and the git hook blocks images and ratings*.json.",
+    "Only T2 edits sim/strings.json. A later unit that finds a missing key stops and reports it instead of editing the file, so parallel units never touch the same file.",
+    "No unit downloads model weights, calls a paid API, or adds a package beyond FastAPI and uvicorn (Python) and the React/Vite/Tailwind set named in T13. Backend tests use a real uvicorn server on 127.0.0.1 and urllib, so httpx is not needed.",
+    "Workers never commit. The owner commits after reading docs/simulator-report.md."
+  ],
+  "units": [
+    {
+      "id": "T1",
+      "title": "Project environment with FastAPI and uvicorn",
+      "goal": "A Python 3.12 .venv exists with every package in the hash-locked requirements installed, FastAPI and uvicorn are added to sim/requirements.in and sim/requirements.lock, and the existing tests pass.",
+      "method": "Run `uv venv --python 3.12`. Add exact pins for fastapi and uvicorn (current stable versions) to sim/requirements.in. Regenerate the lock with `uv pip compile sim/requirements.in --generate-hashes -o sim/requirements.lock` WITHOUT --upgrade, so uv keeps every existing pin as a preference. Then `uv pip sync --require-hashes sim/requirements.lock`. Add no other direct package (no httpx, no requests). If uv wants to change an existing pin, stop and report instead of accepting it.",
+      "verification": [
+        "`.venv/bin/python -W ignore -m unittest discover -s sim/tests` passes (the existing F0 tests).",
+        "`.venv/bin/python -c \"import fastapi, uvicorn, mediapipe, cv2, mflux, diffusers, psutil\"` exits 0.",
+        "`git diff sim/requirements.in` adds exactly two lines (fastapi, uvicorn) and removes none.",
+        "In `git diff sim/requirements.lock`, no package that was already pinned changes version (diffusers 0.42.1, mediapipe 1.2.2, mflux 0.24.0, psutil 7.2.2, torch, numpy, opencv, pillow and all others); only new packages are added.",
+        "`uv pip sync --require-hashes --dry-run sim/requirements.lock` (with the .venv active) reports nothing to change.",
+        "`git status --porcelain` lists only the two requirements files (.venv is ignored)."
+      ],
+      "files": ["sim/requirements.in", "sim/requirements.lock"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "docs/simulator-spec.md"],
+      "dependsOn": [],
+      "parallelWith": [],
+      "adrs": []
+    },
+    {
+      "id": "T2",
+      "title": "Package scaffold, configuration files and visible-text strings",
+      "goal": "The package sim/simulator/ exists with one module for data paths (all under git-ignored folders) and one for loading and validating configuration. The committed configuration describes the five visible changes, the five methods, the cells and the shared settings. Every new string key the feature needs exists in Korean and English in sim/strings.json.",
+      "method": "Create sim/simulator/__init__.py, paths.py (data root defaults to sim/data/: faces/, face_inputs/, illustrations/, originals/, overlays/, manifest.json, screens/, trait_sheet; ratings file sim/results/ratings.json; every function takes an optional root so tests use temp folders) and config.py (plain functions that load and validate the JSON files below and raise a clear error naming the bad field).\nsim/visible_changes.json: P-01 eyelid crease (treatment double_eyelid, starts from eyelid=monolid), P-03 lips fuller (lip_filler, lips=thin), P-06 nose bridge higher (rhinoplasty, nose_bridge=low), P-07 jaw angles narrower (contouring, jaw=wide), P-08 skin texture smoother (ultherapy_thermage, trial, skin=lines). Each has treatment key, display string keys, region definition, min/max area %, starting trait. P-01 and P-03 regions and bounds are copied from sim/procedures.json (that file stays unchanged; the existing test reads it). Region forms: polygons, hull, band (as in F0) plus a new `minus` form (include parts minus exclude parts) for P-08 (cheek and forehead skin minus eyes, brows, nose and lips). P-06, P-07, P-08 regions and bounds are drafts marked \"draft\": true, to be set on the practice face. P-02, P-04, P-05 are absent (retired).\nsim/methods.json: A (in-process, deterministic, not seeded, warp kind per change), B2 (SDXL inpainting), QWEN21 (Qwen-Image-2.1, native mask), FLUX3K (FLUX 3 Image Klein), FLUX2K4 (FLUX.2 klein 4B): runner module, local model folder under sim/models/, working size, steps, guidance, quantization, mask-feather fraction of W, native_mask, seeded, run_locally (null until measured).\nsim/cells.json: one entry per visible change x method that applies (A only for P-03, P-06, P-07), each with edit prompt (F0 prompts where they exist, otherwise a draft), version 1, frozen false, frozen_at null.\nsim/simulator_config.json: face-input size 1024, detector max faces 2, frontal limit 0.03 of face width (above the measured 1.4%, with the reason in a _note), D fraction 0.05, drift tolerance (the F0 value, 0.01 mean abs diff), swap start limit 1024 MB, measure limits (slow 600 s, swap growth 2048 MB, from F0 rules 2 and 3), base seed, shuffle seed.\nsim/strings.json: add ko+en keys for the five treatments, five visible changes, region wording (areas where people commonly ask about this procedure), one neutral reason per blocking trait (e.g. 이 얼굴은 이미 쌍꺼풀이 있어 예시 그림이 없습니다) and no example yet, rating question with a {change} placeholder and hint, the three answers, Compare/Side-by-side/opacity/Blink/zoom/note/previous/next/progress, practice view (method, edit prompt), summary columns and states (pass, fail, incomplete, not proven, chosen method), tab texts (title, adult gate 저는 성인입니다, neutral note, face picker, AI-generated face thumbnail label, treatment picker, slider, empty state), display names for the new methods, and new error keys (unfrozen cell, not registered, forbidden host, bad answer). Old F0 keys stay as they are.\nsim/tests/sim_support.py: puts sim/ on sys.path; helpers for fictional synthetic images and temp data roots (labelled fictional); may import s3_support.stub_landmarks.",
+      "verification": [
+        "New test file sim/tests/test_config_strings.py passes with the baseline command, together with the existing tests.",
+        "config.py loads all four new JSON files; a copy with a bad trait value, an unknown method id or a cell pointing at an unknown visible change is rejected with an error naming the field (tested).",
+        "visible_changes.json has exactly P-01, P-03, P-06, P-07, P-08; each has treatment, display keys, region, area bounds and a starting trait whose value is one of the spec's trait values; P-06, P-07, P-08 are marked draft.",
+        "In cells.json, method A appears only for P-03, P-06 and P-07; every cell has version 1 and frozen false.",
+        "Every new string key exists in both ko and en and is non-empty; label.original, label.result and label.overlay are unchanged; no new ko string contains 필요 or 추천 and no new en string contains need or recommend (tested).",
+        "`git check-ignore` succeeds for every default data path in paths.py and for sim/results/ratings.json (tested via subprocess).",
+        "`git diff --stat` shows no change to sim/procedures.json, sim/scripts/ or existing tests."
+      ],
+      "files": ["sim/simulator/__init__.py", "sim/simulator/paths.py", "sim/simulator/config.py", "sim/visible_changes.json", "sim/methods.json", "sim/cells.json", "sim/simulator_config.json", "sim/strings.json", "sim/tests/sim_support.py", "sim/tests/test_config_strings.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "docs/simulator-spec.md", "sim/requirements.in", "sim/requirements.lock"],
+      "dependsOn": ["T1"],
+      "parallelWith": [],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md"]
+    },
+    {
+      "id": "T3",
+      "title": "Face registry and fit rule",
+      "goal": "A committed, text-only face registry holds the six ChatGPT sample faces (five rated, one practice) pre-filled from the face prompt template with every face trait marked unconfirmed, and the fit rule returns, per treatment, fits or does_not_fit with the blocking face trait, using confirmed traits only.",
+      "method": "sim/face_registry.json: one entry per file in docs/face-prompt-template.md (face-01..05 role rated, face-practice role practice): id, file name, role, source \"ChatGPT, AI-generated\", generation date (null until the owner fills it), face prompt (the template filled with that row's lines) and follow_ups [], image_sha256 (null until the owner registers the file), owner checks {adult_looking, not_real_person} (null), status (null until the owner sets approved or rejected; only approved entries are usable), note, and the five face traits as {value, confirmed:false} from the planned row.\nsim/simulator/registry.py: load and validate (allowed trait values, roles, at most one approved practice face, ids unique), lookup by image SHA-256, list approved rated faces, get the practice face. A face whose image hash is not in the registry is not registered (used by T4).\nsim/simulator/fit.py: fit(face, visible changes) -> per treatment {state: fits | does_not_fit | unconfirmed, trait, value, reason_key}. does_not_fit carries the string key of the neutral reason for the blocking trait; unconfirmed means the owner has not confirmed that trait yet, so no illustration is planned. Results hold keys and ids only, never sentences.",
+      "verification": [
+        "New test file sim/tests/test_registry_fit.py passes with the baseline command.",
+        "AC-A4: a registry face with confirmed traits monolid / high / narrow / smooth / thin gives eyelid crease fits, lips fuller fits, and nose bridge, jaw and skin does_not_fit, each naming its blocking trait; no value in the result contains need, 필요 or 추천.",
+        "A face with an unconfirmed trait never gets fits for that treatment.",
+        "A registry with two approved practice faces, an unknown trait value or a duplicate id is rejected with a clear error.",
+        "The committed registry has six entries; their planned traits match docs/face-prompt-template.md (e.g. face-03 eyelid double and lips full, face-04 nose bridge high, face-02 jaw narrow and skin smooth); all traits are unconfirmed and all statuses are null.",
+        "The registry file contains text only (no base64 or image bytes)."
+      ],
+      "files": ["sim/face_registry.json", "sim/simulator/registry.py", "sim/simulator/fit.py", "sim/tests/test_registry_fit.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/data/"],
+      "dependsOn": ["T2"],
+      "parallelWith": ["T5"],
+      "adrs": ["docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"]
+    },
+    {
+      "id": "T4",
+      "title": "Face input, regions and trait sheet",
+      "goal": "A registered, approved sample face becomes a face input (1024 x 1024 square plus 478 landmarks) or is rejected with no_face, multiple_faces, not_frontal or not_registered; each visible change's region is built from landmark groups and checked against its area bounds; a trait sheet puts the eyes, noses, lips and jaws of all approved faces side by side.",
+      "method": "sim/simulator/face_input.py: make_face_input(image path, registry, detector, config) -> centre crop to square, resize to 1024, look up the image SHA-256 in the registry (not_registered if absent or not approved), run the injected detector (a callable returning a list of 478 x 2 landmark arrays), reject no_face / multiple_faces / not_frontal (nose-tip x offset from the midpoint of landmarks 234 and 454, divided by W, above the configured limit). Save image and landmarks under face_inputs/<face id>/ in the data root. The real detector wraps the MediaPipe Face Landmarker from sim/models/mediapipe with num_faces 2, imported lazily so tests never load it.\nsim/simulator/regions.py: region mask from a visible change's region definition (polygons, hull, band, minus), face width W = |x454 - x234|, area %, bounds check -> ok or region_out_of_bounds (below_min / above_max) per face x change.\nsim/simulator/trait_sheet.py: crop eyes, nose, lips and jaw of every approved face input from landmark boxes and paste them in one grid image saved under the git-ignored data root.\nNo label strips here (they come from T5 and are applied by the runner and the intake command).",
+      "verification": [
+        "New test file sim/tests/test_face_input.py passes with the baseline command, using synthetic fictional images and stub landmarks only.",
+        "AC-A1: a synthetic image with one injected face becomes a 1024 x 1024 face input with 478 landmarks; a non-square input is centre-cropped first (checked by a coloured marker that must end up in the expected place).",
+        "AC-A2: injected results give no face -> no_face, two faces -> multiple_faces, an asymmetric stub beyond the limit -> not_frontal, an image whose hash is not in the registry -> not_registered.",
+        "AC-A3: a region outside its area bounds marks only that face x change as region_out_of_bounds; the other changes on the same face stay ok.",
+        "The minus region form excludes the listed parts (pixels inside an excluded polygon are 0 in the mask).",
+        "'mediapipe' is not in sys.modules after the test module runs (no model load).",
+        "All files are written under the temp data root; nothing is written inside the repository."
+      ],
+      "files": ["sim/simulator/face_input.py", "sim/simulator/regions.py", "sim/simulator/trait_sheet.py", "sim/tests/test_face_input.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "sim/face_registry.json", "docs/simulator-spec.md", "sim/simulator/labels.py", "sim/simulator/compose.py"],
+      "dependsOn": ["T3"],
+      "parallelWith": ["T5"],
+      "adrs": ["docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"]
+    },
+    {
+      "id": "T5",
+      "title": "Label strips, compositing and drift check",
+      "goal": "Label strips from the strings file can be appended below any image (result, original, overlay) without touching its rows; a raw method output is composited onto the original only inside the feathered region mask; a drift check fails any result that changes pixels beyond the region dilated by D = 0.05 x W.",
+      "method": "sim/simulator/labels.py: port the F0 strip logic (Noto Sans KR from sim/models/fonts_dl, font path injectable; text from label.result / label.original / label.overlay in ko and en; raise if a line is too wide). Return the labelled image and the two lines used, so tests can check the text.\nsim/simulator/compose.py: geometry from a boolean region mask and W (D = config fraction x W, distance transform, dilated mask, outside mask); resize helpers to and from a method's working size; composite(original, raw, geometry, feather fraction) with a linear feather ending exactly at D; drift_check(original, result, geometry, tolerance) -> ok or drift, with change_inside_mean and drift_outside_mean.\nInputs are numpy arrays and a mask, so this unit does not use T4's region code.",
+      "verification": [
+        "New test file sim/tests/test_labels_compose.py passes with the baseline command.",
+        "AC-A9: a fake raw output that changes the whole image, after composite, leaves every pixel beyond the dilated region equal to the original.",
+        "AC-A10: an appended strip keeps the image rows identical, adds the strip height, and its two lines equal label.result (ko, en); the original gets the label.original strip with the same final size.",
+        "drift_check returns drift when a synthetic result changes pixels outside the dilated region, and ok when it changes only inside the region; the numbers are returned.",
+        "The feather never reaches past D (pixels at distance > D are original).",
+        "Tests use synthetic masks and images only; no face image, no model."
+      ],
+      "files": ["sim/simulator/labels.py", "sim/simulator/compose.py", "sim/tests/test_labels_compose.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/simulator/registry.py", "sim/simulator/fit.py", "sim/simulator/face_input.py", "sim/simulator/regions.py"],
+      "dependsOn": ["T2"],
+      "parallelWith": ["T3", "T4"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md"]
+    },
+    {
+      "id": "T6",
+      "title": "Method interface, method A and model worker processes",
+      "goal": "All methods share one method interface (prepare once, then generate(face input, visible change, edit prompt, seed) -> raw image). Method A (landmark warp) runs in-process and deterministically. AI methods run in their own worker process, one model at a time, started only when swap use is below 1 GB, with offline switches on.",
+      "method": "sim/simulator/methods/__init__.py and base.py: the Method interface and a lookup from the runner-module name in methods.json to its class, so adding or dropping a model is a configuration change.\nmethods/method_a.py: port the F0 thin-plate-spline warp (sim/scripts/m_a.py) with a falloff that is exactly 0 at distance >= D (geometry from T5's compose.py); warp kind and amount per visible change from methods.json; no seed, no retry.\nsim/simulator/worker.py: JSON-lines protocol over stdin/stdout (ported idea from sim/scripts/h_worker.py). Client side: start `python -m simulator.worker <method id>` with HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1, HF_DATASETS_OFFLINE=1; refuse to start unless the injected swap reader (psutil by default) reports less than the configured limit; prepare once; generate many; report generation seconds and peak memory; a raised exception becomes an error result and the worker keeps running; a worker that exits becomes an error result and the client can start a new one.\nmethods/fake.py: test doubles (whole-image change, outside drift, raise, exit, counting calls), clearly marked never to appear in methods.json.",
+      "verification": [
+        "New test file sim/tests/test_methods_worker.py passes with the baseline command.",
+        "AC-A8: method A on a stub face gives an image of the same size as the input, with every pixel beyond the dilated region unchanged.",
+        "A fake method runs through a real worker subprocess and returns an image; a fake that raises gives an error result and the same worker then serves the next job; a fake that exits gives an error result.",
+        "The swap gate refuses to start a worker at 1024 MB and allows it at 500 MB (injected reader).",
+        "The worker process environment has the three offline variables set to 1 (the fake reports its environment).",
+        "A method registered only through a config dict (no code change outside methods/) is found by the lookup.",
+        "No model package (torch, mflux, diffusers) is imported by these tests."
+      ],
+      "files": ["sim/simulator/methods/__init__.py", "sim/simulator/methods/base.py", "sim/simulator/methods/method_a.py", "sim/simulator/methods/fake.py", "sim/simulator/worker.py", "sim/tests/test_methods_worker.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md"],
+      "dependsOn": ["T4", "T5"],
+      "parallelWith": [],
+      "adrs": ["docs/adr/0002-face-input-is-image-plus-landmarks.md"]
+    },
+    {
+      "id": "T7",
+      "title": "Cells, illustration manifest and batch runner (practice, freeze, batch)",
+      "goal": "A practice run makes illustrations of the practice face for chosen cells; freezing a cell records its date and version; a changed frozen edit prompt becomes the next cell version; the batch makes exactly one illustration per approved rated face x frozen cell where the treatment fits, with a saved seed, one retry on drift, failures recorded, labels applied, method-blind ids, grouping by method and resume.",
+      "method": "sim/simulator/cells.py: load cells, current version per cell, freeze(cell) (frozen true, frozen_at, version kept), change_prompt(cell) on a frozen cell adds version n+1 with frozen false and keeps the old one.\nsim/simulator/manifest.py: illustration records {id (random, e.g. secrets.token_hex), face id, visible change id, method, cell version, seed, kind rated|practice, status ok|failed, reason, drift numbers, generation seconds, peak memory, created_at, file refs}; atomic write (temp file + os.replace).\nsim/simulator/runner.py: plan pairs = approved rated faces x current frozen cell versions where fit says fits, the face input exists and the region is in bounds; skip methods with run_locally false; group by method and prepare each once (in-process for A, worker client from T6 otherwise); per pair: resize to working size, generate, resize back, composite (also for native-mask models), drift check; a seeded method retries once with seed + 1, then failed/drift with no showable image kept; exceptions and worker exits give failed/error and the batch goes on; ok results save the labelled illustration (label.result), the labelled original (label.original) and the outlined original (label.overlay) under the git-ignored data root; pairs with an ok record are skipped. The batch refuses any unfrozen cell with a clear error (error key from strings). The practice run uses the same path on the practice face only, allows unfrozen cells and marks records kind practice.",
+      "verification": [
+        "New test file sim/tests/test_runner.py passes with the baseline command, using fake methods, stub landmarks and temp data roots.",
+        "AC-A5: the batch makes illustrations only for fitting approved rated faces x frozen cells, never for the practice face, exactly one per pair.",
+        "AC-A6: the batch refuses an unfrozen cell on rated faces with a clear error; a practice run of the same cell works and its records are kind practice.",
+        "AC-A7: changing a frozen cell's edit prompt creates the next version; records of the old version keep the old version number.",
+        "AC-A9 through the runner: a fake whole-image method's saved illustration equals the original beyond the dilated region.",
+        "AC-A10 through the runner: saved illustration and original have the label strips and the same size.",
+        "AC-A11: injected drift gives failed / drift; a seeded fake is called at most twice; no showable image file is kept.",
+        "AC-A12: a fake that raises, or a worker that exits, gives failed / error and the next pair still runs.",
+        "AC-A13: re-running skips pairs with an ok record; with two fake methods each is prepared once.",
+        "AC-A14: illustration ids contain neither the method name, the cell version nor the seed.",
+        "Every manifest record has all fields listed in the spec; all files are under the temp data root."
+      ],
+      "files": ["sim/simulator/cells.py", "sim/simulator/manifest.py", "sim/simulator/runner.py", "sim/tests/test_runner.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/simulator/methods/", "sim/methods.json", "sim/simulator_config.json"],
+      "dependsOn": ["T3", "T4", "T5", "T6"],
+      "parallelWith": ["T8"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"]
+    },
+    {
+      "id": "T8",
+      "title": "AI method runners, model register and practice-face measurement",
+      "goal": "Worker-side runners exist for SDXL inpainting (B2), Qwen-Image-2.1 with a mask, FLUX 3 Image Klein and FLUX.2 klein 4B; they load only local weights with offline switches on and never download. A model register records each model's source, revision, size, hashes and license. A measurement records seconds, peak memory and swap growth for one method on the practice face and marks a method that does not fit, or is far too slow, as not run locally with its numbers.",
+      "method": "sim/simulator/methods/sdxl_inpaint.py (diffusers, sim/models/sdxl-inpaint, settings from methods.json), flux2_klein.py (mflux 0.24 edit on sim/models/flux2-klein-4b-4bit), qwen_image.py (mflux; pass the mask natively if the locked mflux supports it for Qwen-Image-2.1, which is UNVERIFIED: read the installed package source and record the finding; otherwise rely on the composite only) and flux3_klein.py (support in mflux 0.24 is UNVERIFIED: if absent, the runner raises a clear not-supported error and the report says so; no new package without the owner's approval). All heavy imports happen inside prepare(). A missing model folder raises a clear error that names the register entry and says the download needs the owner's approval.\nsim/model_register.json: entries for B2 and FLUX.2 klein 4B filled from docs/MODELS.md and the SHA256SUMS files on disk (source, revision, size, file hashes, license, community-build exception noted for FLUX.2 klein 4B 4-bit); entries for Qwen-Image-2.1 and FLUX 3 Image Klein with status awaiting_approval and empty hashes.\nsim/simulator/measure.py: run one practice-face illustration through the T6 worker client, record seconds, peak memory and swap growth into sim/measurements.json (committed text), and set run_locally false in methods.json when the measure limits in simulator_config.json are exceeded (or true otherwise).",
+      "verification": [
+        "New test file sim/tests/test_model_runners.py passes with the baseline command.",
+        "Importing each runner module does not import torch, mflux or diffusers (sys.modules check).",
+        "prepare() with a missing model folder raises an error that names the model and says the download needs the owner's approval; no network access is attempted (tests run with the offline variables set and a socket guard).",
+        "measure() with a fake method writes seconds, peak memory and swap growth to a temp measurements file and sets run_locally false when an injected result exceeds the limits, true otherwise.",
+        "The register validates: every on-disk entry has source, revision, size, a SHA-256 per weight file and a license; Qwen-Image-2.1 and FLUX 3 Image Klein are awaiting_approval.",
+        "No file under sim/models/ is created, changed or deleted (compare a file list with sizes and mtimes before and after).",
+        "The worker's report states what was found about mflux support for Qwen-Image-2.1 masks and FLUX 3 Image Klein, marked VERIFIED (read in source) or UNVERIFIED."
+      ],
+      "files": ["sim/simulator/methods/sdxl_inpaint.py", "sim/simulator/methods/flux2_klein.py", "sim/simulator/methods/qwen_image.py", "sim/simulator/methods/flux3_klein.py", "sim/simulator/measure.py", "sim/model_register.json", "sim/measurements.json", "sim/tests/test_model_runners.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/simulator/runner.py", "sim/simulator/manifest.py", "sim/simulator/cells.py", "sim/simulator/methods/base.py", "sim/simulator/worker.py"],
+      "dependsOn": ["T4", "T6"],
+      "parallelWith": ["T7", "T9", "T10"],
+      "adrs": ["docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"]
+    },
+    {
+      "id": "T9",
+      "title": "Ratings file, summary, pass line and chosen method",
+      "goal": "Ratings are saved atomically to a git-ignored local file with the latest answer kept and a change count. A summary per cell version, computed on request from the manifest and the ratings, shows faces tried, yes, no, not sure, failed, unrated, the yes rate with the face count, and pass, fail or incomplete; it names one chosen method per visible change and marks treatments with no proven cell as not proven.",
+      "method": "sim/simulator/ratings.py: the file at paths.ratings (sim/results/ratings.json) holds format version, shuffle seed, rating-question key and entries per illustration id {answer yes|no|not_sure, note, changed_at, changes}; save rejects any other answer and leaves the file unchanged; writes go to a temp file and os.replace.\nsim/simulator/summary.py: faces tried per cell version = approved rated faces that fit the treatment, have a face input and an in-bounds region; yes counts yes ratings; no, not sure and failed are not yes; unrated ok illustrations make the cell incomplete; proven when faces tried >= 1 and yes / faces tried >= 0.80, compared with integers (5 x yes >= 4 x faces tried) to avoid float error; chosen method per visible change: highest yes rate among proven cells, then more faces tried, then lower mean generation seconds; none if no proven cell. Practice records and records of other cell versions never count. Inputs are plain data (registry, fit results, face-input status, manifest, ratings) so tests need no files; nothing is stored.",
+      "verification": [
+        "New test file sim/tests/test_summary_ratings.py passes with the baseline command.",
+        "AC-B3 table at module level: 5 tried 4 yes -> proven; 4/4 -> proven; 1/1 -> proven; 9 tried 7 yes -> not; 5 tried 4 yes + 1 not sure -> proven; 5 tried 3 yes + 1 not sure + 1 failed -> not; 4 tried 3 yes -> not. The face count is in each row; unrated illustrations give incomplete.",
+        "AC-B4: 4/4 beats 4/5; at equal rates 5/5 beats 4/4; still tied, the faster method wins; a visible change with no proven cell has no chosen method and its treatment is marked not proven.",
+        "AC-B2 at module level: yes, no, not_sure with a note are saved; any other answer is rejected and the file bytes are unchanged; a second save for the same id replaces the first and changes becomes 2.",
+        "Not sure is reported as its own count and counted as not yes; ratings of an old cell version do not count for the new version.",
+        "AC-B10: `git check-ignore sim/results/ratings.json` succeeds (tested via subprocess)."
+      ],
+      "files": ["sim/simulator/ratings.py", "sim/simulator/summary.py", "sim/tests/test_summary_ratings.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/results/"],
+      "dependsOn": ["T7"],
+      "parallelWith": ["T8"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md"]
+    },
+    {
+      "id": "T10",
+      "title": "Local backend: review mode, simulator routes and fixture data",
+      "goal": "A FastAPI backend answers only on 127.0.0.1, rejects non-localhost Host headers and makes no outbound calls. In review mode it serves blind items, saves ratings, serves practice items and the summary; in every mode it serves the simulator routes and the strings. A fixture builder makes fictional data folders for tests and screenshots.",
+      "method": "sim/simulator/backend.py: create_app(data_root, review_mode) with plain route functions; a middleware that rejects any Host other than localhost or 127.0.0.1 (with port); images served by illustration or face id through lookups, never from a client-given path. Review routes (404 unless review mode): blind items (illustration id, original and illustration image links, visible-change display key; shuffled with random.Random(saved shuffle seed); failed and practice records left out), save rating, practice items (with method and edit prompt), summary (with method names and chosen method). Simulator routes: rated sample faces (never the practice face) with labelled-original thumbnails; for one face every treatment that has a chosen method, with state available (fits and has a yes-rated illustration in the chosen cell), does_not_fit (reason key) or no_example; the labelled original, region outline and labelled illustration for one face x treatment; only yes-rated illustrations; no method id or name in any simulator response. Strings route returns ko and en. Static: sim/viewer/ at /review/ and web/dist/ at /app/ when those folders exist. Entry `python -m simulator.backend --data-root DIR [--review] [--port N]` runs uvicorn on 127.0.0.1 only.\nsim/simulator/fixture.py: `python -m simulator.fixture DIR --scenario full|empty` builds a fictional data root (synthetic shape images labelled fictional, fake registry, manifest and ratings): full has one face with an available treatment, a does_not_fit treatment and a no_example treatment, a no-rated illustration inside a proven cell, a failed record and practice records; empty has no proven cell.\nTests start uvicorn in a background thread on a free port and call it with urllib (custom Host header for AC-B8).",
+      "verification": [
+        "New test file sim/tests/test_backend.py passes with the baseline command.",
+        "AC-B1: blind items contain no method, seed, version or file name; the order differs from manifest order, is the same on a second request and after a restart with the saved seed, and leaves out failed and practice records.",
+        "AC-B2 over HTTP: yes / no / not_sure with a note update the ratings file; any other answer gets an error and changes nothing; a second save replaces the first and raises the change count.",
+        "AC-B3 and AC-B4 over HTTP with fixture manifests: the summary rows match the pass-line table, show the face count and method names, mark incomplete cells, and name the chosen method per visible change.",
+        "AC-B5: the face route lists only treatments with a chosen method, states are available / does_not_fit with reason key / no_example, a no or not-sure illustration is never returned, and with no proven cell the list is empty with status 200.",
+        "AC-B6: the simulator face list never includes the practice face; no simulator response body contains any method id or method display name (scan of all simulator responses).",
+        "AC-B7: review and practice routes return 404 when not in review mode; practice items include method and edit prompt.",
+        "AC-B8: a request with Host evil.example is rejected; the server socket is bound to 127.0.0.1.",
+        "AC-B9: every string key the backend returns in states and reasons exists in ko and en in the strings response.",
+        "An unknown image id returns 404; no route reads a file path given by the client.",
+        "backend.py imports no HTTP client library (requests, httpx, urllib.request)."
+      ],
+      "files": ["sim/simulator/backend.py", "sim/simulator/fixture.py", "sim/tests/test_backend.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/viewer/", "web/"],
+      "dependsOn": ["T9"],
+      "parallelWith": ["T8"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md"]
+    },
+    {
+      "id": "T11",
+      "title": "Owner commands",
+      "goal": "Short, documented owner commands exist for: register and intake faces (with a per-face fit report, region overlays and the trait sheet), measure a model on the practice face, practice run, freeze a cell, run the batch, and start the backend with review mode on or off.",
+      "method": "sim/simulator/__main__.py and commands.py: `python -m simulator <command>` (run from sim/) with argparse subcommands: register (records the SHA-256 of files in the sample-face folder named in the registry; refuses files outside that folder), intake (face inputs for approved faces, per-face fit report table with fits / does_not_fit and the blocking trait / unconfirmed, region overlays with label.overlay, trait sheet; `--check` runs detection, frontal and bounds checks on every registry file without writing face inputs, for the manual check), measure METHOD, practice CELL..., freeze CELL (prints the cell and its edit prompt and needs the owner to type the cell id to confirm; nothing else ever freezes a cell), batch, serve [--review]. All console text is English for the owner; user-facing text stays in strings.json.\nsim/COMMANDS.md: one short section per command: what it does, example, where outputs go (git-ignored folders).",
+      "verification": [
+        "New test file sim/tests/test_commands.py passes with the baseline command.",
+        "`.venv/bin/python -m simulator --help` (from sim/) lists the seven subcommands, and each subcommand's --help exits 0.",
+        "intake on a temp data root with a stub detector prints a fit report naming each blocking trait, with no need / 필요 / 추천, and writes overlays and the trait sheet only under the temp root.",
+        "freeze without the typed confirmation leaves cells.json unchanged; with it, the cell is frozen with a date.",
+        "batch on a temp data root with an unfrozen cell exits non-zero with the clear error.",
+        "serve binds 127.0.0.1 only (checked by starting it on a free port and reading the socket address).",
+        "sim/COMMANDS.md documents all seven subcommands."
+      ],
+      "files": ["sim/simulator/__main__.py", "sim/simulator/commands.py", "sim/COMMANDS.md", "sim/tests/test_commands.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/viewer/", "web/"],
+      "dependsOn": ["T5", "T7", "T8", "T10"],
+      "parallelWith": ["T12", "T13"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"]
+    },
+    {
+      "id": "T12",
+      "title": "Review viewer, practice view and summary page",
+      "goal": "Small plain-JavaScript pages, served by the backend in review mode, let the owner rate illustrations blind (Compare view by default with opacity, Blink and zoom; Side-by-side at 1x; one question with three answers, hint, note, previous/next, progress), look at practice results with method and edit prompt, and read the summary with method names.",
+      "method": "sim/viewer/review.html, practice.html, summary.html, viewer.js, viewer.css. No framework and no build step. All visible text comes from the strings route (no Hangul in the sources). Compare: illustration over original, opacity slider 0-100 starting at 50, Blink toggle switching every 250 ms, zoom 1x / 2x / 3x; Side-by-side at 1x. The labelled images carry the label strip; in addition the page shows the label.result text in a fixed caption over the image area so the label stays visible at 3x zoom. Rating area: question with {change} filled from the visible change's display key, hint line, 예 / 아니오 / 잘 모르겠음 (from strings), note box, previous / next, rated-of-total count. A click saves at once through the backend; reopening shows saved answers. Practice view reuses Compare and Side-by-side, shows method and edit prompt, has no rating buttons. Summary page lists cells with method names, faces tried, yes / no / not sure / failed / unrated, yes rate with face count, pass / fail / incomplete, chosen method per visible change and not-proven treatments. Excluded: Grid view, show-unrated-only, used_compare, flags, multiple scales, reveal gates. Key script code has simple Korean comments.\nScreenshots: start the backend on a `simulator.fixture` full data root in review mode, open the pages in the built-in browser, and save PNGs to sim/data/screens/ (git-ignored).",
+      "verification": [
+        "New test file sim/tests/test_viewer_static.py passes: no Hangul character in any file under sim/viewer/ (AC-S4), every string key the pages reference exists in ko and en (AC-B9 for these pages), no http:// or https:// URL to another host, opacity default 50 and blink interval 250 in the source.",
+        "AC-S1 screenshots saved in sim/data/screens/: Compare at opacity 50, Compare with Blink on, Compare at zoom 3x, Side-by-side at 1x, and a rating plus note saved then shown again after a reload. The label is visible in every shot.",
+        "No method id or method name appears in the review page text (checked with the browser's page text on each item).",
+        "AC-S2 screenshot: the practice view shows method and edit prompt and has no rating buttons.",
+        "A screenshot of the summary page shows method names, the face count next to each rate and the chosen method.",
+        "The pages work at 375 px width (screenshot)."
+      ],
+      "files": ["sim/viewer/review.html", "sim/viewer/practice.html", "sim/viewer/summary.html", "sim/viewer/viewer.js", "sim/viewer/viewer.css", "sim/tests/test_viewer_static.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/simulator/", "web/"],
+      "dependsOn": ["T10"],
+      "parallelWith": ["T11", "T13"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md"]
+    },
+    {
+      "id": "T13",
+      "title": "Simulator tab (React + Vite + Tailwind)",
+      "goal": "The simulator is its own tab: a pre-consult adult confirms 저는 성인입니다 before any control works, reads a neutral note, picks one of five AI-generated sample-face thumbnails, sees only treatments with a proven cell (available, or greyed out with a neutral reason), and sees the original with the region outline next to the labelled illustration with a drag slider; an empty state shows when nothing is available. All text is Korean, from the strings route.",
+      "method": "web/: Vite + React + Tailwind with exact pinned versions and a committed package-lock.json; only react, react-dom, vite, @vitejs/plugin-react, tailwindcss and @tailwindcss/vite (installing them downloads npm packages once; no runtime network calls). Dev server proxies /api to the backend on 127.0.0.1; `npm run build` writes web/dist (git-ignored), which the backend serves at /app/. Data loads only from event handlers (tab open, gate check, face click, treatment click) with plain useState; no useEffect anywhere. App shell with a tab bar in which the simulator is one tab (other tabs are out of scope). Adult gate locks every control until checked. Neutral note: areas where people commonly ask about a procedure, not a need, and a suggestion to talk to someone they trust or a professional. Face picker: five thumbnails labelled as AI-generated faces. Treatment picker: one control per treatment returned by the backend; available works, does_not_fit and no_example are greyed and show their neutral reason on tap; the exact control style is a placeholder. Result: original with region outline and the region wording, labelled illustration, drag slider; label.result always visible. No upload control. Small components with simple Korean comments.\nScreenshots: run the backend on `simulator.fixture` data (full and empty), open the tab in the built-in browser, save PNGs to sim/data/screens/.",
+      "verification": [
+        "`cd web && npm ci && npm run build` succeeds.",
+        "New test file sim/tests/test_web_static.py passes: no Hangul in web/src or web/index.html (AC-S4); every string key referenced exists in ko and en; no `useEffect` in web/src; no `type=\"file\"` input; no external http(s) URL in web/src.",
+        "AC-S3 screenshots in sim/data/screens/: gate unchecked with controls locked, then checked; the empty state with no proven cells; with fixture data, one face showing an available treatment (region outline with its wording, labelled illustration, slider), a does_not_fit treatment with its neutral reason and a no_example treatment.",
+        "The page text never shows a method name or the practice face (checked with the browser's page text in the full scenario).",
+        "The tab works at 375 px width (screenshot)."
+      ],
+      "files": ["web/package.json", "web/package-lock.json", "web/vite.config.js", "web/index.html", "web/src/", "sim/tests/test_web_static.py"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/s3_support.py", "sim/tests/test_t1.py", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "sim/strings.json", "docs/simulator-spec.md", "sim/simulator/", "sim/viewer/", ".gitignore"],
+      "dependsOn": ["T10"],
+      "parallelWith": ["T11", "T12"],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md"]
+    },
+    {
+      "id": "T14",
+      "title": "Integrated verification and report",
+      "goal": "The whole suite passes, nothing sensitive is staged or trackable, the manual intake check has been run on the six real sample faces where possible, all screens have been re-shot from the integrated build, and docs/simulator-report.md maps every user story (1-75) and every acceptance criterion to how it was verified, with the owner's remaining steps listed.",
+      "method": "Run the baseline command and `cd web && npm run build`. Check `git status --porcelain` for any path matching the hook's forbidden patterns, and `git check-ignore` for every data path and the ratings file. Run `python -m simulator intake --check` on the six registered sample faces with the real MediaPipe landmarker (local, no download), recording seconds, peak memory and swap growth; if the owner has already confirmed traits and approved faces, also run the full intake and compare the fit report with the owner's traits, otherwise mark that part pending. Do not run any AI model (downloads and long model runs need the owner). Re-take the AC-S1, S2 and S3 screenshots from fixture data with the integrated build. Write docs/simulator-report.md: test results, a table of user stories 1-75 with unit and evidence (test name, AC id, screenshot path, manual check, or pending owner step), every AC A1-A14, B1-B10, S1-S4 with its test or screenshot, the UNVERIFIED findings from T8, and the owner's next steps (confirm traits, checks and status in the registry; approve the Qwen-Image-2.1 and FLUX 3 Image Klein downloads; set P-06/P-07/P-08 region defaults on the practice face; measure each method; practice and freeze; run the batch; rate; read the summary).",
+      "verification": [
+        "The baseline command passes with all new and existing tests; the count of tests run is in the report.",
+        "`git status --porcelain` contains no image, log, ratings file, weight file or .env.",
+        "docs/simulator-report.md lists every user story 1-75 with a unit and evidence or an explicit pending owner step; none is missing.",
+        "Every AC (A1-A14, B1-B10, S1-S4) is linked to a test name or a screenshot path that exists.",
+        "The manual intake check's results (faces found, frontal, regions in bounds, seconds, peak memory, swap growth) are in the report, or the reason it could not run.",
+        "Screenshots listed in the report exist under sim/data/screens/ and are git-ignored."
+      ],
+      "files": ["docs/simulator-report.md"],
+      "forbidden": ["GLOSSARY.md", "docs/adr/", "sim/tests/", ".env", ".claude/settings.json", ".claude/hooks/", "sim/models/", "sim/scripts/", "sim/procedures.json", "docs/simulator-spec.md"],
+      "dependsOn": ["T11", "T12", "T13"],
+      "parallelWith": [],
+      "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"]
+    }
+  ]
+}
