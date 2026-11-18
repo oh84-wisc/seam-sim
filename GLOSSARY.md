@@ -59,12 +59,12 @@ An AI-edited image showing one visible change on a sample face, always labeled "
 _Avoid_: result, prediction, after photo, simulation result
 
 **Sample face**:
-An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations. Never a real person.
+An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations, with one image per view. Never a real person.
 _Avoid_: patient photo, user photo, test subject
 
-**Practice face**:
-One extra sample face used only to tune prompts and measure memory and speed before rating. Never rated and never shown to the pre-consult adult.
-_Avoid_: test face, dev face
+**View**:
+The camera angle of a face image: the front view (looking at the camera) or the profile view (a 90-degree side view, facing the right edge of the image). Every visible change is illustrated in both views.
+_Avoid_: angle, pose, side shot
 
 **Face trait**:
 A recorded feature of a face that fit is decided from, such as a monolid, a low nose bridge, wide jaw angles, thin lips or visible skin texture. Known in advance for sample faces and face-builder faces.
@@ -75,12 +75,16 @@ A treatment fits a face when the face has the trait its visible change starts fr
 _Avoid_: needs, suitable for, candidate for, recommended
 
 **Edit prompt**:
-The fixed instruction a method gives an image-editing model for one visible change (e.g. "add a natural upper-eyelid crease, change nothing else"). Tuned on the practice face, then frozen before rating.
+The fixed instruction a method gives an image-editing model for one visible change in one view (e.g. "add a natural upper-eyelid crease, change nothing else"). A cell's front and profile edit prompts are improved in tuning rounds and frozen together before the final round.
 _Avoid_: prompt (alone), template
 
 **Face prompt**:
 The text used to create a face: what the owner gives ChatGPT for a sample face, or what the face builder sends to an image generator. Unrelated to edit prompts.
 _Avoid_: prompt (alone), generation prompt
+
+**View switcher**:
+The two buttons on the simulator tab, 정면 and 측면, that switch the shown face, region outline and illustration between the front view and the profile view. Not 3D and not free rotation.
+_Avoid_: angle switcher, 3D view, rotation
 
 **Face input**:
 What the simulator takes in: one face image together with its landmarks. Sample faces now, and later face-builder output or the user's own photo, all arrive in this form.
@@ -105,23 +109,39 @@ _Avoid_: supported procedure, working combo
 ## Rating
 
 **Rating**:
-The owner's single answer for one illustration, shown next to its own sample face, to the question "'{visible change}' 예시로 쓸 수 있나요?": yes, no or not sure, plus an optional note.
+The owner's single answer for one sample face and one cell, looking at the front and profile illustrations next to their own originals, to the question "'{visible change}' 예시로 쓸 수 있나요?": yes, no or not sure, plus an optional note explaining why.
 _Avoid_: score, scale, grade
 
 **Yes (rating)**:
-All four hold: the visible change can be seen at 1x side by side; it is in the stated region and the stated direction; nothing outside the region looks changed; the image looks like a real photo. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
+The visible change can be seen at 1x side by side in at least one view, and in every view: it is in the stated region and the stated direction, nothing outside the region looks changed, and the image looks like a real photo. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
 _Avoid_: good, pass, intended change
 
 **Not sure (rating)**:
 The owner cannot decide one of the four conditions. Counts as no in every summary, and is also reported as its own count.
 _Avoid_: maybe, skip
 
+**Tuning face**:
+The rated sample face every cell's edit prompt is improved on: face-05, because all five treatments fit it. It is rated again in the final round.
+_Avoid_: practice face, test face, dev face
+
+**Tuning round**:
+A blind rating round on each cell's tuning face, whose notes guide edit-prompt changes. Its ratings never count toward the pass line.
+_Avoid_: practice, trial run
+
+**Frozen**:
+The state of a cell version whose edit prompt the owner has approved after tuning rounds; only frozen cells go into the final round, and any later prompt change makes a new cell version.
+_Avoid_: locked, approved, final
+
+**Final round**:
+The blind rating round after the batch, covering every frozen cell on every rated face it fits, tuning faces included. Only its ratings count toward the pass line.
+_Avoid_: real round, official rating
+
 **Blind rating**:
 Rating with the method and file names hidden and the order shuffled (seed saved), so the owner does not know which method made the image.
 _Avoid_: anonymous rating
 
 **Pass line**:
-The rule a cell must meet to become proven, fixed before any rating: at least 80% of the cell's illustrations, over all faces tried, rated yes. No minimum number of faces; the face count is always shown next to the yes rate.
+The rule a cell must meet to become proven, fixed before any rating: a final rating of yes on every rated sample face the cell's treatment fits. No minimum number of faces; the face count is always shown (e.g. 3/3, 1/1).
 _Avoid_: threshold, target score
 
 **Review viewer**:
