@@ -468,12 +468,23 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
 
     # ---------- 정적 파일 (폴더가 있을 때만) ----------
     from starlette.staticfiles import StaticFiles
+
+    class AlwaysCheckStatic(StaticFiles):
+        """정적 파일마다 "쓰기 전에 서버에 바뀌었는지 물어봐" (no-cache) 를 붙인다.
+        이 헤더가 없으면 브라우저가 옛 페이지를 며칠씩 그대로 써서, 고친 화면이 안 보인다 (2026-11-18).
+        바뀌지 않았으면 서버는 304 만 보내므로 느려지지 않는다."""
+
+        def file_response(self, *args, **kwargs):
+            response = super().file_response(*args, **kwargs)
+            response.headers["Cache-Control"] = "no-cache"
+            return response
+
     vdir = Path(viewer_dir) if viewer_dir is not None else paths.SIM_DIR / "viewer"
     adir = Path(app_dir) if app_dir is not None else paths.REPO_ROOT / "web" / "dist"
     if vdir.is_dir():
-        app.mount("/review", StaticFiles(directory=str(vdir), html=True), name="review")
+        app.mount("/review", AlwaysCheckStatic(directory=str(vdir), html=True), name="review")
     if adir.is_dir():
-        app.mount("/app", StaticFiles(directory=str(adir), html=True), name="app")
+        app.mount("/app", AlwaysCheckStatic(directory=str(adir), html=True), name="app")
 
     # Host 검사는 가장 바깥에 둔다 (모든 경로 앞)
     app.add_middleware(LocalHostOnly)
