@@ -1,1 +1,7 @@
 @import "tailwindcss";
+
+/* Dark by default (owner's choice, 2026-11-18): built-in inputs such as the checkbox and slider are dark too.
+   This folder must stay Hangul-free, so the comment is in English. */
+:root {
+  color-scheme: dark;
+}

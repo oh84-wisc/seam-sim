@@ -109,7 +109,7 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
         <FacePicker t={t} faces={faceList} selectedId={faceId} locked={locked} onPick={pickFace} />
       )}
 
-      {faceList.length > 0 && !faceId && <p className="mb-4 text-sm text-slate-500">{t("tab.choose_face_first")}</p>}
+      {faceList.length > 0 && !faceId && <p className="mb-4 text-sm text-slate-400">{t("tab.choose_face_first")}</p>}
       {faceId && (
         <StatusLine t={t} status={faceStatus} onRetry={() => pickFace(faceId)} locked={locked} />
       )}
@@ -125,7 +125,7 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
       )}
       {treatments && !anyAvailable && <EmptyState t={t} />}
       {anyAvailable && !selected && !reasonFor && (
-        <p className="mb-4 text-sm text-slate-500">{t("tab.choose_treatment")}</p>
+        <p className="mb-4 text-sm text-slate-400">{t("tab.choose_treatment")}</p>
       )}
 
       {selected && (

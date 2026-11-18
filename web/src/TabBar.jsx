@@ -2,7 +2,7 @@
 export default function TabBar({ t, active, onOpen }) {
   const tabs = [{ id: "simulator", key: "app.tab.simulator" }];
   return (
-    <nav className="mb-4 flex gap-2 border-b border-slate-300" role="tablist">
+    <nav className="mb-4 flex gap-2 border-b border-slate-600" role="tablist">
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -12,7 +12,7 @@ export default function TabBar({ t, active, onOpen }) {
           onClick={() => onOpen(tab.id)}
           className={
             "-mb-px border-b-2 px-3 py-2 text-sm " +
-            (active === tab.id ? "border-slate-800 font-semibold" : "border-transparent text-slate-500")
+            (active === tab.id ? "border-slate-100 font-semibold" : "border-transparent text-slate-400")
           }
         >
           {t(tab.key)}

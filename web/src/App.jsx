@@ -22,7 +22,7 @@ export default function App({ initialStrings, initialFaces, onReload }) {
   const t = (key, vars) => text(strings, key, vars);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-10 text-slate-800">
+    <div className="mx-auto max-w-5xl px-4 pb-10 text-slate-100">
       <header className="pt-4 pb-2">
         <h1 className="text-xl font-semibold">{t("app.title")}</h1>
       </header>

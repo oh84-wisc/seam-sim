@@ -10,21 +10,21 @@ export default function TreatmentView({ strings, t, detail, locked }) {
       <h2 className="font-semibold">
         {t(detail.change_key)}
         {detail.trial ? (
-          <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-normal">{t("treatment.trial_badge")}</span>
+          <span className="ml-2 rounded bg-slate-700 px-1.5 py-0.5 text-xs font-normal">{t("treatment.trial_badge")}</span>
         ) : null}
       </h2>
-      <p className="mb-3 text-sm text-slate-600">{t(detail.desc_key)}</p>
+      <p className="mb-3 text-sm text-slate-400">{t(detail.desc_key)}</p>
       <div className="grid max-w-3xl grid-cols-1 gap-4 md:grid-cols-2">
         <figure>
           <img
             src={detail.images.overlay}
             alt={t("region.outline_alt")}
-            className="block w-full rounded-lg border border-slate-200"
+            className="block w-full rounded-lg border border-slate-700"
             draggable="false"
           />
           <figcaption className="mt-2 text-sm">
             <span className="font-medium">{t(detail.region_caption_key)}</span>
-            <span className="block text-slate-600">
+            <span className="block text-slate-400">
               {t(detail.region_note_key)}: {t(detail.region_key)}
             </span>
           </figcaption>

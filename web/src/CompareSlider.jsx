@@ -18,7 +18,7 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
   return (
     <div>
       <div
-        className="relative w-full touch-none select-none overflow-hidden rounded-lg border border-slate-200 bg-white"
+        className="relative w-full touch-none select-none overflow-hidden rounded-lg border border-slate-700 bg-slate-900"
         onPointerDown={(e) => {
           if (locked) return;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -50,8 +50,8 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
           className="mt-1 block w-full disabled:opacity-40"
         />
       </label>
-      <p className="text-xs text-slate-500">{t("tab.slider_hint")}</p>
-      <div className="mt-1 flex justify-between text-xs text-slate-500">
+      <p className="text-xs text-slate-400">{t("tab.slider_hint")}</p>
+      <div className="mt-1 flex justify-between text-xs text-slate-400">
         <span>{t("tab.original")}</span>
         <span>{t("tab.illustration")}</span>
       </div>

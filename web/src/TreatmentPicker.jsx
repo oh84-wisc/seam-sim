@@ -20,8 +20,8 @@ export default function TreatmentPicker({ t, treatments, selected, reasonFor, lo
                 (available
                   ? picked
                     ? "border-sky-700 bg-sky-700 text-white"
-                    : "border-sky-600 bg-white text-sky-800"
-                  : "border-slate-300 bg-slate-100 text-slate-400")
+                    : "border-sky-500 bg-slate-900 text-sky-300"
+                  : "border-slate-700 bg-slate-800 text-slate-400")
               }
             >
               {t(item.treatment_key)}
@@ -31,7 +31,7 @@ export default function TreatmentPicker({ t, treatments, selected, reasonFor, lo
         })}
       </div>
       <ReasonLine t={t} treatments={treatments} reasonFor={reasonFor} />
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-slate-400">
         {treatments.some((x) => x.state !== "available") ? t("tab.tap_for_reason") : ""}
       </p>
     </section>
@@ -45,7 +45,7 @@ function ReasonLine({ t, treatments, reasonFor }) {
     return null;
   }
   return (
-    <p className="mt-3 rounded-md bg-slate-100 p-2 text-sm text-slate-700" role="status">
+    <p className="mt-3 rounded-md bg-slate-800 p-2 text-sm text-slate-200" role="status">
       <span className="font-medium">{t(item.treatment_key)}</span>
       {" · "}
       {t(item.state_key)}

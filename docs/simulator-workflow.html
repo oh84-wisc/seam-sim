@@ -5,17 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulator Plan Workflow</title>
 <style>
+  /* 어두운 화면이 기본 (2026-11-18 소유자 결정) */
   :root {
-    --bg: #f6f5f1; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #d9d6cc;
-    --accent: #2f6f5e; --accent-soft: #e3efe9; --par: #8a5a00; --par-soft: #fbefd6;
-    --arrow: #7b8794; --arrow-hi: #2f6f5e; --code: #f0eee8;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #a2a8b1; --line: #343940;
-      --accent: #7cc4ad; --accent-soft: #1f3530; --par: #f0c060; --par-soft: #3a2f17;
-      --arrow: #6c7480; --arrow-hi: #7cc4ad; --code: #262a2f;
-    }
+    color-scheme: dark;
+    --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #a2a8b1; --line: #343940;
+    --accent: #7cc4ad; --accent-soft: #1f3530; --par: #f0c060; --par-soft: #3a2f17;
+    --arrow: #6c7480; --arrow-hi: #7cc4ad; --code: #262a2f;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
