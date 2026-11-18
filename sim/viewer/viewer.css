@@ -1,10 +1,28 @@
 /* Review viewer styles. System fonts only (no web font download). */
+/* Dark theme by default (owner's choice, 2026-11-18). All colours are set once here. */
+:root {
+  color-scheme: dark;            /* dark form controls: select, textarea, slider */
+  --bg: #121214;
+  --surface: #1c1c1f;
+  --surface-2: #26262a;
+  --border: #3a3a3f;
+  --text: #ececee;
+  --muted: #a3a3aa;
+  --link: #8ab4ff;
+  --pressed-bg: #ececee;
+  --pressed-text: #121214;
+  --ok: #7bd389;
+  --error: #ff7b6e;
+  --warn: #e6c15a;
+  --stage: #000000;
+}
+
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: #f6f6f4;
-  color: #1d1d1b;
+  background: var(--bg);
+  color: var(--text);
   font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.45;
@@ -16,18 +34,18 @@ header.top {
   align-items: center;
   gap: 8px 16px;
   padding: 10px 16px;
-  background: #ffffff;
-  border-bottom: 1px solid #ddd;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 header.top h1 { font-size: 17px; margin: 0; flex: 1 1 auto; }
 nav.links { display: flex; gap: 12px; }
-nav.links a { color: #2457a6; text-decoration: none; }
-nav.links a.here { font-weight: 700; color: #1d1d1b; }
+nav.links a { color: var(--link); text-decoration: none; }
+nav.links a.here { font-weight: 700; color: var(--text); }
 
-main { max-width: 980px; margin: 0 auto; padding: 12px 16px 40px; }
+main { max-width: 1240px; margin: 0 auto; padding: 12px 16px 40px; }
 
-.message { padding: 12px; background: #fff; border: 1px solid #ddd; border-radius: 8px; }
-.message.error { border-color: #c0392b; color: #a12a1f; }
+.message { padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.message.error { border-color: var(--error); color: var(--error); }
 .hidden { display: none !important; }
 
 /* View controls (Compare / Side by side, opacity, blink, zoom) */
@@ -39,28 +57,60 @@ main { max-width: 980px; margin: 0 auto; padding: 12px 16px 40px; }
   margin: 8px 0;
 }
 .group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-button {
+button, select {
   font: inherit;
   padding: 6px 12px;
-  border: 1px solid #aaa;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface-2);
   color: inherit;
   cursor: pointer;
 }
-button[aria-pressed="true"] { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
-button:disabled { opacity: 0.45; cursor: default; }
+button[aria-pressed="true"] { background: var(--pressed-bg); color: var(--pressed-text); border-color: var(--pressed-bg); }
+button:disabled { opacity: 0.4; cursor: default; }
 input[type="range"] { width: 140px; }
 
+/* Pager: fixed bar at the top. Buttons and the dropdown have fixed widths,
+   so nothing moves when the item text or the panel below changes. */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pager button { width: 6em; }
+.pager select { width: 22em; max-width: 100%; }
+.progress { font-weight: 700; margin-left: 6px; }
+
+/* Images on the left, rating or practice info on the right (wide screens).
+   The image is sized to the window height, so the whole face and the panel fit on one screen. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 4px;
+}
+@media (min-width: 900px) {
+  /* Image column is as wide as the window height allows; the panel sits right next to it */
+  .layout {
+    grid-template-columns: minmax(0, min(720px, calc(100vh - 220px))) 360px;
+    justify-content: start;
+    align-items: start;
+  }
+  .panel { position: sticky; top: 12px; }
+}
+.pics { min-width: 0; }
+
 /* Image area */
-.stage-wrap { position: relative; }
+.stage-wrap { position: relative; width: 100%; max-width: 720px; }
 .stage {
   position: relative;
   width: 100%;
-  max-width: 620px;
-  max-height: 72vh;
+  aspect-ratio: 1 / 1;
   overflow: auto;
-  background: #222;
+  background: var(--stage);
   border-radius: 8px;
 }
 .zoomer { position: relative; width: 100%; }
@@ -73,7 +123,6 @@ input[type="range"] { width: 140px; }
   left: 0;
   right: 0;
   top: 0;
-  max-width: 620px;
   padding: 6px 10px;
   background: rgba(0, 0, 0, 0.72);
   color: #fff;
@@ -85,55 +134,61 @@ input[type="range"] { width: 140px; }
 }
 .label-caption span { display: block; }
 
-.side { display: flex; gap: 8px; max-width: 980px; }
+.side { display: flex; gap: 8px; }
 .side figure { flex: 1 1 0; min-width: 0; margin: 0; }
-.side img { display: block; width: 100%; height: auto; border-radius: 6px; background: #222; }
-.side figcaption { font-size: 13px; color: #555; margin-top: 4px; }
+.side img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--stage); }
+.side figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
 
 /* Rating area */
 .rating {
-  margin-top: 12px;
   padding: 12px;
-  background: #fff;
-  border: 1px solid #ddd;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 .rating .question { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
-.rating .hint { font-size: 13px; color: #555; margin: 0 0 10px; }
+.rating .hint { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
 .answers { display: flex; gap: 8px; flex-wrap: wrap; }
-.answers button { min-width: 88px; padding: 10px 14px; font-size: 16px; }
+.answers button { flex: 1 1 0; min-width: 0; padding: 10px 8px; font-size: 16px; white-space: nowrap; }
 .note-row { margin-top: 10px; }
-.note-row label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; }
-.note-row textarea { width: 100%; min-height: 56px; font: inherit; padding: 6px; border: 1px solid #aaa; border-radius: 6px; }
-.save-state { min-height: 1.4em; font-size: 13px; margin-top: 6px; color: #2a6b2a; }
-.save-state.error { color: #a12a1f; }
-
-.pager { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-.pager .pos { color: #555; }
-.progress { font-weight: 700; }
+.note-row label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.note-row textarea {
+  width: 100%;
+  min-height: 72px;
+  font: inherit;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: inherit;
+}
+.save-state { min-height: 1.4em; font-size: 13px; margin-top: 6px; color: var(--ok); }
+.save-state.error { color: var(--error); }
 
 /* Practice info */
-.info { margin-top: 12px; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; }
+.info { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .info dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
-.info dt { color: #555; }
+.info dt { color: var(--muted); }
 .info dd { margin: 0; overflow-wrap: anywhere; }
-.info .note { margin: 10px 0 0; font-size: 13px; color: #555; }
+.info .note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 
 /* Summary tables */
-.table-wrap { overflow-x: auto; background: #fff; border: 1px solid #ddd; border-radius: 8px; margin: 8px 0 16px; }
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin: 8px 0 16px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
-th { background: #f0f0ec; font-weight: 600; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+th { background: var(--surface-2); font-weight: 600; }
 td.num { text-align: right; }
-.state-pass { color: #1f6b1f; font-weight: 700; }
-.state-fail { color: #a12a1f; font-weight: 700; }
-.state-incomplete { color: #7a5a00; }
+.state-pass { color: var(--ok); font-weight: 700; }
+.state-fail { color: var(--error); font-weight: 700; }
+.state-incomplete { color: var(--warn); }
 h2 { font-size: 16px; margin: 18px 0 6px; }
-.pass-line { color: #555; font-size: 13px; }
+.pass-line { color: var(--muted); font-size: 13px; }
 ul.plain { margin: 4px 0; padding-left: 20px; }
 
 @media (max-width: 480px) {
   body { font-size: 14px; }
-  .answers button { flex: 1 1 0; min-width: 0; padding: 10px 4px; white-space: nowrap; }
   input[type="range"] { width: 110px; }
+  .pager button { width: 4.5em; }
+  .pager select { flex: 1 1 0; width: auto; min-width: 0; }
+  .stage-wrap { max-width: 100%; }
 }

@@ -19,7 +19,7 @@ var KEYS = [
   "view.blink", "view.blink_on", "view.blink_off",
   "view.zoom", "view.zoom_1x", "view.zoom_2x", "view.zoom_3x",
   "view.original", "view.illustration", "view.visible_change",
-  "view.previous", "view.next", "view.progress", "view.item_position",
+  "view.previous", "view.next", "view.progress", "view.item_position", "view.jump",
   "view.loading", "view.load_error", "view.empty", "view.review_off",
   "label.result",
   "rating.question", "rating.hint",
@@ -316,6 +316,63 @@ function indexFromHash(total) {
   return n - 1;
 }
 
+// ---------- pager (Previous / dropdown / Next, fixed bar above the images) ----------
+
+// Fill the dropdown: one option per item. labelOf(item, i) gives the option text.
+function fillJump(items, labelOf) {
+  var box = el("jump");
+  box.textContent = "";
+  box.setAttribute("aria-label", t("view.jump"));
+  for (var i = 0; i < items.length; i++) {
+    var opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = labelOf(items[i], i);
+    box.appendChild(opt);
+  }
+}
+
+// Wire Previous, Next, the dropdown and the Left/Right arrow keys.
+// current() gives the shown index; go(i) shows item i; beforeLeave() runs first (may be null).
+function setupPager(count, current, go, beforeLeave) {
+  function move(i) {
+    if (i < 0 || i >= count || i === current()) {
+      return;
+    }
+    if (beforeLeave) {
+      beforeLeave();
+    }
+    go(i);
+  }
+  el("prev").addEventListener("click", function () {
+    move(current() - 1);
+  });
+  el("next").addEventListener("click", function () {
+    move(current() + 1);
+  });
+  el("jump").addEventListener("change", function () {
+    move(Number(el("jump").value));
+  });
+  // Arrow keys move too, except while typing a note or using the dropdown or slider.
+  document.addEventListener("keydown", function (event) {
+    var tag = event.target && event.target.tagName;
+    if (tag === "TEXTAREA" || tag === "SELECT" || tag === "INPUT") {
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      move(current() - 1);
+    } else if (event.key === "ArrowRight") {
+      move(current() + 1);
+    }
+  });
+}
+
+// Show which item is open: dropdown value and the Previous/Next buttons.
+function paintPager(i, count) {
+  el("jump").value = String(i);
+  el("prev").disabled = i === 0;
+  el("next").disabled = i === count - 1;
+}
+
 // ---------- review page (blind rating) ----------
 
 var review = {
@@ -339,6 +396,10 @@ function startReview() {
     show(el("viewer"), true);
     setupViewControls();
     setupRating();
+    fillJump(review.items, reviewOptionText);
+    setupPager(review.items.length, function () {
+      return review.index;
+    }, showReviewItem, saveNoteIfChanged);
     // Open at the item in the address, else the first unrated item, else the first item.
     var start = indexFromHash(review.items.length);
     if (start < 0) {
@@ -354,6 +415,16 @@ function startReview() {
   }, function (text) {
     showMessage(text, true);
   });
+}
+
+// Dropdown text for a review item: "3 / 40", plus the saved answer once rated.
+// Nothing about the method is shown, so the rating stays blind.
+function reviewOptionText(item, i) {
+  var text = t("view.item_position", { index: i + 1, total: review.items.length });
+  if (item.answer) {
+    text += " - " + t("rating.answer." + item.answer);
+  }
+  return text;
 }
 
 // Count rated items on the page (each item carries its saved answer).
@@ -408,9 +479,7 @@ function showReviewItem(i) {
   } else {
     setSaveState(t("rating.unrated"), false);
   }
-  el("position").textContent = t("view.item_position", { index: i + 1, total: review.items.length });
-  el("prev").disabled = i === 0;
-  el("next").disabled = i === review.items.length - 1;
+  paintPager(i, review.items.length);
   paintProgress();
   centreStage();
 }
@@ -428,6 +497,9 @@ function saveRating(item, answer) {
       paintAnswer(item);
       setSaveState(t("rating.saved") + " - " + t("rating.answer." + item.answer), false);
     }
+    // Update this item's dropdown text with the new answer
+    var idx = review.items.indexOf(item);
+    el("jump").options[idx].textContent = reviewOptionText(item, idx);
     paintProgress();
   }, function (text) {
     if (review.items[review.index] === item) {
@@ -466,18 +538,6 @@ function setupRating() {
   el("note").addEventListener("blur", function () {
     saveNoteIfChanged();
   });
-  el("prev").addEventListener("click", function () {
-    saveNoteIfChanged();
-    if (review.index > 0) {
-      showReviewItem(review.index - 1);
-    }
-  });
-  el("next").addEventListener("click", function () {
-    saveNoteIfChanged();
-    if (review.index < review.items.length - 1) {
-      showReviewItem(review.index + 1);
-    }
-  });
 }
 
 // ---------- practice page (not blind, no rating) ----------
@@ -494,21 +554,21 @@ function startPractice() {
     show(el("message"), false);
     show(el("viewer"), true);
     setupViewControls();
-    el("prev").addEventListener("click", function () {
-      if (practice.index > 0) {
-        showPracticeItem(practice.index - 1);
-      }
-    });
-    el("next").addEventListener("click", function () {
-      if (practice.index < practice.items.length - 1) {
-        showPracticeItem(practice.index + 1);
-      }
-    });
+    fillJump(practice.items, practiceOptionText);
+    setupPager(practice.items.length, function () {
+      return practice.index;
+    }, showPracticeItem, null);
     var start = indexFromHash(practice.items.length);
     showPracticeItem(start < 0 ? 0 : start);
   }, function (text) {
     showMessage(text, true);
   });
+}
+
+// Dropdown text for a practice item: "3 / 25 - change name - method (cell version)".
+function practiceOptionText(item, i) {
+  return t("view.item_position", { index: i + 1, total: practice.items.length }) + " - " +
+    t(item.change_key) + " - " + item.method + " v" + item.version;
 }
 
 // Show practice item i with its method, edit prompt, cell, version and status.
@@ -540,9 +600,7 @@ function showPracticeItem(i) {
   }
   el("p-status").textContent = status;
   el("p-seconds").textContent = item.gen_seconds === null || item.gen_seconds === undefined ? "-" : String(item.gen_seconds);
-  el("position").textContent = t("view.item_position", { index: i + 1, total: practice.items.length });
-  el("prev").disabled = i === 0;
-  el("next").disabled = i === practice.items.length - 1;
+  paintPager(i, practice.items.length);
 }
 
 // ---------- summary page (method names shown) ----------
