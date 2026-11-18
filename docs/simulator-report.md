@@ -241,20 +241,26 @@ UNVERIFIED (needs the models, or a check on Hugging Face):
 
 ## 9. Your next steps, in order
 
-1. **Register.** `cd sim && ../.venv/bin/python -m simulator register` records the image hashes. Do this first, because an approved face must already have its hash (the registry check refuses an approved face with no hash).
-2. **Confirm the faces.** In `sim/face_registry.json`, for each of the six faces:
-   - confirm or correct each of the five traits (`confirmed: true`);
-   - set `owner_checks` (adult-looking, not a real person);
-   - set `status` to `approved` or `rejected`.
-   Judge the noses of all six side by side. Then run `intake --check` again (it should now say "hash matches"), then `intake`. Look at the overlays in `sim/data/overlays/intake/` and at `sim/data/trait_sheet.png`, and check that the fit report matches your traits.
-3. **Approve the two downloads.** Qwen-Image-2.1 (4-bit build) and FLUX 3 Image Klein (4-bit build): check size, source, revision and license on Hugging Face first. After downloading, add the file list and hashes to `sim/model_register.json`.
-4. **Set the draft region defaults** for P-06, P-07 and P-08 on the practice face, and record them. Critic findings to look at:
-   - P-06's minimum bound is tight: 0.23 to 0.25% measured on all six faces against a 0.2% minimum;
-   - P-07's band covers the chin, while the spec says jaw angles;
-   - P-08 is a trial.
-5. **Review the step counts in `sim/methods.json`.** FLUX3K uses 4 steps, while the mflux default for this distilled model is 16 (its guidance is ignored). QWEN21 uses 20 steps against a default of 40, and guidance 4.0 roughly doubles the time. Decide before measuring.
-6. **Measure each AI method** on the practice face: `../.venv/bin/python -m simulator measure B2 --visible-change P-03` (then QWEN21, FLUX3K, FLUX2K4). By default this writes `run_locally` into the real `sim/methods.json`. If a model is just over the memory limit, raising the GPU limit is the fallback (`sudo sysctl iogpu.wired_limit_mb=14336`, which you run yourself; a restart resets it).
-7. **Practice and freeze.** Run `practice <cell>...`, look at the results in `serve --review` (Practice view), then `freeze <cell>` for each prompt you approve.
+Updated 2026-11-17 (after the build). Steps 1 to 3 are done; the rest is still open.
+
+1. **Register (done 2026-11-17).** The owner's filled registry lives in `sim/data/face_registry.json` (git-ignored). The committed `sim/face_registry.json` stays the unfilled template, because `test_registry_fit.py` checks that it is. Every command reads the copy in `sim/data/` when it exists (see `sim/COMMANDS.md`, step 0). `register` recorded the six image hashes there.
+2. **Confirm the faces (done 2026-11-17).** All 30 traits confirmed, owner checks set and all six faces approved, in `sim/data/face_registry.json`. `intake --check` and `intake` passed: one frontal face in each image, all regions in bounds. Each visible change fits 4 rated faces. Results are in `sim/data/overlays/intake/` and `sim/data/trait_sheet.png`.
+3. **Downloads (approved and done 2026-11-17).** The owner approved four mflux-community builds as community-build exceptions. All four were downloaded at their pinned revisions without a token. Every file's SHA-256 matches the Hugging Face LFS hash, and every safetensors header checks out (no extra data after the tensors). Results are in each folder's `SHA256SUMS` and `verify.json`. Only `.gitattributes` was skipped.
+   - main: `flux3-image-klein-4bit` (q4, 5.3 GB, 12 files) and `qwen-image-2.1-4bit` (q4, 10.6 GB, 20 files);
+   - backups, not wired to any method: `flux3-image-klein-8bit` (q8, 9.9 GB, 14 files) and `qwen-image-2.1-turbo-4bit` (Turbo q4, 10.0 GB, 20 files).
+
+   Source, revision, approval and license readings are in `sim/model_register.json`. Both entries keep `status: awaiting_approval` and an empty `files` list, because `test_model_runners.py` checks that state. Changing them to `on_disk` with their file lists needs the owner's OK to update that test. The FLUX 3 license text is gated: read and accept it on Hugging Face yourself.
+4. **Check the draft regions** for P-06, P-07 and P-08. Method A practice (2026-11-17) shows:
+   - P-06: hard to see any change in the nose bridge at 1x; a flat warp cannot add height;
+   - P-07: the jaw angles are narrower, and the chin looks mostly unchanged even though the band covers it;
+   - P-08 is a trial (no method A).
+
+   Overlays: `sim/data/overlays/intake/face-practice/`. Before/after crops: `sim/data/screens/practice_methodA_compare.png`.
+5. **Decide the step counts in `sim/methods.json`** before measuring:
+   - FLUX3K uses 4 steps, while mflux's default for the distilled model is 16 (guidance has no effect on it);
+   - QWEN21 uses 20 steps and guidance 4.0, while mflux recommends 40 steps and guidance 1.0 (no guidance); guidance above 1 roughly doubles the time per step.
+6. **Measure each AI method** on the practice face: `../.venv/bin/python -m simulator measure B2 --visible-change P-03` (then QWEN21, FLUX3K, FLUX2K4). Workers start only when swap is below 1 GB; restart the Mac first if it is higher. By default this writes `run_locally` into the real `sim/methods.json`. If a model is just over the memory limit, raising the GPU limit is the fallback (`sudo sysctl iogpu.wired_limit_mb=14336`, which you run yourself; a restart resets it).
+7. **Practice and freeze.** Run `practice <cell>...`, look at the results in `serve --review` (Practice view), then `freeze <cell>` for each prompt you approve. Caption-style FLUX 3 prompt drafts are in `docs/flux3-prompt-drafts.md`.
 8. **Run the batch:** `batch`.
 9. **Rate:** `serve --review`, then open `/review/review.html`. Finish rating before you open the summary (the lesson from F0).
 10. **Read the summary** (`/review/summary.html`): proven cells, the chosen method per visible change, and treatments not proven (for example, decide whether to drop the Thermage trial).
