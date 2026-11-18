@@ -2,9 +2,8 @@
 
 Face prompts make the sample faces. They are not edit prompts (see `GLOSSARY.md`). One template, with six slots: fill `{PERSON}` and pick one line per trait slot. A "fits" line gives the face the trait a visible change starts from. An "already has" line means that treatment does not fit this face.
 
-Updated 2026-11-18 after the instructor's feedback. The sections **Template**, **Trait lines** and **The six faces** describe the current registry (`sim/face_registry.json`; `sim/tests/test_registry_fit.py` checks them) and stay until the new spec replaces them. The new parts are below them: the **90° profile** view, the **new face set** (to be confirmed in the next `/grill-with-docs` session) and the generation steps for both views.
+Updated 2026-11-18 after the instructor's feedback. The sections **Template**, **Trait lines** and **The six faces** describe the current registry (`sim/face_registry.json`; `sim/tests/test_registry_fit.py` checks them) and stay until the new spec replaces them. Every face, woman or man, uses the template exactly as written, including the Hair line (the original men, face-01, face-04 and the practice face, were made this way); only `{PERSON}` and the trait slots change. The new parts are below them: the **90° profile** view, the **new face set** (to be confirmed in the next `/grill-with-docs` session) and the generation steps for both views.
 
-For a **man with short hair**, use the template with one change: replace the Hair line text `neatly tied back with no loose strands` with `short, neatly cut hair`.
 
 ## Template
 
@@ -51,7 +50,6 @@ Each visible change gets 4 rated faces, and each treatment is unavailable on exa
 
 | Slot | Woman | Man |
 |---|---|---|
-| `{HAIR}` | `neatly tied back with no loose strands` | `short, neatly cut hair` |
 | `{SUBJECT}` | `woman` | `man` |
 | `{THEIR}` / `{THEY}` | `her` / `she` | `his` / `he` |
 
@@ -68,7 +66,7 @@ Keep these features exactly as in the uploaded photo, do not improve or change t
 - Lips: {P_LIPS}
 - Lower face: {P_JAW}
 - Skin: {P_SKIN} No makeup, no glasses, no jewelry.
-- Hair: {HAIR}; forehead, eyebrow, ear, cheek and jaw fully uncovered.
+- Hair: neatly tied back with no loose strands; forehead, eyebrow, ear, cheek and jaw fully uncovered.
 
 Camera and light: the same as the uploaded photo. 85 mm portrait lens at eye level, head-and-shoulders framing, head centered, top of the head just below the top edge. Soft even light from the front of {THEIR} face and slightly above, gentle shading, no shine or glare.
 
@@ -97,7 +95,7 @@ Use the same column (fits / already has) as the face's front prompt.
 |---|---|---|---|---|---|
 | face-02 | woman in her early 20s, medium skin tone, lean build | tied back | slim jaw, smooth skin | eyelid, nose, lips | Front kept (instructor's preferred example). Profile made 2026-11-18 (near-true profile, detection works). |
 | face-05 | woman in her mid 40s, medium skin tone, average build | tied back | — | all five | Front kept. Profile to make. |
-| face-06 | man in his early-to-mid 20s, medium skin tone, lean build, clean-shaven with no beard, mustache or stubble | short | smooth skin | eyelid, nose, contouring, lips | Front and profile to make. |
+| face-06 | man in his early-to-mid 20s, medium skin tone, lean build, clean-shaven with no beard, mustache or stubble | tied back | smooth skin | eyelid, nose, contouring, lips | Front and profile to make. |
 
 Faces per visible change: eyelid 3, nose 3, lips 3, contouring 2 (face-05, face-06), skin smoother 1 (face-05; it is the trial change).
 
