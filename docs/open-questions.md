@@ -47,11 +47,18 @@ The prototype is a rough day-one mock-up for the instructor, not a template. Own
 - **Licenses:** Qwen-Image-2.1 is research/non-commercial and FLUX 3 Image Klein is free under $5M revenue. Confirmed OK for this course project by the instructor on 2026-11-18 (recorded in `sim/model_register.json`).
 - **LoRA, only if needed:** for "close but failed" visible changes, synthetic pairs only, pipeline check first. Whether mflux's paired (before/after) training works for FLUX.2 klein 4B is UNVERIFIED.
 
-## From the instructor's feedback (2026-11-18), for the next `/grill-with-docs`
-The owner's leaning is noted on each item; none is decided until the grill session.
-- **New face set:** a woman in her 20s (face-02, the instructor's preferred example), a woman in her mid 40s to late 50s (face-05 already fits), and a new man in his 20s. Drop face-01, face-03, face-04 and the practice face. Prompts: `docs/face-prompt-template.md`.
-- **Side view for the nose:** a 90-degree profile per face, made from the front image. Tested 2026-11-18 on face-02: the prompt gives a near-true profile of the same person, and MediaPipe finds the face and the nose landmarks in profile (`sim/data/faces/side-test/`, `sim/data/screens/side_test_face02_90_compare.png`). On the side view the nose change could go back to "nose bridge higher". Open: how the side-view region is defined (landmarks are squeezed onto the visible side), which methods run on side views (method A does not fit), and how side views are rated.
-- **Angle switcher instead of 3D:** a slider or buttons over the fixed front and profile images. Real 3D or free rotation is out (research-level work, less photo-like, heavy for an 18 GB Mac).
-- **Pass line:** every face Yes (3/3), instead of 80%. Needs an ADR 0001 amendment.
-- **No practice step:** tune prompts in normal blind rating rounds on the young woman's face, using the rating note box; then batch and rate all faces. Needs an ADR 0001 and glossary change (the practice face is "never rated and never shown" today). Open: what replaces "freeze" (lock on batch, or keep a deliberate freeze).
-- **Target users:** women are the main audience, with men in their 20s increasingly interested. This is for the report and face choice, not for wording the user sees.
+## From the instructor's feedback (2026-11-18): decided in `/grill-with-docs` the same day
+Recorded in `GLOSSARY.md`, ADR 0001 and 0002 (amended) and ADR 0006. In short:
+- **Face set:** face-02 (woman, early 20s), face-05 (woman, mid 40s) and a new face-06 (man, early-to-mid 20s), as in `docs/face-prompt-template.md`. face-01, face-03, face-04 and the practice face are dropped. Skin smoother stays a 1-face trial (face-05).
+- **Views:** every visible change is illustrated in both the front and the 90-degree profile view, method A included. P-06 goes back to its original name "콧대가 높아짐 / Nose bridge higher" (same id; no ratings exist yet). Profile regions come from profile landmarks, widened toward the background.
+- **View switcher:** two buttons, 정면 / 측면. No 3D, no angle slider.
+- **Rating:** one rating per face and cell, covering both views; yes needs the change visible in at least one view and every view clean. The note says why.
+- **Pass line:** every rated face the cell fits is yes (was 80%). The owner may revisit this.
+- **Tuning replaces practice:** blind tuning rounds on face-05 (fits all five), then freeze, batch and a fresh final round on all faces; tuning ratings never count. The practice code is reworked into tuning; the spec lists the practice tests the owner allows to change. Each cell has two edit prompts (front, profile), versioned together.
+- **Cells:** P-03.QWEN21, P-06.QWEN21, P-07.FLUX2K4 and P-07.QWEN21 come back for tuning. B2 stays dropped.
+- **Target users:** women are the main audience, with men in their 20s increasingly interested. For the report and face choice only, not for wording the user sees.
+
+Still open:
+- **Mixing methods across views** (e.g. one method for the front and another for the profile). The owner will explain what they mean once front and profile results from the methods differ.
+- **Face builder and own-photo upload** must also produce a profile view (ADR 0002 and 0006); how is for their own grill sessions.
+- **Colour matching on profiles:** the ring just outside a profile region lies partly on the background; whether the fit still works is UNVERIFIED.
