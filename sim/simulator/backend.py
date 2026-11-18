@@ -124,8 +124,10 @@ class Context:
         return config.load_strings(self.strings_path)
 
     def summary(self, reg):
+        # 요약 화면에는 한 번도 고정된 적 없는 셀(버린 B2, 탈락한 셀)을 넣지 않는다 (2026-11-18)
         return summary.summarize_from_root(self.root, config_dir=self.config_dir, cells_path=self.cells_path,
-                                           registry_doc=reg, ratings_path=self.ratings_path)
+                                           registry_doc=reg, ratings_path=self.ratings_path,
+                                           skip_never_frozen=True)
 
     def font(self):
         if self._font is None:

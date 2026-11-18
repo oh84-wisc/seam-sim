@@ -120,6 +120,65 @@ def composite(original, raw, geometry, feather_frac_of_W):
     return out
 
 
+# ---------- 색 맞추기 (2026-11-18 추가) ----------
+# 왜: FLUX 같은 편집 모델은 사진 "전체"를 다시 그리면서 전체를 조금 밝고 따뜻하게 바꾼다 (연습 얼굴에서 밝기 +5~+11).
+# 합성은 부위 안만 모델 출력을 쓰므로, 부위만 밝은 "얼룩"이 보였다.
+# 방법: 부위 바로 바깥 띠(거리 D ~ D + 띠 폭)는 모델이 바꾸면 안 되는 곳이다. 거기서 "모델 색 -> 원본 색" 관계를
+# 채널마다 직선(곱하기 + 더하기)으로 구해, 모델 출력 전체에 적용한 뒤 합성한다. 편집 내용(모양)은 그대로, 색 차이만 없앤다.
+COLOUR_RING_FRAC_OF_W = 0.05     # 띠 폭 = 0.05 x 얼굴 폭 (기본값; simulator_config.json 에서 바꿀 수 있다)
+COLOUR_MIN_RING_PX = 500         # 띠 픽셀이 이보다 적으면 맞추지 않는다 (믿을 만한 값이 안 나온다)
+COLOUR_KEEP_FRAC = 0.8           # 두 번째 맞춤에서 오차가 작은 80% 픽셀만 쓴다 (모델이 실제로 바꾼 머리카락 등은 뺀다)
+COLOUR_GAIN_LIMITS = (0.8, 1.25)  # 곱하기 값이 이 범위를 넘지 않게 한다 (이상한 결과 방지)
+
+
+def _fit_channel(r, o):
+    """o ≈ g * r + b 인 g, b 를 최소제곱으로 구한다 (r, o 는 1-D float)."""
+    var = float(np.var(r))
+    if var < 1e-6:
+        return 1.0, float(np.mean(o) - np.mean(r))
+    g = float(np.mean((r - r.mean()) * (o - o.mean())) / var)
+    g = min(max(g, COLOUR_GAIN_LIMITS[0]), COLOUR_GAIN_LIMITS[1])
+    return g, float(o.mean() - g * r.mean())
+
+
+def match_colour(original, raw, geometry, ring_frac_of_W=None):
+    """모델 출력(raw)의 전체 색 이동을 부위 바깥 띠에서 재서 없앤다. -> (고친 raw, 기록용 dict).
+
+    띠 = 거리 D 초과 ~ D + ring_frac_of_W x W 이하 (합성에서 원본이 그대로 남는 곳, 부위 바로 옆).
+    채널(R, G, B)마다 직선을 한 번 맞추고, 오차가 큰 20% 를 뺀 뒤 다시 맞춘다.
+    """
+    if original.shape != raw.shape or original.ndim != 3 or original.shape[:2] != geometry.region.shape:
+        raise ValueError("shape mismatch: original %s, raw %s, region %s"
+                         % (original.shape, raw.shape, geometry.region.shape))
+    frac = COLOUR_RING_FRAC_OF_W if ring_frac_of_W is None else float(ring_frac_of_W)
+    ring = (geometry.dist > geometry.D) & (geometry.dist <= geometry.D + frac * geometry.W)
+    n = int(ring.sum())
+    o_all = original[ring].astype(np.float32)
+    r_all = raw[ring].astype(np.float32)
+    info = {"ring_px": n, "shift_before": [round(float(v), 2) for v in (r_all - o_all).mean(0)] if n else None}
+    if n < COLOUR_MIN_RING_PX:
+        info["applied"] = False
+        return raw.copy(), info
+
+    gains, offsets = [], []
+    for c in range(3):
+        r, o = r_all[:, c], o_all[:, c]
+        g, b = _fit_channel(r, o)
+        # 두 번째 맞춤: 첫 직선에서 많이 벗어난 픽셀(모델이 진짜로 내용을 바꾼 곳)을 뺀다
+        err = np.abs(g * r + b - o)
+        keep = err <= np.quantile(err, COLOUR_KEEP_FRAC)
+        g, b = _fit_channel(r[keep], o[keep])
+        gains.append(g)
+        offsets.append(b)
+    g = np.array(gains, np.float32)
+    b = np.array(offsets, np.float32)
+    fixed = np.clip(np.rint(raw.astype(np.float32) * g + b), 0, 255).astype(np.uint8)
+    after = (fixed[ring].astype(np.float32) - o_all).mean(0)
+    info.update(applied=True, gain=[round(float(v), 4) for v in g], offset=[round(float(v), 2) for v in b],
+                shift_after=[round(float(v), 2) for v in after])
+    return fixed, info
+
+
 # ---------- 드리프트 검사 ----------
 def mean_abs_diff(a, b, mask):
     """마스크 안 픽셀의 평균 절대 차이 (0..255 단위)."""

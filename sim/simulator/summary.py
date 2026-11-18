@@ -169,7 +169,7 @@ def pick_chosen(rows):
 # ---------------- 본 계산 ----------------
 
 def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings_doc, face_inputs,
-              region_status, fits=None):
+              region_status, fits=None, skip_never_frozen=False):
     """요약을 계산한다. 파일을 읽거나 쓰지 않는다 (테스트는 평범한 dict 만 넘긴다).
 
     registry_doc: registry.validate_registry 결과 {"faces_folder", "faces": {id: entry}}
@@ -200,9 +200,15 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
         by_key[(r.get("face_id"), r.get("cell"), r.get("cell_version"))] = r
 
     current = cells_mod.current_cells(cells)
+    # 한 번도 고정된 적 없는 셀은 요약에 넣지 않는다: 배치에 들어간 적이 없어 평가가 있을 수 없다
+    # (2026-11-18: 버린 방법 B2 와 연습에서 탈락한 셀이 "평가 전 0/5" 줄로 요약을 채우지 않게)
+    # skip_never_frozen 일 때만 (요약 화면용). 기본값은 예전처럼 모든 셀을 넣는다
+    ever_frozen = {c["cell"] for c in cells if c.get("frozen")}
     tried_cache = {}
     rows = []
     for c in cells:
+        if skip_never_frozen and c["cell"] not in ever_frozen:
+            continue
         vc_id = c["visible_change"]
         vc = visible_changes[vc_id]
         if vc_id not in tried_cache:
@@ -300,7 +306,7 @@ def face_status(registry_doc, visible_changes, root=None):
 
 
 def summarize_from_root(root=None, *, config_dir=None, cells_path=None, registry_doc=None, registry_path=None,
-                        ratings_path=None):
+                        ratings_path=None, skip_never_frozen=False):
     """데이터 루트와 설정 폴더에서 모두 읽어 요약을 계산한다 (아무것도 쓰지 않는다).
 
     root: 데이터 루트 (기본 sim/data). 평가 파일은 ratings_path 또는 paths.ratings_path(root).
@@ -314,4 +320,5 @@ def summarize_from_root(root=None, *, config_dir=None, cells_path=None, registry
     rdoc = ratings.load(path=rp, config_dir=config_dir)
     has, reg_status = face_status(reg, vcs, root)
     return summarize(registry_doc=reg, visible_changes=vcs, methods=methods, cells=all_cells, records=records,
-                     ratings_doc=rdoc, face_inputs=has, region_status=reg_status)
+                     ratings_doc=rdoc, face_inputs=has, region_status=reg_status,
+                     skip_never_frozen=skip_never_frozen)

@@ -373,6 +373,10 @@ def _run_pair(ctx, pair, runner, kind, doc, post_composite):
             return failed(reason, r.get("detail"), r.get("message"), seed, attempts, r)
         try:
             raw = compose.from_working(np.asarray(r["image"], dtype=np.uint8), original.shape)
+            # 색 맞추기 (colour_match 가 켜진 방법만): 모델이 사진 전체 색을 바꿨으면 그 차이를 없앤 뒤 합성한다
+            if entry.get("colour_match"):
+                raw, colour = compose.match_colour(original, raw, geo, settings.get("colour_ring_frac_of_W"))
+                r = dict(r, notes=dict(r.get("notes") or {}, colour_match=colour))
             result = compose.composite(original, raw, geo, entry["feather_frac_of_W"])
             if post_composite is not None:
                 result = post_composite(result, geo, entry)

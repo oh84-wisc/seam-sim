@@ -16,11 +16,11 @@
       "deterministic": true,
       "uses_edit_prompt": false,
       "run_locally": null,
-      "settings_source": "F0 method A (sim/scripts/m_a.py); P-03 amount from sim/procedures.json; P-06 and P-07 kinds and amounts are drafts.",
+      "settings_source": "F0 method A (sim/scripts/m_a.py); P-03 amount from sim/procedures.json; P-06 and P-07 kinds and amounts are drafts. Practice 2026-11-18: P-06 amount 0.05 -> 0.2 (change too slight); P-07 warp fades in over the top 60% of the band (earlobe and sideburn ends were pulled inward).",
       "warp": {
         "P-03": {"kind": "scale_y", "amplitude_frac_of_region_height": 0.192},
-        "P-06": {"kind": "bridge_raise", "amplitude_frac_of_region_width": 0.05, "draft": true},
-        "P-07": {"kind": "jaw_inward", "amplitude_frac_of_region_width": 0.024, "draft": true}
+        "P-06": {"kind": "bridge_raise", "amplitude_frac_of_region_width": 0.2, "draft": true},
+        "P-07": {"kind": "jaw_inward", "amplitude_frac_of_region_width": 0.024, "top_taper_frac_of_region_height": 0.6, "draft": true}
       }
     },
     "B2": {
@@ -52,6 +52,7 @@
       "quantization": "4bit",
       "feather_frac_of_W": 0.03,
       "native_mask": true,
+      "colour_match": true,
       "seeded": true,
       "deterministic": false,
       "uses_edit_prompt": true,
@@ -69,6 +70,7 @@
       "quantization": "4bit",
       "feather_frac_of_W": 0.03,
       "native_mask": false,
+      "colour_match": true,
       "seeded": true,
       "deterministic": false,
       "uses_edit_prompt": true,
@@ -86,6 +88,7 @@
       "quantization": "4bit",
       "feather_frac_of_W": 0.03,
       "native_mask": false,
+      "colour_match": true,
       "seeded": true,
       "deterministic": false,
       "uses_edit_prompt": true,

@@ -192,6 +192,8 @@ def validate_methods(doc, visible_changes=None, file="methods.json"):
             _need(fe is None or (_is_num(fe) and 0 < fe <= 0.05), file, f, "must be in (0, 0.05] or null")
         for k in ("native_mask", "seeded", "deterministic", "uses_edit_prompt"):
             _bool(m, k, file, p)
+        if "colour_match" in m:   # 선택: 합성 전에 모델 출력의 전체 색 이동을 없앤다 (2026-11-18)
+            _need(isinstance(m["colour_match"], bool), file, p + ".colour_match", "must be true or false")
         rl, f = _get(m, "run_locally", file, p)
         _need(rl is None or isinstance(rl, bool), file, f, "must be true, false or null (not measured yet)")
         if "warp" in m:
@@ -258,6 +260,8 @@ def validate_settings(doc, file="simulator_config.json"):
     num("swap_start_limit_mb", 1, 1e7)
     num("base_seed", 0, 2 ** 32 - 1, integer=True)
     num("shuffle_seed", 0, 2 ** 32 - 1, integer=True)
+    if "colour_ring_frac_of_W" in doc:   # 선택: 색 맞추기 띠 폭 (없으면 compose 의 기본값 0.05)
+        num("colour_ring_frac_of_W", 0.005, 0.5)
     ml, f = _get(doc, "measure_limits", file, "")
     _need(isinstance(ml, dict), file, f, "must be an object")
     for k in ("slow_s", "swap_growth_mb"):

@@ -19,6 +19,7 @@ F0 sim/scripts/m_a.py 의 로직을 옮겨 왔다 (import 하지 않는다).
   amplitude_frac_of_region_width x 부위 너비 = 양 끝에서의 최대 이동(픽셀).
 - jaw_inward (P-07 턱선, 초안): 턱선 띠의 내용을 얼굴 중심선(랜드마크 234 와 454 의 가운데) 쪽으로 옮긴다.
   amplitude_frac_of_region_width x 부위 너비 = 최대 이동(픽셀).
+  top_taper_frac_of_region_height (선택): 띠 위쪽 끝에서 이 비율만큼 내려올 때까지 이동을 0 에서 부드럽게 키운다.
 """
 import cv2
 import numpy as np
@@ -89,6 +90,14 @@ def control_displacements(kind, region, warp, pts, centre_x):
         a = float(warp["amplitude_frac_of_region_width"]) * span
         off = pts[:, 0] - centre_x
         ramp = np.clip(np.abs(off) / (0.25 * span), 0.0, 1.0)
+        # 띠 위쪽 끝(귀 높이)에서는 0 에서 시작해 아래로 갈수록 커진다: 귓불과 구레나룻 끝이 끌려가지 않게
+        # (2026-11-18 연습 얼굴: 띠 위쪽까지 같은 양으로 옮기니 귓불과 구레나룻이 휘어 보였다)
+        taper = float(warp.get("top_taper_frac_of_region_height") or 0.0)
+        if taper > 0:
+            ys = np.nonzero(region)[0]
+            y_top, height = float(ys.min()), float(ys.max() - ys.min() + 1)
+            t = np.clip((pts[:, 1] - y_top) / (taper * height), 0.0, 1.0)
+            ramp = ramp * (t * t * (3 - 2 * t))
         out[:, 0] = -a * np.sign(off) * ramp
         return out
     for comp in _components(region):

@@ -42,10 +42,12 @@ Four connected parts, all local on the owner's Mac, with no network calls at run
 | Treatment | Visible change | Region | Face trait it starts from |
 |---|---|---|---|
 | 쌍꺼풀 수술 (double eyelid surgery) | 쌍꺼풀 라인 생김 (upper-eyelid crease appears) | both upper eyelids | monolid |
-| 코 성형 (rhinoplasty) | 콧대가 높아짐 (nose bridge higher) | nose bridge; tip and nostrils unchanged | low nose bridge |
+| 코 성형 (rhinoplasty) | 콧대가 또렷해짐 (nose bridge more defined)¹ | nose bridge; tip and nostrils unchanged | low nose bridge |
 | 안면윤곽 (facial contouring) | 턱선이 갸름해짐 (jaw angles narrower) | lower face and jaw; cheekbones unchanged | wide jaw angles |
 | 울쎄라·써마지 (Ultherapy/Thermage), **trial** | 피부결이 매끄러워짐 (skin texture smoother, fine lines softer) | skin of cheeks and forehead; shape and features unchanged | visible skin texture or fine lines |
 | 입술 필러 (lip augmentation) | 입술이 도톰해짐 (lips fuller) | lips; mouth corners unchanged | thin lips |
+
+¹ Renamed on 2026-11-18 by the owner, after the practice run: it was "콧대가 높아짐 (nose bridge higher)". A front-facing photo cannot show height; a higher bridge shows mostly as a clearer, straighter bridge line with shading along the sides. The description says this in one line, so users know what they are looking at. Side or three-quarter views are left as future work (they need new sample faces and region detection on side views).
 
 ## User Stories
 
@@ -160,7 +162,7 @@ Four connected parts, all local on the owner's Mac, with no network calls at run
 - Each visible change has: an id, its treatment, display keys, a region (built from landmark groups), area bounds, and the trait value it starts from.
 - Ids are internal only: they appear in configuration, files and the owner's summary, never in the simulator tab or the rating question, which show the Korean names. Ids keep a stable meaning:
   - P-01 (eyelid crease) and P-03 (lips fuller) keep their ids.
-  - The changed or new visible changes get new ids: P-06 nose bridge higher, P-07 jaw angles narrower, P-08 skin texture smoother.
+  - The changed or new visible changes get new ids: P-06 nose bridge more defined (first named "nose bridge higher"), P-07 jaw angles narrower, P-08 skin texture smoother.
   - P-02 (nose narrower), P-04 (forehead lines) and P-05 (jaw more defined) are retired and left unused.
 - Fit: a treatment fits a face when the face's trait equals its visible change's starting trait. The fit result for a face lists, per treatment, `fits` or `does_not_fit` with the trait that blocked it. It never contains words like "needs" or "recommended".
 - The skin region (cheeks and forehead skin, excluding eyes, brows, nose and lips) and the new nose-bridge and jaw regions need new landmark groups and area bounds. Their defaults are set on the practice face and recorded.

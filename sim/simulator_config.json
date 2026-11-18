@@ -9,6 +9,8 @@
   "_D_note": "D = 0.05 x W, the only dilation (F0 h_drift.D_FRAC).",
   "drift_tolerance_mean_abs": 0.01,
   "_drift_note": "Mean absolute pixel difference allowed beyond the dilated region (F0 h_drift.assert_zero_outside tol).",
+  "colour_ring_frac_of_W": 0.05,
+  "_colour_note": "Colour matching before compositing (added 2026-11-18): FLUX output was 5-11 brighter (Lab L) over the whole photo on the practice face, so the edited region showed as a patch. The runner fits a per-channel gain and offset on a ring just outside the dilated region (width = this fraction x W) and removes the shift.",
   "swap_start_limit_mb": 1024,
   "_swap_note": "A model worker starts only when swap used is below this (F0 t1_lib.swap_gate).",
   "measure_limits": {"slow_s": 600, "swap_growth_mb": 2048},
