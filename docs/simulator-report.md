@@ -11,6 +11,7 @@ This report says what was checked on the finished build, how, and what is still 
 - The real MediaPipe face check ran on all six sample faces: each has exactly one face, all are frontal, and all 30 regions (6 faces x 5 visible changes) are inside their area bounds. Nothing was written.
 - All screens were shot again from the integrated build with fictional fixture data (20 screenshots, `sim/data/screens/final_*.png`).
 - What is **not** done yet needs you: confirm traits and approve faces, run `register` and `intake`, approve the two model downloads, measure the models, practice, freeze, run the batch, rate and read the summary. No AI model was run and nothing was downloaded during this check.
+- **Status 2026-11-18:** faces registered and approved, downloads verified, all four AI methods measured and running locally, two practice rounds done, B2 dropped, colour matching and other fixes added (section 9, steps 3 to 7). Then the instructor asked for a new face set, a side view for the nose and no practice step; these are listed in `docs/open-questions.md` for the next `/grill-with-docs` session. Batch, rating and summary are on hold until then.
 
 ## 2. Tests and build
 

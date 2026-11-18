@@ -1,24 +1,17 @@
 # Face prompt template (ChatGPT sample faces)
 
-Face prompts make the sample faces. They are not edit prompts (see `GLOSSARY.md`). Each face has two views made from this file: a **front** view and a **90° profile** (side) view of the same person. Fill the slots and pick one line per trait slot. A "fits" line gives the face the trait a visible change starts from. An "already has" line means that treatment does not fit this face.
+Face prompts make the sample faces. They are not edit prompts (see `GLOSSARY.md`). One template, with six slots: fill `{PERSON}` and pick one line per trait slot. A "fits" line gives the face the trait a visible change starts from. An "already has" line means that treatment does not fit this face.
 
-Updated 2026-11-18 after the instructor's feedback: new face set (below), short hair for men, and the 90° profile view. The face set and the profile view are still to be confirmed in the next `/grill-with-docs` session.
+Updated 2026-11-18 after the instructor's feedback. The sections **Template**, **Trait lines** and **The six faces** describe the current registry (`sim/face_registry.json`; `sim/tests/test_registry_fit.py` checks them) and stay until the new spec replaces them. The new parts are below them: the **90° profile** view, the **new face set** (to be confirmed in the next `/grill-with-docs` session) and the generation steps for both views.
 
-## Slots
+For a **man with short hair**, use the template with one change: replace the Hair line text `neatly tied back with no loose strands` with `short, neatly cut hair`.
 
-| Slot | Woman | Man |
-|---|---|---|
-| `{PERSON}` | `woman in her <age>, <skin> skin tone, <build> build` | `man in his <age>, <skin> skin tone, <build> build, clean-shaven with no beard, mustache or stubble` |
-| `{HAIR}` | `neatly tied back with no loose strands` | `short, neatly cut hair` |
-| `{SUBJECT}` (profile only) | `woman` | `man` |
-| `{THEIR}` / `{THEY}` (profile only) | `her` / `she` | `his` / `he` |
-
-## 1. Front view template
+## Template
 
 ```text
 Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult {PERSON}. No makeup, no glasses, no jewelry.
 Pose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.
-Hair: {HAIR}; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.
+Hair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.
 Eyelids: {EYELID}
 Nose: {NOSE}
 Lower face: {JAW} Jaw edge and neck clearly visible.
@@ -29,7 +22,7 @@ Background and clothing: plain light-gray background, dark navy crew-neck sweate
 Format: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.
 ```
 
-### Front trait lines
+## Trait lines
 
 | Slot | Fits (treatment can be shown) | Already has (treatment shown as unavailable) |
 |---|---|---|
@@ -39,7 +32,28 @@ Format: square 1:1, high resolution, no text, no watermark. Fictional person, no
 | `{SKIN}` | natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks. | smooth, firm skin with no visible lines; natural fine pores, not airbrushed. |
 | `{LIPS}` | thin lips with a clearly defined edge. | naturally full lips with a clearly defined edge. |
 
-## 2. 90° profile template
+## The six faces
+
+| File | `{PERSON}` | Already has | Fits |
+|---|---|---|---|
+| face-01 | man in his early 50s, medium skin tone, average build, clean-shaven with no beard, mustache or stubble | — | all five |
+| face-02 | woman in her early 20s, medium skin tone, lean build | slim jaw, smooth skin | eyelid, nose, lips |
+| face-03 | woman in her mid 30s, light skin tone, average build | double eyelids, full lips | nose, contouring, skin |
+| face-04 | man in his mid 30s, medium skin tone, average build, clean-shaven with no beard, mustache or stubble | high nose bridge | eyelid, contouring, skin, lips |
+| face-05 | woman in her mid 40s, medium skin tone, average build | — | all five |
+| practice | man in his late 30s, light skin tone, average build, clean-shaven with no beard, mustache or stubble | — | all five (never rated or shown) |
+
+Each visible change gets 4 rated faces, and each treatment is unavailable on exactly one rated face.
+
+## Profile view (90°) template
+
+### Profile slots
+
+| Slot | Woman | Man |
+|---|---|---|
+| `{HAIR}` | `neatly tied back with no loose strands` | `short, neatly cut hair` |
+| `{SUBJECT}` | `woman` | `man` |
+| `{THEIR}` / `{THEY}` | `her` / `she` | `his` / `he` |
 
 Made **from the front image**: upload the saved front PNG with this prompt. Every face turns the same way (facing the right edge of the image). The phrase "standard clinical lateral (profile) photograph" is what made the model turn all the way; a softer "almost full profile" stopped at about 65°.
 
@@ -65,7 +79,7 @@ Format: square 1:1, high resolution, no text, no watermark. Fictional person, no
 
 Capitalise `{THEY}` at the start of a sentence ("She looks", "He looks").
 
-### Profile trait lines
+### Profile trait lines (pick the same column as the front prompt)
 
 Use the same column (fits / already has) as the face's front prompt.
 
@@ -77,7 +91,7 @@ Use the same column (fits / already has) as the face's front prompt.
 | `{P_SKIN}` | natural forehead lines, fine lines at the outer corner of the eye, and visible pores on the cheek. Not airbrushed. | smooth, firm skin, natural fine pores, not airbrushed. |
 | `{P_LIPS}` | thin lips with a clearly defined edge. | naturally full lips with a clearly defined edge. |
 
-## The faces (new set, to be confirmed in the interview)
+## New face set (to be confirmed in the interview)
 
 | File | `{PERSON}` | Hair | Already has | Fits | Status |
 |---|---|---|---|---|---|

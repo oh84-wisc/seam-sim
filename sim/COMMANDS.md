@@ -113,3 +113,5 @@ Starts the local backend on `127.0.0.1` only (default port 8765; `--port 0` pick
 ```
 
 Writes (review mode, when you rate): ratings in `sim/results/ratings.json` for the default data root, else `<data-root>/ratings.json` (both git-ignored).
+
+The summary page lists only cells that were frozen at least once; cells never frozen (dropped methods such as B2, cells that failed practice) are left out.

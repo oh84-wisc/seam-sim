@@ -33,16 +33,25 @@ The prototype is a rough day-one mock-up for the instructor, not a template. Own
 ## From the proposal interview (2026-11-15)
 - The owner's own versions of the scenarios (section 5) and the tool list (section 4).
 - kb_search method (keyword/BM25, local embeddings or an API). Decide after the simulator feature.
-- ChatGPT sample faces (6: 5 rated + 1 practice), saved in `sim/data/faces/`: when they are ready, and their checks (adult-looking, no resemblance to a real person, prompt and date recorded, OpenAI terms noted).
+- ChatGPT sample faces (6: 5 rated + 1 practice), saved in `sim/data/faces/`: when they are ready, and their checks (adult-looking, no resemblance to a real person, prompt and date recorded, OpenAI terms noted). Done 2026-11-17; a new face set is proposed below (instructor feedback, 2026-11-18).
 - `CLAUDE.md` needs a stated exception to "avoid high-level abstractions" for the agent loop (SDK Tool Runner); not for the UI.
 
 ## From the simulator grill (2026-11-17)
 - **Ultherapy/Thermage is a trial.** If no method makes a usable "skin texture smoother" illustration, it is dropped and four treatments remain.
 - **Treatment picker layout is a placeholder.** "One button per treatment, under the face" is not final; only "unfit treatments shown as unavailable with a neutral reason" is decided.
 - **Qwen-Image-Edit-2511: decided 2026-11-17.** No local try (Kontext 12B at 4-bit already peaked at 18.5 GB in F0; 2511 is 20B). Checked on a cloud GPU only if the local methods prove disappointing.
-- **Qwen-Image-2.1 on 18 GB is also uncertain.** F0 did not run it because its documented memory need was too large; mflux's 4-bit with the small text encoder may change that. Measure on the practice face first.
+- **Qwen-Image-2.1 on 18 GB: resolved 2026-11-18.** It runs locally at 768 with mflux's low-RAM mode (peak 9.75 GB, no swap growth); see `docs/simulator-report.md` section 9, step 6.
 - **Raising the GPU memory ceiling** (`sudo sysctl iogpu.wired_limit_mb=14336`, owner runs it, resets on restart): only if a measured model is just over the limit.
-- **SDXL inpainting (B2) is back in the test** as an old baseline (on disk). The instructor noted that LoRA on SDXL is not worthless, but hard to diagnose; same LoRA rule applies.
+- **SDXL inpainting (B2) was back in the test** as an old baseline (on disk). The instructor noted that LoRA on SDXL is not worthless, but hard to diagnose; same LoRA rule applies. **Dropped 2026-11-18** by the owner after it failed all five changes in practice; fine-tuning it stays an option only if time allows.
 - **Face-builder face prompts: template or LLM?** Decide in the face-builder grill. Leaning: a fill-in template from the chosen traits (free, repeatable, testable); the agent's judgment goes in checking the generated face and retrying, not in writing the prompt.
-- **Licenses (UNVERIFIED legal reading):** Qwen-Image-2.1 is research/non-commercial and FLUX 3 Image Klein is free under $5M revenue; both look fine for a non-commercial course project. Confirm with the instructor.
+- **Licenses:** Qwen-Image-2.1 is research/non-commercial and FLUX 3 Image Klein is free under $5M revenue. Confirmed OK for this course project by the instructor on 2026-11-18 (recorded in `sim/model_register.json`).
 - **LoRA, only if needed:** for "close but failed" visible changes, synthetic pairs only, pipeline check first. Whether mflux's paired (before/after) training works for FLUX.2 klein 4B is UNVERIFIED.
+
+## From the instructor's feedback (2026-11-18), for the next `/grill-with-docs`
+The owner's leaning is noted on each item; none is decided until the grill session.
+- **New face set:** a woman in her 20s (face-02, the instructor's preferred example), a woman in her mid 40s to late 50s (face-05 already fits), and a new man in his 20s. Drop face-01, face-03, face-04 and the practice face. Prompts: `docs/face-prompt-template.md`.
+- **Side view for the nose:** a 90-degree profile per face, made from the front image. Tested 2026-11-18 on face-02: the prompt gives a near-true profile of the same person, and MediaPipe finds the face and the nose landmarks in profile (`sim/data/faces/side-test/`, `sim/data/screens/side_test_face02_90_compare.png`). On the side view the nose change could go back to "nose bridge higher". Open: how the side-view region is defined (landmarks are squeezed onto the visible side), which methods run on side views (method A does not fit), and how side views are rated.
+- **Angle switcher instead of 3D:** a slider or buttons over the fixed front and profile images. Real 3D or free rotation is out (research-level work, less photo-like, heavy for an 18 GB Mac).
+- **Pass line:** every face Yes (3/3), instead of 80%. Needs an ADR 0001 amendment.
+- **No practice step:** tune prompts in normal blind rating rounds on the young woman's face, using the rating note box; then batch and rate all faces. Needs an ADR 0001 and glossary change (the practice face is "never rated and never shown" today). Open: what replaces "freeze" (lock on batch, or keep a deliberate freeze).
+- **Target users:** women are the main audience, with men in their 20s increasingly interested. This is for the report and face choice, not for wording the user sees.
