@@ -21,6 +21,8 @@ class QwenImage21(MfluxEditMethod):
     mflux_module = "mflux.models.qwen21.variants.edit.qwen_image_21_edit"
     mflux_class = "QwenImage21Edit"
     model_config_name = "qwen_image_21"
+    # 18 GB Mac 에서 peak 18.7 GB 였다 (2026-11-18 측정): mflux --low-ram 과 같은 메모리 절약을 쓴다
+    low_ram = True
 
     def extra_init_args(self):
         return {"small_text_encoder": False}

@@ -47,8 +47,8 @@
       "process": "worker",
       "model_folder": "qwen-image-2.1-4bit",
       "working_size": 768,
-      "steps": 20,
-      "guidance": 4.0,
+      "steps": 40,
+      "guidance": 1.0,
       "quantization": "4bit",
       "feather_frac_of_W": 0.03,
       "native_mask": true,
@@ -56,7 +56,7 @@
       "deterministic": false,
       "uses_edit_prompt": true,
       "run_locally": null,
-      "settings_source": "draft: steps, guidance and working size UNVERIFIED; download awaits the owner's approval."
+      "settings_source": "Steps 40 and guidance 1.0 (no CFG) from mflux's Qwen-Image-2.1 recommendation, chosen by the owner 2026-11-18. Measured 2026-11-18 at working size 768 with low-RAM mode: 324 s, MLX peak 9.75 GB, no swap growth (sim/measurements.json). Quality on the practice face UNVERIFIED until practice."
     },
     "FLUX3K": {
       "name_key": "method.FLUX3K.name",
@@ -64,7 +64,7 @@
       "process": "worker",
       "model_folder": "flux3-image-klein-4bit",
       "working_size": 1024,
-      "steps": 4,
+      "steps": 16,
       "guidance": 1.0,
       "quantization": "4bit",
       "feather_frac_of_W": 0.03,
@@ -73,7 +73,7 @@
       "deterministic": false,
       "uses_edit_prompt": true,
       "run_locally": null,
-      "settings_source": "draft: settings UNVERIFIED and mflux support UNVERIFIED; download awaits the owner's approval."
+      "settings_source": "Steps 16 = mflux's default for the distilled FLUX 3 Klein, chosen by the owner 2026-11-18; guidance is ignored by the distilled model. Measured 2026-11-18 with the 1 GB MLX cache limit: 313 s at 1024, 162 s at 768, no swap growth (sim/measurements.json). Quality on the practice face UNVERIFIED until practice."
     },
     "FLUX2K4": {
       "name_key": "method.FLUX2K4.name",

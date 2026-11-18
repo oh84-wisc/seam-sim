@@ -20,7 +20,7 @@ All output folders below are under the data root, which is git-ignored (`sim/dat
 
 ## Owner steps, in order
 
-0. Copy `sim/face_registry.json` to `sim/data/face_registry.json` (git-ignored). The committed file stays the unfilled template (the tests check this); every command uses the copy in the data root when it exists.
+0. Copy `sim/face_registry.json` to `sim/data/face_registry.json`, and `sim/visible_changes.json`, `sim/methods.json`, `sim/cells.json` and `sim/simulator_config.json` to `sim/data/config/` (all git-ignored). The committed files stay the unfilled templates: the tests check that every committed `run_locally` is null and every committed cell is unfrozen. Every command and the backend use the copies in the data root when they exist, so `measure` writes `run_locally` and `freeze` writes `frozen` into `sim/data/config/`. A setting you want to keep for good (for example step counts) goes into both files.
 1. `register`: record the image hashes.
 2. Edit `sim/data/face_registry.json` by hand for each face: confirm or correct each trait (`confirmed: true`), fill `owner_checks` (adult-looking, not a real person), set `status` to `approved` or `rejected`. The commands never change these fields.
 3. `intake --check`, then `intake`: face inputs, fit report, region overlays, trait sheet. Look at the overlays and the trait sheet; correct traits in the registry by hand and run `intake` again when one is wrong.

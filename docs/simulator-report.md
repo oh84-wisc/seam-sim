@@ -249,17 +249,24 @@ Updated 2026-11-17 (after the build). Steps 1 to 3 are done; the rest is still o
    - main: `flux3-image-klein-4bit` (q4, 5.3 GB, 12 files) and `qwen-image-2.1-4bit` (q4, 10.6 GB, 20 files);
    - backups, not wired to any method: `flux3-image-klein-8bit` (q8, 9.9 GB, 14 files) and `qwen-image-2.1-turbo-4bit` (Turbo q4, 10.0 GB, 20 files).
 
-   Source, revision, approval and license readings are in `sim/model_register.json`. Both entries keep `status: awaiting_approval` and an empty `files` list, because `test_model_runners.py` checks that state. Changing them to `on_disk` with their file lists needs the owner's OK to update that test. The FLUX 3 license text is gated: read and accept it on Hugging Face yourself.
+   Source, revision, approval and license readings are in `sim/model_register.json`. Both entries keep `status: awaiting_approval` and an empty `files` list, because `test_model_runners.py` checks that state. Changing them to `on_disk` with their file lists needs the owner's OK to update that test. Licenses (2026-11-18): the owner reports the instructor confirmed both the FLUX 3 and the Qwen license are OK for this course project.
 4. **Check the draft regions** for P-06, P-07 and P-08. Method A practice (2026-11-17) shows:
    - P-06: hard to see any change in the nose bridge at 1x; a flat warp cannot add height;
    - P-07: the jaw angles are narrower, and the chin looks mostly unchanged even though the band covers it;
    - P-08 is a trial (no method A).
 
    Overlays: `sim/data/overlays/intake/face-practice/`. Before/after crops: `sim/data/screens/practice_methodA_compare.png`.
-5. **Decide the step counts in `sim/methods.json`** before measuring:
-   - FLUX3K uses 4 steps, while mflux's default for the distilled model is 16 (guidance has no effect on it);
-   - QWEN21 uses 20 steps and guidance 4.0, while mflux recommends 40 steps and guidance 1.0 (no guidance); guidance above 1 roughly doubles the time per step.
-6. **Measure each AI method** on the practice face: `../.venv/bin/python -m simulator measure B2 --visible-change P-03` (then QWEN21, FLUX3K, FLUX2K4). Workers start only when swap is below 1 GB; restart the Mac first if it is higher. By default this writes `run_locally` into the real `sim/methods.json`. If a model is just over the memory limit, raising the GPU limit is the fallback (`sudo sysctl iogpu.wired_limit_mb=14336`, which you run yourself; a restart resets it).
+5. **Step counts (decided 2026-11-18).** The owner chose mflux's recommended values in `sim/methods.json`:
+   - FLUX3K: 16 steps (was 4); guidance has no effect on the distilled model;
+   - QWEN21: 40 steps and guidance 1.0, no CFG (was 20 steps and guidance 4.0). Working size 768 is still a draft.
+6. **Measure each AI method** on the practice face: `../.venv/bin/python -m simulator measure B2 --visible-change P-03` (then QWEN21, FLUX3K, FLUX2K4). Workers start only when swap is below 1 GB; restart the Mac first if it is higher. It writes `run_locally` into `sim/data/config/methods.json` (the working copy). If a model is just over the memory limit, raising the GPU limit is the fallback (`sudo sysctl iogpu.wired_limit_mb=14336`, which you run yourself; a restart resets it).
+   - Working config (2026-11-18): the commands now use copies of the four config files in `sim/data/config/` (git-ignored), like the registry. The first B2 measure wrote `run_locally` into the committed `sim/methods.json`, which broke `test_model_runners.py::SetRunLocallyTest` (it expects every committed `run_locally` to be null, and `test_config_strings.py` expects every committed cell unfrozen). The committed files are back to null and unfrozen; `measure` and `freeze` now write into `sim/data/config/`. See `sim/COMMANDS.md`, step 0.
+   - B2 first measure (2026-11-18 10:29): 59 s, peak 9.6 GB, swap +6.1 GB, so it was marked not run locally. Swap growth was probably other apps (Whale, VS Code) pushed out of memory, since the speed matched F0 (57 s, no swap growth). UNVERIFIED until it is measured again with other apps closed.
+   - B2 second measure after a restart (11:06): 59 s, swap +1.94 GB, runs locally (just under the 2 GB limit).
+   - FLUX3K (16 steps): at 1024, 324 s and swap +5.6 GB; at 768 (working copy only), 162 s and swap +4.8 GB from a clean start. Both marked not run locally. The likely cause was the runner, not the model: it called mflux from Python without mflux's MemorySaver, so MLX kept freed GPU memory in an unlimited cache (not counted in the reported peak). The shared mflux runner (`sim/simulator/methods/flux2_klein.py`, used by FLUX3K, QWEN21 and FLUX2K4) now sets a 1 GB MLX cache limit before loading, as mflux's `--low-ram` does, and clears the cache after each image (`sim/tests/test_mflux_cache.py`). Confirmed 2026-11-18: with the limit, FLUX3K at 768 took 162 s and at 1024 took 313 s (19.3 s per step, about the same as before the fix), both with swap +0 MB, both run locally. The working copy keeps 1024 until practice shows whether 768 is good enough.
+   - QWEN21 (768, 40 steps, guidance 1.0; 11:57): 327 s (7.9 s per step), but MLX peak 18.7 GB on the 18 GB Mac and swap +4.9 GB, so not run locally. Unlike FLUX3K this is memory in use, not cache. QWEN21 now uses mflux's own low-RAM `MemorySaver` (as `--low-ram` does): it releases the text encoder (5.1 GB) once the prompt is encoded, tiles the final decode and caps the cache at 1 GB. Because the encoder is released, the runner reloads the model before the next image (about 3 s). The measurement notes record `peak_before_loop_mb` to show whether the peak is in prompt encoding (which this does not help) or later. Confirmed 2026-11-18 12:10 after a restart: 324 s, MLX peak 9.75 GB (was 18.7 GB), peak before denoising 7.5 GB, swap +0 MB, run locally.
+   - FLUX2K4 (1024, 4 steps; 2026-11-18): 69 s, MLX peak 6.8 GB, swap +0 MB, run locally (F0 B1 with this model: about 66 s).
+   - All four AI methods are measured and run locally (in `sim/data/config/methods.json`): B2 59 s, FLUX3K 313 s at 1024, QWEN21 324 s at 768, FLUX2K4 69 s.
 7. **Practice and freeze.** Run `practice <cell>...`, look at the results in `serve --review` (Practice view), then `freeze <cell>` for each prompt you approve. Caption-style FLUX 3 prompt drafts are in `docs/flux3-prompt-drafts.md`.
 8. **Run the batch:** `batch`.
 9. **Rate:** `serve --review`, then open `/review/review.html`. Finish rating before you open the summary (the lesson from F0).
@@ -328,7 +335,7 @@ Everything here is listed per unit in `docs/simulator-plan.json` (`nits`).
   - P-06's minimum bound is tight (0.23–0.25% against 0.2%).
   - P-07's band covers the chin.
   - Method A's `bridge_raise` and `jaw_inward` warps have not been judged by eye.
-- **methods.json:** the FLUX3K and QWEN21 step counts are drafts (see step 5).
+- **methods.json:** the FLUX3K and QWEN21 step counts were set to mflux's recommended values on 2026-11-18 (see step 5); the QWEN21 working size is still a draft.
 - **Robustness gaps:**
   - The worker's stdin write has no deadline for very large messages.
   - A malformed `manifest.json` gives a plain 500.
