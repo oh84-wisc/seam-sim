@@ -44,3 +44,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# Local launch settings for the app browser pane
+.claude/launch.json
