@@ -21,7 +21,7 @@ from pathlib import Path
 import sim_support
 from sim_support import FICTIONAL, SIM_DIR, make_temp_root, remove_temp_root
 
-from simulator import backend, cells, config, fixture, manifest, paths, ratings, registry
+from simulator import backend, cells, config, face_input, fixture, manifest, paths, ratings, registry
 
 TEMPS = []
 ROOTS = {}
@@ -51,28 +51,41 @@ def copy_root(name):
 
 
 # ---------------- AC-B3/B4 용 가상 데이터 루트 ----------------
-B3_CELLS = [("P-03.A", 1), ("P-03.B2", 1), ("P-03.QWEN21", 1), ("P-03.FLUX3K", 1), ("P-06.A", 1),
-            ("P-06.FLUX3K", 1), ("P-06.B2", 1), ("P-07.A", 1), ("P-01.B2", 1), ("P-01.QWEN21", 1)]
-B3_FACES = ["face-%02d" % i for i in range(1, 10)]
+# simulator v2 (groups 5, 6): 세 얼굴, 통과 기준 = 시도한 모든 얼굴이 최종 yes, 선택 = 얼굴 수 다음 빠른 쪽.
+# 버린(dropped) B2 셀은 쓰지 않는다. P-01.FLUX2K4 는 고정됐지만 조정 기록만 있다 (최종 기록 없음).
+B3_CELLS = [("P-03.A", 1), ("P-03.FLUX3K", 1), ("P-03.QWEN21", 1), ("P-03.FLUX2K4", 1), ("P-06.A", 1),
+            ("P-06.FLUX3K", 1), ("P-06.QWEN21", 1), ("P-07.A", 1), ("P-01.QWEN21", 1), ("P-01.FLUX3K", 1),
+            ("P-01.FLUX2K4", 1)]
+B3_FACES = ["face-02", "face-05", "face-06"]
 Y, N, NS, F, U = "yes", "no", "not_sure", "FAILED", None
-# 셀 -> (얼굴마다 답, 생성 초). 시도한 얼굴: P-01 = 9, P-03 = 5, P-06 = 4, P-07 = 1
-B3_PLAN = {
-    "P-03.A": ([Y, Y, Y, Y, N], 10.0),            # 5 | 4 yes            -> pass
-    "P-03.B2": ([Y, Y, Y, Y, NS], 5.0),           # 5 | 4 yes + 1 ns     -> pass
-    "P-03.QWEN21": ([Y, Y, Y, NS, F], 5.0),       # 5 | 3 + 1 ns + 1 f   -> fail
-    "P-03.FLUX3K": ([Y, Y, Y, Y, Y], 50.0),       # 5/5 (느리지만 비율이 가장 높다) -> chosen
-    "P-06.A": ([Y, Y, Y, Y], 20.0),               # 4 | 4 yes            -> pass
-    "P-06.FLUX3K": ([Y, Y, Y, Y], 10.0),          # 4/4, 더 빠르다         -> chosen
-    "P-06.B2": ([Y, Y, Y, N], 5.0),               # 4 | 3 yes            -> fail
-    "P-07.A": ([Y], 1.0),                         # 1 | 1 yes            -> pass, chosen
-    "P-01.B2": ([Y, Y, Y, Y, Y, Y, Y, N, N], 5.0),  # 9 | 7 yes          -> fail
-    "P-01.QWEN21": ([Y, Y, Y, Y, Y, Y, Y, Y, U], 5.0),  # 평가 전 하나 -> incomplete
+# 얼굴마다 특징: P-01, P-03 = 세 얼굴, P-06 = face-02, face-05 (face-06 은 콧대 high), P-07 = face-05, face-06
+B3_TRAITS = {
+    "face-02": {"eyelid": "monolid", "nose_bridge": "low", "jaw": "narrow", "skin": "smooth", "lips": "thin"},
+    "face-05": {"eyelid": "monolid", "nose_bridge": "low", "jaw": "wide", "skin": "lines", "lips": "thin"},
+    "face-06": {"eyelid": "monolid", "nose_bridge": "high", "jaw": "wide", "skin": "smooth", "lips": "thin"},
 }
+# 셀 -> (시도한 얼굴 순서대로 최종 답, 생성 초). 시도한 얼굴: P-01 = 3, P-03 = 3, P-06 = 2, P-07 = 2
+B3_PLAN = {
+    "P-03.A": ([Y, Y, Y], 10.0),               # 3/3                 -> pass, 더 빠르다 -> chosen
+    "P-03.FLUX3K": ([Y, Y, Y], 50.0),          # 3/3 (느리다)          -> pass
+    "P-03.QWEN21": ([Y, Y, NS], 5.0),          # 2 yes + 1 not sure  -> fail
+    "P-03.FLUX2K4": ([Y, Y, F], 5.0),          # 2 yes + 1 failed    -> fail
+    "P-06.A": ([Y, Y], 20.0),                  # 2/2                 -> pass
+    "P-06.FLUX3K": ([Y, Y], 10.0),             # 2/2, 더 빠르다        -> chosen
+    "P-06.QWEN21": ([Y, N], 5.0),              # 1 yes + 1 no        -> fail
+    "P-07.A": ([Y, Y], 1.0),                   # 2/2                 -> pass, chosen
+    "P-01.QWEN21": ([Y, Y, U], 5.0),           # 평가 전 하나          -> incomplete
+    "P-01.FLUX3K": ([Y, Y, N], 5.0),           # 2 yes + 1 no        -> fail
+}
+B3_FIT = {"P-01": B3_FACES, "P-03": B3_FACES, "P-06": ["face-02", "face-05"], "P-07": ["face-05", "face-06"]}
+# 조정 라운드 yes 는 절대 세지 않는다 (AC-B4): P-01.QWEN21 의 평가 전 얼굴과 P-01.FLUX2K4 의 세 얼굴에 조정 yes
+B3_TUNING_YES = [("P-01.QWEN21", "face-06"), ("P-01.FLUX2K4", "face-02"), ("P-01.FLUX2K4", "face-05"),
+                 ("P-01.FLUX2K4", "face-06")]
 B3_EXPECT = {  # 셀 -> (시도한 얼굴, yes, 판정)
-    "P-03.A": (5, 4, "pass"), "P-03.B2": (5, 4, "pass"), "P-03.QWEN21": (5, 3, "fail"),
-    "P-03.FLUX3K": (5, 5, "pass"), "P-06.A": (4, 4, "pass"), "P-06.FLUX3K": (4, 4, "pass"),
-    "P-06.B2": (4, 3, "fail"), "P-07.A": (1, 1, "pass"), "P-01.B2": (9, 7, "fail"),
-    "P-01.QWEN21": (9, 8, "incomplete"),
+    "P-03.A": (3, 3, "pass"), "P-03.FLUX3K": (3, 3, "pass"), "P-03.QWEN21": (3, 2, "fail"),
+    "P-03.FLUX2K4": (3, 2, "fail"), "P-06.A": (2, 2, "pass"), "P-06.FLUX3K": (2, 2, "pass"),
+    "P-06.QWEN21": (2, 1, "fail"), "P-07.A": (2, 2, "pass"), "P-01.QWEN21": (3, 2, "incomplete"),
+    "P-01.FLUX3K": (3, 2, "fail"), "P-01.FLUX2K4": (3, 0, "incomplete"),
 }
 
 
@@ -83,27 +96,23 @@ def build_b3_root():
     config_dir = fixture.write_config(root / "config", B3_CELLS)
     vcs = config.load_visible_changes(config.config_path("visible_changes", config_dir))
     settings = config.load_settings(config.config_path("settings", config_dir))
-    faces = []
-    for i, fid in enumerate(B3_FACES):
-        n = i + 1
-        traits = {"eyelid": "monolid", "skin": "smooth",
-                  "lips": "thin" if n <= 5 else "full",
-                  "nose_bridge": "low" if n <= 4 else "high",
-                  "jaw": "wide" if n == 1 else "narrow"}
-        faces.append(fixture.fictional_face(fid, n, traits))
+    faces = [fixture.fictional_face(fid, i + 1, B3_TRAITS[fid]) for i, fid in enumerate(B3_FACES)]
     fixture.write_faces(root, faces, settings, vcs, root / "face_registry.json")
     all_cells = cells.load_cells(config.config_path("cells", config_dir))
-    maker = fixture.RecordMaker(root, vcs)
+    maker = fixture.RecordMaker(root, vcs, settings=settings)
     answers = {}
     for cell_id, (plan, secs) in B3_PLAN.items():
         cell = cells.current(all_cells, cell_id)
-        for fid, a in zip(B3_FACES, plan):
+        for fid, a in zip(B3_FIT[cell_id.split(".")[0]], plan):
             if a == F:
                 maker.add(fid, cell, status=manifest.FAILED, reason="drift", gen_seconds=secs, with_files=False)
                 continue
             rec = maker.add(fid, cell, gen_seconds=secs, with_files=False)
             if a is not None:
-                answers[rec["id"]] = (a, "")
+                answers[rec["id"]] = (ratings.FINAL, a, "")
+    for cell_id, fid in B3_TUNING_YES:
+        rec = maker.add(fid, cells.current(all_cells, cell_id), kind=manifest.TUNING, with_files=False)
+        answers[rec["id"]] = (ratings.TUNING, Y, "FICTIONAL tuning yes")
     maker.save()
     fixture.write_ratings(root, answers, settings["shuffle_seed"])
     return {"root": str(root), "config_dir": str(config_dir)}
@@ -182,12 +191,12 @@ def load_cells_of(root_info):
     return vcs, ms, cells.load_cells(config.config_path("cells", root_info["config_dir"]), vcs, ms)
 
 
-def expected_blind_ids(root_info):
-    """테스트가 따로 계산한 가려진 평가 대상 (manifest 순서): 평가용 + ok + 현재 버전."""
+def expected_blind_ids(root_info, round="final"):
+    """테스트가 따로 계산한 가려진 평가 대상 (manifest 순서): 그 라운드 종류 + ok + 현재 버전."""
     _, _, all_cells = load_cells_of(root_info)
     cur = {(c["cell"], c["version"]) for c in cells.current_cells(all_cells).values()}
     m = manifest.load(root_info["root"])
-    return [r["id"] for r in m["records"] if r["kind"] == "rated" and r["status"] == "ok"
+    return [r["id"] for r in m["records"] if r["kind"] == round and r["status"] == "ok"
             and (r["cell"], r["cell_version"]) in cur]
 
 
@@ -204,29 +213,33 @@ class BlindItemsTest(unittest.TestCase):
         info = ROOTS["full"]
         s = Server(info["root"], review=True)
         try:
-            st, d = s.json("/api/review/items")
+            st, d = s.json("/api/review/items?round=final")
             self.assertEqual(st, 200)
             items = d["items"]
             ids = [i["id"] for i in items]
-            # 대상: 평가용 + 성공 + 현재 버전만. 실패, 연습, 옛 버전 기록은 빠진다
+            # 대상: 최종 + 성공 + 현재 버전만. 실패, 옛 버전, 조정 기록은 빠진다
             expected = expected_blind_ids(info)
             self.assertEqual(sorted(ids), sorted(expected))
             names = info["records"]
-            self.assertNotIn(names["P-03.A.v1.face-03"], ids)             # 실패(drift) 기록
-            for k in ("practice.P-03.B2", "practice.P-01.QWEN21", "practice.P-06.B2"):
-                self.assertNotIn(names[k], ids)                            # 연습 기록
-            for f in fixture.RATED:
-                self.assertNotIn(names["P-07.B2.v1.%s" % f], ids)        # 옛 셀 버전
+            self.assertNotIn(names["P-03.A.v1.face-05"], ids)             # 실패(drift) 기록
+            for f in ("face-05", "face-06"):
+                self.assertNotIn(names["P-07.QWEN21.v1.%s" % f], ids)    # 옛 셀 버전
+            for n, rid in names.items():
+                if n.startswith("tuning."):
+                    self.assertNotIn(rid, ids)                          # 조정 라운드 기록
             # 방법, 시드, 버전, 파일 이름이 없다
             _, methods, _ = load_cells_of(info)
             strings = config.load_strings()
             body = json.dumps(d, ensure_ascii=False)
             for i in items:
-                self.assertEqual(set(i), {"id", "change_key", "images", "answer", "note", "changes"})
+                self.assertEqual(set(i), {"id", "change_key", "desc_key", "views", "answer", "note", "changes"})
                 self.assertFalse(self.FORBIDDEN_FIELDS & set(i))
                 self.assertTrue(i["change_key"].startswith("change.P-"))
-                for url in i["images"].values():
-                    self.assertNotIn(".png", url)
+                self.assertEqual(set(i["views"]), {"front", "profile"})
+                for links in i["views"].values():
+                    self.assertEqual(set(links), {"original", "illustration"})
+                    for url in links.values():
+                        self.assertNotIn(".png", url)
             for k in self.FORBIDDEN_FIELDS:
                 self.assertNotIn('"%s"' % k, body)
             for mid, m in methods.items():
@@ -235,22 +248,22 @@ class BlindItemsTest(unittest.TestCase):
                     self.assertNotIn(mid, body)
                 for lang in ("ko", "en"):
                     self.assertNotIn(strings[lang][m["name_key"]], body)
-            for word in (".png", "illustrations/", "originals/", "overlays/", "2101"):
+            for word in (".png", "illustrations/", "originals/", "overlays/", "2101", "3101"):
                 self.assertNotIn(word, body)
             # 순서: manifest 순서와 다르고, 저장된 시드로 섞은 순서와 같다
             self.assertNotEqual(ids, expected)
-            seed = ratings.load(path=info["ratings_path"])["shuffle_seed"]
+            seed = ratings.load(path=info["ratings_path"])["rounds"]["final"]["shuffle_seed"]
             want = list(expected)
             random.Random(seed).shuffle(want)
             self.assertEqual(ids, want)
             # 두 번째 요청도 같은 순서
-            self.assertEqual([i["id"] for i in s.json("/api/review/items")[1]["items"]], ids)
+            self.assertEqual([i["id"] for i in s.json("/api/review/items?round=final")[1]["items"]], ids)
         finally:
             s.close()
         # 다시 시작해도 같은 순서
         s2 = Server(info["root"], review=True)
         try:
-            self.assertEqual([i["id"] for i in s2.json("/api/review/items")[1]["items"]], ids)
+            self.assertEqual([i["id"] for i in s2.json("/api/review/items?round=final")[1]["items"]], ids)
         finally:
             s2.close()
 
@@ -261,26 +274,27 @@ class BlindItemsTest(unittest.TestCase):
         self.assertFalse(rp.exists())
         s = Server(root, review=True)
         try:
-            first = [i["id"] for i in s.json("/api/review/items")[1]["items"]]
-            st, _ = s.json("/api/review/ratings", method="POST", body={"id": first[0], "answer": "yes"})
+            first = [i["id"] for i in s.json("/api/review/items?round=final")[1]["items"]]
+            st, _ = s.json("/api/review/ratings", method="POST",
+                           body={"id": first[0], "round": "final", "answer": "yes"})
             self.assertEqual(st, 200)
         finally:
             s.close()
         self.assertTrue(rp.is_file())
-        saved_seed = json.loads(rp.read_text(encoding="utf-8"))["shuffle_seed"]
+        saved_seed = json.loads(rp.read_text(encoding="utf-8"))["rounds"]["final"]["shuffle_seed"]
         self.assertEqual(saved_seed, ratings.default_shuffle_seed(root / "config"))
         s = Server(root, review=True)
         try:
-            self.assertEqual([i["id"] for i in s.json("/api/review/items")[1]["items"]], first)
+            self.assertEqual([i["id"] for i in s.json("/api/review/items?round=final")[1]["items"]], first)
         finally:
             s.close()
         # 평가 파일의 시드를 바꾸면 순서도 바뀐다 (시드는 파일에서 읽는다)
         doc = json.loads(rp.read_text(encoding="utf-8"))
-        doc["shuffle_seed"] = saved_seed + 1
+        doc["rounds"]["final"]["shuffle_seed"] = saved_seed + 1
         rp.write_text(json.dumps(doc), encoding="utf-8")
         s = Server(root, review=True)
         try:
-            other = [i["id"] for i in s.json("/api/review/items")[1]["items"]]
+            other = [i["id"] for i in s.json("/api/review/items?round=final")[1]["items"]]
         finally:
             s.close()
         want = expected_blind_ids(info)
@@ -295,7 +309,7 @@ class SaveRatingTest(unittest.TestCase):
         self.root = copy_root("empty")
         self.rp = paths.ratings_path(self.root)
         self.s = Server(self.root, review=True)
-        self.ids = [i["id"] for i in self.s.json("/api/review/items")[1]["items"]]
+        self.ids = [i["id"] for i in self.s.json("/api/review/items?round=final")[1]["items"]]
 
     def tearDown(self):
         self.s.close()
@@ -309,42 +323,44 @@ class SaveRatingTest(unittest.TestCase):
     def test_ac_b2_three_answers_with_notes_update_the_file(self):
         notes = {"yes": "선명함 (FICTIONAL)", "no": "밖이 바뀜", "not_sure": "잘 모르겠다"}
         for rid, (answer, note) in zip(self.ids, notes.items()):
-            st, d = self.post({"id": rid, "answer": answer, "note": note})
+            st, d = self.post({"id": rid, "round": "final", "answer": answer, "note": note})
             self.assertEqual(st, 200, d)
-            self.assertEqual(d["id"], rid)
+            self.assertEqual((d["id"], d["round"], d["entry"]["round"]), (rid, "final", "final"))
             self.assertEqual((d["entry"]["answer"], d["entry"]["note"], d["entry"]["changes"]), (answer, note, 1))
         doc = json.loads(self.rp.read_text(encoding="utf-8"))
         for rid, (answer, note) in zip(self.ids, notes.items()):
             self.assertEqual(doc["entries"][rid]["answer"], answer)
             self.assertEqual(doc["entries"][rid]["note"], note)
             self.assertEqual(doc["entries"][rid]["changes"], 1)
+            self.assertEqual(doc["entries"][rid]["round"], "final")
         # 다시 불러오면 저장된 답이 보인다
-        items = {i["id"]: i for i in self.s.json("/api/review/items")[1]["items"]}
+        items = {i["id"]: i for i in self.s.json("/api/review/items?round=final")[1]["items"]}
         self.assertEqual(items[self.ids[0]]["answer"], "yes")
         self.assertEqual(items[self.ids[1]]["note"], "밖이 바뀜")
 
     def test_ac_b2_other_answers_and_bad_requests_change_nothing(self):
-        self.assertEqual(self.post({"id": self.ids[0], "answer": "yes"})[0], 200)
+        self.assertEqual(self.post({"id": self.ids[0], "round": "final", "answer": "yes"})[0], 200)
         before = self.file_bytes()
         names = ROOTS["empty"]["records"]
+        fin = {"round": "final"}
         cases = [
-            ({"id": self.ids[0], "answer": "maybe"}, "error.E_BAD_ANSWER"),
-            ({"id": self.ids[0], "answer": "YES"}, "error.E_BAD_ANSWER"),
-            ({"id": self.ids[0], "answer": None}, "error.E_BAD_ANSWER"),
-            ({"id": self.ids[0]}, "error.E_BAD_ANSWER"),
-            ({"id": "ffffffffffffffff", "answer": "yes"}, "error.E_UNKNOWN_ILLUSTRATION"),
-            ({"id": names["P-03.A.v1.face-03"], "answer": "yes"}, "error.E_UNKNOWN_ILLUSTRATION"),  # 실패 기록
-            ({"id": names["practice.P-03.B2"], "answer": "yes"}, "error.E_UNKNOWN_ILLUSTRATION"),   # 연습 기록
-            ({"id": "../manifest.json", "answer": "yes"}, "error.E_UNKNOWN_ILLUSTRATION"),
-            ({"id": self.ids[0], "answer": "no", "note": 5}, "error.E_BAD_REQUEST"),
-            ({"id": self.ids[0], "answer": "no", "note": "x" * 2001}, "error.E_BAD_REQUEST"),
+            (dict(fin, id=self.ids[0], answer="maybe"), "error.E_BAD_ANSWER"),
+            (dict(fin, id=self.ids[0], answer="YES"), "error.E_BAD_ANSWER"),
+            (dict(fin, id=self.ids[0], answer=None), "error.E_BAD_ANSWER"),
+            (dict(fin, id=self.ids[0]), "error.E_BAD_ANSWER"),
+            (dict(fin, id="ffffffffffffffff", answer="yes"), "error.E_UNKNOWN_ILLUSTRATION"),
+            (dict(fin, id=names["P-03.A.v1.face-05"], answer="yes"), "error.E_UNKNOWN_ILLUSTRATION"),  # 실패 기록
+            (dict(fin, id="../manifest.json", answer="yes"), "error.E_UNKNOWN_ILLUSTRATION"),
+            (dict(fin, id=self.ids[0], answer="no", note=5), "error.E_BAD_REQUEST"),
+            (dict(fin, id=self.ids[0], answer="no", note="x" * 2001), "error.E_BAD_REQUEST"),
             (["not", "an", "object"], "error.E_BAD_REQUEST"),
         ]
         for body, key in cases:
             st, d = self.post(body)
             self.assertEqual((st, d.get("error")), (400, key), body)
             self.assertEqual(self.file_bytes(), before, body)
-        for raw in (b"{not json", b'{"id": "%s", "answer": "no", "note": "\\ud800"}' % self.ids[0].encode(),
+        for raw in (b"{not json",
+                    b'{"id": "%s", "round": "final", "answer": "no", "note": "\\ud800"}' % self.ids[0].encode(),
                     b"\xff\xfe"):
             st, d = self.post(raw=raw)
             self.assertEqual((st, d.get("error")), (400, "error.E_BAD_REQUEST"), raw)
@@ -352,8 +368,8 @@ class SaveRatingTest(unittest.TestCase):
 
     def test_ac_b2_second_save_replaces_and_counts(self):
         rid = self.ids[0]
-        self.post({"id": rid, "answer": "yes", "note": "first"})
-        st, d = self.post({"id": rid, "answer": "no", "note": "second"})
+        self.post({"id": rid, "round": "final", "answer": "yes", "note": "first"})
+        st, d = self.post({"id": rid, "round": "final", "answer": "no", "note": "second"})
         self.assertEqual(st, 200)
         self.assertEqual(d["entry"]["changes"], 2)
         e = json.loads(self.rp.read_text(encoding="utf-8"))["entries"][rid]
@@ -376,32 +392,37 @@ class SummaryTest(unittest.TestCase):
 
     def test_ac_b3_rows_match_pass_line_table(self):
         rows = {r["cell"]: r for r in self.summary["cells"]}
-        self.assertEqual(self.summary["pass_line"], {"num": 4, "den": 5})
+        # 통과 기준: 시도한 모든 얼굴이 최종 라운드에서 yes (simulator v2, 80% 기준을 바꿈)
+        self.assertEqual(self.summary["pass_line"], {"rule": "all_faces_yes", "key": "summary.pass_line_all"})
         self.assertEqual(set(rows), set(B3_EXPECT))
         for cell_id, (tried, yes, state) in B3_EXPECT.items():
             r = rows[cell_id]
             self.assertEqual((r["faces_tried"], r["yes"], r["state"]), (tried, yes, state), cell_id)
             self.assertEqual(r["proven"], state == "pass", cell_id)
             self.assertEqual(r["yes_rate"], [yes, tried])          # 얼굴 수가 비율 옆에 있다
+            self.assertEqual(r["display"], "%d/%d" % (yes, tried))
             # 방법 id 와 이름 키 (ko, en 이름이 있다)
             self.assertEqual(r["method"], cell_id.split(".", 1)[1])
             for lang in ("ko", "en"):
                 self.assertTrue(self.strings[lang][r["method_name_key"]])
         # 잘 모르겠음과 실패는 예 아님으로 센다
-        q = rows["P-03.QWEN21"]
-        self.assertEqual((q["not_sure"], q["failed"], q["not_yes"]), (1, 1, 2))
-        self.assertEqual(rows["P-03.B2"]["not_sure"], 1)
+        self.assertEqual((rows["P-03.QWEN21"]["not_sure"], rows["P-03.QWEN21"]["not_yes"]), (1, 1))
+        self.assertEqual((rows["P-03.FLUX2K4"]["failed"], rows["P-03.FLUX2K4"]["not_yes"]), (1, 1))
+        # 조정 라운드 yes 는 세지 않는다: 평가 전 하나는 그대로, 조정 기록만 있는 셀은 최종 기록이 없다 (missing)
         self.assertEqual(rows["P-01.QWEN21"]["unrated"], 1)
+        self.assertEqual((rows["P-01.FLUX2K4"]["missing"], rows["P-01.FLUX2K4"]["yes"]), (3, 0))
+        self.assertEqual(self.summary["tuning_face"], "face-05")
 
     def test_ac_b4_chosen_method_per_visible_change(self):
         chosen = {vc: (v["chosen"] or {}).get("method") for vc, v in self.summary["visible_changes"].items()}
-        self.assertEqual(chosen, {"P-03": "FLUX3K",   # 5/5 이 4/5 보다 높다
-                                  "P-06": "FLUX3K",   # 4/4 동률 -> 더 빠른 쪽
-                                  "P-07": "A",        # 1/1
-                                  "P-01": None,       # 통과한 셀 없음
+        self.assertEqual(chosen, {"P-03": "A",        # 3/3 동률 -> 더 빠른 쪽
+                                  "P-06": "FLUX3K",   # 2/2 동률 -> 더 빠른 쪽
+                                  "P-07": "A",        # 2/2
+                                  "P-01": None,       # 통과한 셀 없음 (조정 yes 는 세지 않는다)
                                   "P-08": None})      # 셀 없음
         c = self.summary["visible_changes"]["P-03"]["chosen"]
-        self.assertEqual((c["yes"], c["faces_tried"], c["method_name_key"]), (5, 5, "method.FLUX3K.name"))
+        self.assertEqual((c["yes"], c["faces_tried"], c["display"], c["method_name_key"]),
+                         (3, 3, "3/3", "method.A.name"))
         self.assertEqual(sorted(self.summary["not_proven"]), ["double_eyelid", "ultherapy_thermage"])
 
 
@@ -438,66 +459,75 @@ class SimulatorRoutesTest(unittest.TestCase):
         cls.s.close()
 
     def test_ac_b5_states_for_fixture_face(self):
-        st, d = self.s.json("/api/sim/faces/face-01")
+        st, d = self.s.json("/api/sim/faces/face-02")
         self.assertEqual(st, 200)
         by = {t["treatment"]: t for t in d["treatments"]}
-        # 선택된 방법이 있는 시술만: contouring(실패)과 ultherapy_thermage(셀 없음)는 없다
-        self.assertEqual(set(by), {"double_eyelid", "lip_filler", "rhinoplasty"})
+        # 선택된 방법이 있는 시술만: ultherapy_thermage(셀 없음)는 없다
+        self.assertEqual(set(by), {"double_eyelid", "lip_filler", "rhinoplasty", "contouring"})
         self.assertEqual((by["lip_filler"]["state"], by["lip_filler"]["reason_key"]), ("available", None))
-        self.assertEqual((by["rhinoplasty"]["state"], by["rhinoplasty"]["reason_key"]),
-                         ("does_not_fit", "fit.reason.nose_bridge.high"))
-        self.assertEqual((by["double_eyelid"]["state"], by["double_eyelid"]["reason_key"]),
-                         ("no_example", "fit.reason.no_example"))
+        self.assertEqual((by["contouring"]["state"], by["contouring"]["reason_key"]),
+                         ("does_not_fit", "fit.reason.jaw.narrow"))
         for t in by.values():
             self.assertEqual(t["state_key"], "state." + t["state"])
-        self.assertEqual(d["available"], 1)
-        # 다른 얼굴: face-02 는 셋 다 볼 수 있다, face-05 는 입술 그림이 no 라 no_example
-        by2 = {t["treatment"]: t["state"] for t in self.s.json("/api/sim/faces/face-02")[1]["treatments"]}
-        self.assertEqual(by2, {"double_eyelid": "available", "lip_filler": "available", "rhinoplasty": "available"})
+            # 두 장면에 같은 상태와 이유
+            for view in ("front", "profile"):
+                self.assertEqual((t["views"][view]["state"], t["views"][view]["reason_key"]),
+                                 (t["state"], t["reason_key"]))
+        self.assertEqual(d["available"], 3)
+        # 다른 얼굴: face-05 는 넷 다 볼 수 있다, face-06 은 입술 그림의 최종 답이 no 라 no_example
         by5 = {t["treatment"]: t["state"] for t in self.s.json("/api/sim/faces/face-05")[1]["treatments"]}
-        self.assertEqual(by5["lip_filler"], "no_example")
+        self.assertEqual(by5, {"double_eyelid": "available", "lip_filler": "available", "rhinoplasty": "available",
+                               "contouring": "available"})
+        by6 = {t["treatment"]: t for t in self.s.json("/api/sim/faces/face-06")[1]["treatments"]}
+        self.assertEqual((by6["lip_filler"]["state"], by6["lip_filler"]["reason_key"]),
+                         ("no_example", "fit.reason.no_example"))
 
     def test_ac_b5_only_yes_rated_illustrations_are_returned(self):
         info = ROOTS["full"]
         m = manifest.load(info["root"])
-        answers = ratings.answers(ratings.load(path=info["ratings_path"]))
+        answers = ratings.answers(ratings.load(path=info["ratings_path"]), "final")
         not_yes = set()
         yes = {}
         for r in m["records"]:
             if r["status"] != "ok":
                 continue
-            h = sha(manifest.file_path(r, "illustration", info["root"]).read_bytes())
-            if answers.get(r["id"]) == "yes" and r["kind"] == "rated":
-                yes[(r["face_id"], r["cell"], r["cell_version"])] = h
-            else:
-                not_yes.add(h)
+            for view in ("front", "profile"):
+                h = sha(manifest.file_path(r, "illustration", info["root"], view).read_bytes())
+                if answers.get(r["id"]) == "yes" and r["kind"] == "final":
+                    yes[(r["face_id"], r["cell"], r["cell_version"], view)] = h
+                else:
+                    not_yes.add(h)
         served = 0
         for fid in fixture.RATED:
             for t in self.s.json("/api/sim/faces/%s" % fid)[1]["treatments"]:
                 st, d = self.s.json("/api/sim/faces/%s/treatments/%s" % (fid, t["treatment"]))
                 if t["state"] != "available":
                     self.assertEqual((st, d["error"]), (404, "error.E_UNKNOWN_TREATMENT"))
-                    st2, _, _ = self.s.req("/api/sim/faces/%s/treatments/%s/illustration" % (fid, t["treatment"]))
-                    self.assertEqual(st2, 404)
+                    for view in ("front", "profile"):
+                        st2, _, _ = self.s.req("/api/sim/faces/%s/treatments/%s/%s/illustration"
+                                               % (fid, t["treatment"], view))
+                        self.assertEqual(st2, 404)
                     continue
                 self.assertEqual(st, 200)
-                self.assertEqual(set(d["images"]), {"original", "overlay", "illustration"})
-                for kind, url in d["images"].items():
-                    st3, ctype, b = self.s.req(url)
-                    self.assertEqual((st3, ctype), (200, "image/png"))
-                    self.assertEqual(b[:8], b"\x89PNG\r\n\x1a\n")
-                    if kind == "illustration":
-                        self.assertNotIn(sha(b), not_yes)
-                        self.assertIn(sha(b), yes.values())
-                        served += 1
-        self.assertEqual(served, 1 + 3 + 3 + 3 + 2)   # face-01: 1, face-02..04: 3, face-05: 2
+                self.assertEqual(set(d["views"]), {"front", "profile"})
+                for view, links in d["views"].items():
+                    self.assertEqual(set(links), {"original", "outline", "illustration"})
+                    for kind, url in links.items():
+                        st3, ctype, b = self.s.req(url)
+                        self.assertEqual((st3, ctype), (200, "image/png"))
+                        self.assertEqual(b[:8], b"\x89PNG\r\n\x1a\n")
+                        if kind == "illustration":
+                            self.assertNotIn(sha(b), not_yes)
+                            self.assertIn(sha(b), yes.values())
+                            served += 1
+        self.assertEqual(served, 2 * (3 + 4 + 3))   # 두 장면 x (face-02: 3, face-05: 4, face-06: 3)
 
     def test_ac_b5_unconfirmed_trait_is_no_example(self):
         root = copy_root("full")
         reg_p = root / "face_registry.json"
         doc = json.loads(reg_p.read_text(encoding="utf-8"))
         for f in doc["faces"]:
-            if f["id"] == "face-02":   # 콧대를 확인 전으로: P-06 은 3/3 으로 여전히 통과
+            if f["id"] == "face-02":   # 콧대를 확인 전으로: P-06 은 2/2 로 여전히 통과
                 f["traits"]["nose_bridge"]["confirmed"] = False
         registry.save_registry(doc, reg_p)
         s = Server(root)
@@ -513,7 +543,7 @@ class SimulatorRoutesTest(unittest.TestCase):
         s = Server(ROOTS["empty"]["root"])
         try:
             st, d = s.json("/api/sim/faces")
-            self.assertEqual((st, d["count"]), (200, 5))
+            self.assertEqual((st, d["count"]), (200, 3))
             for f in d["faces"]:
                 st, fd = s.json("/api/sim/faces/%s" % f["face_id"])
                 self.assertEqual((st, fd["treatments"], fd["available"]), (200, [], 0))
@@ -525,17 +555,17 @@ class SimulatorRoutesTest(unittest.TestCase):
         self.assertEqual(st, 200)
         ids = [f["face_id"] for f in d["faces"]]
         self.assertEqual(ids, fixture.RATED)
-        self.assertNotIn(fixture.PRACTICE, ids)
+        # 등록부에 없는 얼굴 id 는 404 (가상 루트에는 연습 얼굴이 없다)
         for path in ("/api/sim/faces/face-practice", "/api/sim/faces/face-practice/thumb",
                      "/api/sim/faces/face-practice/treatments/lip_filler",
-                     "/api/sim/faces/face-practice/treatments/lip_filler/illustration"):
+                     "/api/sim/faces/face-practice/treatments/lip_filler/front/illustration"):
             st, _, b = self.s.req(path)
             self.assertEqual(st, 404, path)
             self.assertEqual(json.loads(b)["error"], "error.E_UNKNOWN_FACE")
         # 썸네일은 라벨 붙은 PNG
         st, ctype, b = self.s.req(d["faces"][0]["thumb"])
         self.assertEqual((st, ctype, b[:4]), (200, "image/png", b"\x89PNG"))
-        # 모든 시뮬레이터 JSON 응답을 훑는다 (full, empty, 연습 얼굴 포함)
+        # 모든 시뮬레이터 JSON 응답을 훑는다 (full, empty, 등록부에 없는 얼굴 id 포함)
         _, methods, _ = load_cells_of(ROOTS["full"])
         methods_real = config.load_methods()
         strings = config.load_strings()
@@ -543,7 +573,7 @@ class SimulatorRoutesTest(unittest.TestCase):
         for mid in set(methods) | set(methods_real):
             key = (methods.get(mid) or methods_real.get(mid))["name_key"]
             names |= {strings["ko"][key], strings["en"][key], key}
-        responses = simulator_responses(self.s, fixture.RATED + [fixture.PRACTICE])
+        responses = simulator_responses(self.s, fixture.RATED + ["face-practice"])
         s2 = Server(ROOTS["empty"]["root"])
         try:
             responses += simulator_responses(s2, fixture.RATED)
@@ -561,7 +591,8 @@ class SimulatorRoutesTest(unittest.TestCase):
                     self.assertNotIn(mid, text, path)
             for n in names:
                 self.assertNotIn(n, text, path)
-            for k in ('"method"', '"method_name_key"', '"edit_prompt"', '"seed"', '"cell"'):
+            for k in ('"method"', '"method_name_key"', '"edit_prompt"', '"seed"', '"cell"', '"round"', '"prompts"',
+                      "practice"):
                 self.assertNotIn(k, text, path)
 
 
@@ -571,15 +602,15 @@ class ReviewModeTest(unittest.TestCase):
         root = copy_root("full")
         rp = paths.ratings_path(root)
         before = rp.read_bytes()
-        rid = ROOTS["full"]["records"]["P-03.B2.v1.face-01"]
+        rid = ROOTS["full"]["records"]["P-03.FLUX3K.v1.face-02"]
         s = Server(root, review=False)
         try:
             self.assertEqual(s.json("/api/mode")[1], {"review_mode": False})
-            for path in ("/api/review/items", "/api/review/practice", "/api/review/summary",
-                         "/api/review/images/%s/illustration" % rid):
+            for path in ("/api/review/items?round=final", "/api/review/items?round=tuning", "/api/review/tuning",
+                         "/api/review/summary", "/api/review/images/%s/front/illustration" % rid):
                 st, _, b = s.req(path)
                 self.assertEqual((st, json.loads(b)["error"]), (404, "error.E_REVIEW_MODE_OFF"), path)
-            st, d = s.json("/api/review/ratings", method="POST", body={"id": rid, "answer": "no"})
+            st, d = s.json("/api/review/ratings", method="POST", body={"id": rid, "round": "final", "answer": "no"})
             self.assertEqual((st, d["error"]), (404, "error.E_REVIEW_MODE_OFF"))
             # 시뮬레이터와 문자열 경로는 켜져 있다
             self.assertEqual(s.req("/api/sim/faces")[0], 200)
@@ -588,34 +619,24 @@ class ReviewModeTest(unittest.TestCase):
             s.close()
         self.assertEqual(rp.read_bytes(), before)
 
-    def test_ac_b7_practice_items_include_method_and_edit_prompt(self):
+    def test_ac_b7_tuning_results_include_method_and_edit_prompts(self):
+        # 연습 경로(/api/review/practice)는 없어지고 조정 결과 경로가 대신한다 (group 1)
         info = ROOTS["full"]
         s = Server(info["root"], review=True)
         try:
-            st, d = s.json("/api/review/practice")
+            self.assertEqual(s.req("/api/review/practice")[0], 404)
+            st, d = s.json("/api/review/tuning")
             self.assertEqual(st, 200)
-            items = {i["id"]: i for i in d["items"]}
-            names = info["records"]
-            self.assertEqual(set(items), {names["practice.P-03.B2"], names["practice.P-01.QWEN21"],
-                                          names["practice.P-06.B2"]})
-            ok = items[names["practice.P-01.QWEN21"]]
-            self.assertEqual((ok["method"], ok["method_name_key"], ok["face_id"]),
-                             ("QWEN21", "method.QWEN21.name", fixture.PRACTICE))
-            self.assertTrue(ok["edit_prompt"])
-            self.assertEqual((ok["status"], ok["cell"], ok["version"]), ("ok", "P-01.QWEN21", 1))
-            st, ctype, b = s.req(ok["images"]["illustration"])
-            self.assertEqual((st, ctype), (200, "image/png"))
-            bad = items[names["practice.P-06.B2"]]
-            self.assertEqual((bad["status"], bad["reason"], bad["reason_key"], bad["images"]),
-                             ("failed", "drift", "reason.drift", None))
-            self.assertEqual(bad["method"], "B2")
-            self.assertTrue(bad["edit_prompt"])
+            by = {c["cell"]: c for c in d["cells"]}
+            c = by["P-03.FLUX3K"]
+            self.assertEqual((c["method"], c["method_name_key"]), ("FLUX3K", "method.FLUX3K.name"))
+            self.assertTrue(c["prompts"]["front"] and c["prompts"]["profile"])
             # 요약에는 방법 이름 키와 선택된 방법이 있다
             st, summ = s.json("/api/review/summary")
             self.assertEqual(st, 200)
-            self.assertEqual(summ["visible_changes"]["P-03"]["chosen"]["method"], "B2")
+            self.assertEqual(summ["visible_changes"]["P-03"]["chosen"]["method"], "FLUX3K")
             self.assertEqual(summ["visible_changes"]["P-06"]["chosen"]["method"], "FLUX3K")
-            self.assertIn("contouring", summ["not_proven"])
+            self.assertIn("ultherapy_thermage", summ["not_proven"])
         finally:
             s.close()
 
@@ -662,14 +683,15 @@ class HostTest(unittest.TestCase):
 class StringKeysTest(unittest.TestCase):
     KEY_FIELDS = ("state_key", "reason_key", "treatment_key", "change_key", "desc_key", "region_key",
                   "region_caption_key", "region_note_key", "question_key", "hint_key", "status_key",
-                  "method_name_key", "name_key", "error")
+                  "method_name_key", "name_key", "error", "round_key", "answer_key", "title_key", "empty_key",
+                  "faces_format_key", "tuning_face_key", "tuning_face_note_key", "key")
 
     def collect(self, obj, out):
         if isinstance(obj, dict):
             for k, v in obj.items():
                 if k in self.KEY_FIELDS and isinstance(v, str):
                     out.add(v)
-                elif k == "label_keys":
+                elif k in ("label_keys", "view_keys"):
                     out.update(v.values())
                 else:
                     self.collect(v, out)
@@ -686,21 +708,25 @@ class StringKeysTest(unittest.TestCase):
                 try:
                     st, strings = s.json("/api/strings")
                     self.assertEqual(set(strings), {"ko", "en"})
-                    for path, st, text in simulator_responses(s, fixture.RATED + [fixture.PRACTICE, "nobody"]):
+                    for path, st, text in simulator_responses(s, fixture.RATED + ["nobody"]):
                         self.collect(json.loads(text), keys)
-                    for path in ("/api/review/items", "/api/review/practice", "/api/review/summary",
-                                 "/api/review/images/ffffffffffffffff/illustration"):
+                    for path in ("/api/review/items?round=final", "/api/review/items?round=tuning",
+                                 "/api/review/items", "/api/review/tuning", "/api/review/summary",
+                                 "/api/review/images/ffffffffffffffff/front/illustration"):
                         st, _, b = s.req(path)
                         self.collect(json.loads(b), keys)
                     self.collect(s.json("/api/mode", host="evil.example")[1], keys)
-                    self.collect(s.json("/api/review/ratings", method="POST", body={"id": "x", "answer": "x"})[1],
-                                 keys)
+                    self.collect(s.json("/api/review/ratings", method="POST",
+                                        body={"id": "x", "round": "final", "answer": "x"})[1], keys)
                 finally:
                     s.close()
         for must in ("state.available", "state.does_not_fit", "state.no_example", "fit.reason.no_example",
-                     "fit.reason.nose_bridge.high", "error.E_FORBIDDEN_HOST", "error.E_REVIEW_MODE_OFF",
+                     "fit.reason.jaw.narrow", "error.E_FORBIDDEN_HOST", "error.E_REVIEW_MODE_OFF",
                      "error.E_UNKNOWN_FACE", "error.E_UNKNOWN_TREATMENT", "error.E_BAD_ANSWER",
-                     "error.E_UNKNOWN_ILLUSTRATION", "rating.question", "reason.drift", "label.result"):
+                     "error.E_UNKNOWN_ILLUSTRATION", "error.E_BAD_REQUEST", "rating.question", "rating.hint_views",
+                     "label.result", "label.overlay", "view.front", "view.profile", "round.final", "round.tuning",
+                     "tuning.title", "tuning.no_answer", "rating.answer.yes",
+                     "summary.pass_line_all", "summary.faces_format", "summary.tuning_face"):
             self.assertIn(must, keys)
         for k in sorted(keys):
             for lang in ("ko", "en"):
@@ -715,26 +741,31 @@ class ImageIdAndImportTest(unittest.TestCase):
         names = info["records"]
         s = Server(info["root"], review=True)
         try:
-            ok_id = names["P-03.B2.v1.face-01"]
-            st, ctype, b = s.req("/api/review/images/%s/illustration" % ok_id)
-            self.assertEqual((st, ctype), (200, "image/png"))
+            ok_id = names["P-03.FLUX3K.v1.face-02"]
             rec = manifest.get(manifest.load(info["root"]), ok_id)
-            self.assertEqual(b, manifest.file_path(rec, "illustration", info["root"]).read_bytes())
-            for rid in ("ffffffffffffffff", names["P-03.A.v1.face-03"], names["P-07.B2.v1.face-01"],
-                        names["practice.P-06.B2"], "..", "...."):
-                st, _, b = s.req("/api/review/images/%s/illustration" % rid)
+            for view in ("front", "profile"):
+                st, ctype, b = s.req("/api/review/images/%s/%s/illustration" % (ok_id, view))
+                self.assertEqual((st, ctype), (200, "image/png"))
+                self.assertEqual(b, manifest.file_path(rec, "illustration", info["root"], view).read_bytes())
+            for rid in ("ffffffffffffffff", names["P-03.A.v1.face-05"], names["P-07.QWEN21.v1.face-05"],
+                        names["tuning.5.P-06.FLUX2K4.v1"], "..", "...."):
+                st, _, b = s.req("/api/review/images/%s/front/illustration" % rid)
                 self.assertEqual((st, json.loads(b)["error"]), (404, "error.E_UNKNOWN_ILLUSTRATION"), rid)
             bad_paths = [
-                "/api/review/images/%s/manifest" % ok_id,
-                "/api/review/images/%s/..%%2F..%%2Fmanifest.json" % ok_id,
-                "/api/review/images/..%2Fmanifest.json/illustration",
+                "/api/review/images/%s/illustration" % ok_id,               # 장면 없는 옛 주소
+                "/api/review/images/%s/front/manifest" % ok_id,
+                "/api/review/images/%s/side/illustration" % ok_id,
+                "/api/review/images/%s/front/..%%2F..%%2Fmanifest.json" % ok_id,
+                "/api/review/images/..%2Fmanifest.json/front/illustration",
                 "/api/review/images/../../manifest.json",
-                "/api/review/images/%2E%2E/illustration",
+                "/api/review/images/%2E%2E/front/illustration",
                 "/api/sim/faces/..%2Fface_registry.json/thumb",
                 "/api/sim/faces/../face_registry.json",
-                "/api/sim/faces/face-01/treatments/..%2F..%2Fmanifest.json/illustration",
-                "/api/sim/faces/face-01/treatments/lip_filler/..%2F..%2F..%2Fmanifest.json",
-                "/api/sim/faces/face-01/treatments/lip_filler/manifest",
+                "/api/sim/faces/face-02/treatments/..%2F..%2Fmanifest.json/front/illustration",
+                "/api/sim/faces/face-02/treatments/lip_filler/front/..%2F..%2F..%2Fmanifest.json",
+                "/api/sim/faces/face-02/treatments/lip_filler/front/manifest",
+                "/api/sim/faces/face-02/treatments/lip_filler/side/illustration",
+                "/api/sim/faces/face-02/treatments/lip_filler/illustration",   # 장면 없는 옛 주소
                 "/review/../manifest.json",
             ]
             for p in bad_paths:
@@ -763,14 +794,41 @@ class FixtureTest(unittest.TestCase):
         root = Path(info["root"])
         self.assertIn("FICTIONAL", (root / "FICTIONAL.txt").read_text(encoding="utf-8"))
         reg = registry.load_registry(root / "face_registry.json")
+        self.assertEqual(list(reg["faces"]), fixture.RATED)            # 연습 얼굴이 없다, 세 얼굴
         for f in reg["faces"].values():
             self.assertEqual(f["status"], "approved")
             self.assertTrue(f["owner_checks"]["adult_looking"] and f["owner_checks"]["not_real_person"])
             self.assertIn("FICTIONAL", f["source"])
-            self.assertEqual(f["image_sha256"], registry.sha256_of_file(root / "faces" / f["file"]))
-        self.assertIsNotNone(registry.practice_face(reg))
+            # 두 장면: 정면 <id>.png, 측면 <id>-90.png, 각각 실제 파일 해시
+            for view, name in (("front", f["id"] + ".png"), ("profile", f["id"] + "-90.png")):
+                v = f["views"][view]
+                self.assertEqual(v["file"], name)
+                self.assertEqual(v["image_sha256"], registry.sha256_of_file(root / "faces" / v["file"]))
+                # 장면마다 얼굴 입력 하나: face_inputs/<id>/<view>/ (1024 x 1024 + 랜드마크 478)
+                fi = face_input.load_face_input(f["id"], root=root, view=view)
+                self.assertEqual(fi["image"].shape, (1024, 1024, 3))
+                self.assertEqual(fi["landmarks"].shape, (478, 2))
+                self.assertEqual(Path(fi["dir"]), root / "face_inputs" / f["id"] / view)
+        # 기록: 형식 2, 두 장면, 최종 + 조정. ok 기록은 장면마다 세 파일이 있다
+        m = manifest.load(root)
+        self.assertEqual(m["format_version"], 2)
+        self.assertEqual({r["kind"] for r in m["records"]}, {"final", "tuning"})
+        for r in m["records"]:
+            self.assertEqual(set(r["views"]), {"front", "profile"})
+            if r["status"] == "ok":
+                for view in ("front", "profile"):
+                    for k in ("illustration", "original", "overlay"):
+                        p = manifest.file_path(r, k, root, view)
+                        self.assertTrue(p.is_file(), p)
+                        self.assertEqual(p.parent.name, view)
+        self.assertEqual({r["face_id"] for r in m["records"] if r["kind"] == "tuning"}, {info["tuning_face"]})
+        # 평가 파일: 형식 2, 라운드마다
+        rdoc = ratings.load(path=info["ratings_path"])
+        self.assertEqual({e["round"] for e in rdoc["entries"].values()}, {"final", "tuning"})
         _, _, all_cells = load_cells_of(info)
-        self.assertTrue(all(c["frozen"] for c in all_cells))
+        current = cells.current_cells(all_cells)
+        # 고정 전 셀 둘 (조정 기록만 있다), 나머지는 고정됨
+        self.assertEqual(sorted(c for c, e in current.items() if not e["frozen"]), ["P-01.FLUX2K4", "P-06.FLUX2K4"])
         with self.assertRaises(ValueError):   # 빈 폴더가 아니면 거절
             fixture.build(root, "full")
 

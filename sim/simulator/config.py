@@ -18,6 +18,12 @@ TRAIT_VALUES = {
     "lips": ("thin", "full"),
 }
 REGION_FORMS = ("polygons", "hull", "band", "minus")
+# 얼굴 사진의 두 방향: 정면(front)과 90도 측면(profile, 오른쪽 가장자리를 바라봄). 기본은 언제나 "front".
+VIEWS = ("front", "profile")
+# v2 에서 더한 필드. 옛 모양의 설정(픽스처, 옛 작업 사본)은 이 필드가 아예 없어도 된다.
+# 다만 한 파일 안에서 일부 항목에만 있으면 오류 (반쯤 고친 파일을 잡기 위해).
+PROFILE_VC_FIELDS = ("profile_region", "profile_min_area_pct", "profile_max_area_pct", "profile_draft")
+PROFILE_CELL_FIELDS = ("profile_edit_prompt", "profile_prompt_source", "dropped")
 LANDMARK_COUNT = 478
 PROCESS_KINDS = ("in_process", "worker")
 
@@ -155,7 +161,26 @@ def validate_visible_changes(doc, file="visible_changes.json"):
         hi, fhi = _get(e, "max_area_pct", file, p)
         _need(_is_num(lo) and 0 < lo < 100, file, flo, "must be a number between 0 and 100")
         _need(_is_num(hi) and lo < hi <= 100, file, fhi, "must be a number above min_area_pct and at most 100")
+    _validate_profile_fields(vcs, file)
     return vcs
+
+
+def _validate_profile_fields(vcs, file):
+    """측면 부위와 측면 면적 범위 (v2). 한 항목이라도 있으면 모든 보이는 변화에 다 있어야 한다."""
+    has = [vid for vid, e in vcs.items() if any(k in e for k in PROFILE_VC_FIELDS)]
+    if not has:
+        return   # 옛 모양: 측면 필드가 하나도 없음
+    for vid, e in vcs.items():
+        p = "visible_changes.%s" % vid
+        region, fr = _get(e, "profile_region", file, p)
+        # 측면 부위도 정면과 같은 네 가지 모양만 허용
+        validate_region(region, file, fr)
+        lo, flo = _get(e, "profile_min_area_pct", file, p)
+        hi, fhi = _get(e, "profile_max_area_pct", file, p)
+        _need(_is_num(lo) and 0 < lo < 100, file, flo, "must be a number between 0 and 100")
+        _need(_is_num(hi) and lo < hi <= 100, file, fhi,
+              "must be a number above profile_min_area_pct and at most 100")
+        _bool(e, "profile_draft", file, p)
 
 
 # ---------- methods.json ----------
@@ -204,7 +229,28 @@ def validate_methods(doc, visible_changes=None, file="methods.json"):
                 if visible_changes is not None:
                     _need(vid in visible_changes, file, fw, "unknown visible change id %r" % vid)
                 _str(w, "kind", file, fw)
+        if "profile_warp" in m:
+            _validate_profile_warp(m, p, visible_changes, file)
     return ms
+
+
+def _validate_profile_warp(m, p, visible_changes, file):
+    """방법 A 의 측면 워프 (v2): 정면 워프가 있는 보이는 변화마다 하나씩, 각각 kind 가 있다."""
+    pw = m["profile_warp"]
+    f = p + ".profile_warp"
+    _need(isinstance(pw, dict) and pw, file, f, "must be a non-empty object")
+    for vid, w in pw.items():
+        fw = "%s.%s" % (f, vid)
+        if visible_changes is not None:
+            _need(vid in visible_changes, file, fw, "unknown visible change id %r" % vid)
+        _need(isinstance(w, dict), file, fw, "must be an object")
+        _str(w, "kind", file, fw)
+        if "draft" in w:
+            _need(isinstance(w["draft"], bool), file, fw + ".draft", "must be true or false")
+    if "warp" in m:
+        # 정면 워프와 측면 워프는 같은 보이는 변화들을 다룬다
+        _need(set(pw) == set(m["warp"]), file, f,
+              "must list the same visible changes as warp (%s)" % sorted(m["warp"]))
 
 
 # ---------- cells.json ----------
@@ -242,7 +288,31 @@ def validate_cells(doc, visible_changes, methods, file="cells.json"):
             _need(isinstance(fa, str) and fa, file, f, "a frozen cell must record frozen_at")
         else:
             _need(fa is None, file, f, "must be null while the cell is not frozen")
+    _validate_profile_cells(cells, methods, file)
     return cells
+
+
+def _validate_profile_cells(cells, methods, file):
+    """측면 편집 지시문과 dropped (v2). 한 셀이라도 있으면 모든 셀에 다 있어야 한다."""
+    if not any(k in c for c in cells for k in PROFILE_CELL_FIELDS):
+        return   # 옛 모양: v2 필드가 하나도 없음
+    for i, c in enumerate(cells):
+        p = "cells[%d]" % i
+        m = methods[c["method"]]
+        ep, f = _get(c, "profile_edit_prompt", file, p)
+        src, fs = _get(c, "profile_prompt_source", file, p)
+        if m["uses_edit_prompt"]:
+            # AI 방법: 정면과 측면 지시문이 둘 다 있어야 한다 (정면은 위에서 이미 검사)
+            _need(isinstance(ep, str) and ep.strip(), file, f,
+                  "method %s requires a non-empty profile edit prompt" % c["method"])
+            _need(isinstance(src, str) and src.strip(), file, fs, "must name where the profile prompt came from")
+        else:
+            # 방법 A 는 지시문을 쓰지 않는다
+            _need(ep is None, file, f, "method %s uses no edit prompt; must be null" % c["method"])
+            _need(src is None, file, fs, "method %s uses no edit prompt; must be null" % c["method"])
+        dropped = _bool(c, "dropped", file, p)
+        # 제외된 셀은 절대 고정될 수 없다 (실행도, 사용자에게 보이는 일도 없다)
+        _need(not (dropped and c["frozen"]), file, p + ".dropped", "a dropped cell can never be frozen")
 
 
 # ---------- simulator_config.json ----------
@@ -262,12 +332,33 @@ def validate_settings(doc, file="simulator_config.json"):
     num("shuffle_seed", 0, 2 ** 32 - 1, integer=True)
     if "colour_ring_frac_of_W" in doc:   # 선택: 색 맞추기 띠 폭 (없으면 compose 의 기본값 0.05)
         num("colour_ring_frac_of_W", 0.005, 0.5)
+    _validate_profile_settings(doc, file, num)
     ml, f = _get(doc, "measure_limits", file, "")
     _need(isinstance(ml, dict), file, f, "must be an object")
     for k in ("slow_s", "swap_growth_mb"):
         v, fk = _get(ml, k, file, f)
         _need(_is_num(v) and v > 0, file, fk, "must be a positive number")
     return doc
+
+
+def _validate_profile_settings(doc, file, num):
+    """v2 설정: 조정 얼굴, 측면 검사 기준(초안), 측면 시드 차이, 측면 넓히기 비율(초안).
+    옛 설정 파일에는 하나도 없을 수 있다. 하나라도 있으면 넷 다 있어야 한다."""
+    keys = ("tuning_face", "profile_limit_frac", "profile_seed_offset", "profile_widen_frac_of_W")
+    if not any(k in doc for k in keys):
+        return
+    tf, f = _get(doc, "tuning_face", file, "")
+    _need(isinstance(tf, str) and tf.strip() != "" and "/" not in tf and ".." not in tf, file, f,
+          "must be a face id such as 'face-05'")
+    num("profile_limit_frac", 0.0001, 1.0)
+    num("profile_widen_frac_of_W", 0.0001, 0.5)
+    off, f = _get(doc, "profile_seed_offset", file, "")
+    _need(_is_int(off) and off != 0, file, f, "must be a non-zero integer")
+    # 측면 시드 = base_seed + 차이, 다시 시도 = 그 + 1. 둘 다 시드 범위 안이어야 한다
+    seed = doc["base_seed"] + off
+    _need(0 <= seed and seed + 1 <= 2 ** 32 - 1, file, f, "base_seed + profile_seed_offset (+1) must be a valid seed")
+    # 앞면 시드(base_seed, base_seed + 1)와 겹치면 안 된다
+    _need(off not in (-1, 1), file, f, "must keep the profile seeds apart from base_seed and its retry")
 
 
 # ---------- strings.json ----------

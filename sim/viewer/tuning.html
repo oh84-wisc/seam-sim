@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuning</title>
+<link rel="stylesheet" href="viewer.css?v=3">
+</head>
+<body data-page="tuning">
+<header class="top">
+  <h1 data-key="tuning.title"></h1>
+  <nav class="links">
+    <a href="review.html" data-key="view.nav_review"></a>
+    <a href="tuning.html" class="here" data-key="view.nav_tuning"></a>
+    <a href="summary.html" data-key="view.nav_summary"></a>
+  </nav>
+</header>
+<main>
+  <p id="message" class="message" data-key="view.loading"></p>
+
+  <!-- Tuning results: not blind. One card per cell with its method, both prompts,
+       the latest tuning answer and note. No rating buttons on this page. -->
+  <section id="tuning" class="hidden">
+    <p class="round-name-line"><span id="tuning-round"></span> - <span id="tuning-face"></span></p>
+    <div class="cards" id="tuning-cards"></div>
+  </section>
+</main>
+<script src="viewer.js?v=3"></script>
+</body>
+</html>

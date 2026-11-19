@@ -1,4 +1,5 @@
 // The simulator tab. All data loads from click handlers (gate, face, treatment) with plain state.
+// The view (front / profile) is plain state too: front when a face opens, kept across treatments.
 import { useRef, useState } from "react";
 import AdultGate from "./AdultGate.jsx";
 import NeutralNote from "./NeutralNote.jsx";
@@ -8,7 +9,8 @@ import TreatmentPicker from "./TreatmentPicker.jsx";
 import TreatmentView from "./TreatmentView.jsx";
 import EmptyState from "./EmptyState.jsx";
 import StatusLine from "./StatusLine.jsx";
-import { loadFaces, loadFaceTreatments, loadTreatment } from "./api.js";
+import ViewSwitcher from "./ViewSwitcher.jsx";
+import { loadFaces, loadFaceTreatments, loadTreatment, preloadTreatmentImages, releaseLinks } from "./api.js";
 
 export default function SimulatorTab({ strings, t, initialFaces }) {
   const [adult, setAdult] = useState(false);
@@ -21,8 +23,12 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
   const [detail, setDetail] = useState(null);
   const [detailStatus, setDetailStatus] = useState("idle");
   const [reasonFor, setReasonFor] = useState(null);
+  // Which view the images show: "front" or "profile".
+  const [view, setView] = useState("front");
   // Counter so that only the answer to the latest click is used.
   const latest = useRef(0);
+  // Local copies (blob: links) of the images now shown; freed when another answer replaces them.
+  const shownLinks = useRef([]);
 
   const locked = !adult;
 
@@ -49,9 +55,13 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
     if (locked) return;
     const ticket = ++latest.current;
     setFaceId(id);
+    // A new face always opens in the front view.
+    setView("front");
     setTreatments(null);
     setSelected(null);
     setDetail(null);
+    releaseLinks(shownLinks.current);
+    shownLinks.current = [];
     setDetailStatus("idle");
     setReasonFor(null);
     setFaceStatus("loading");
@@ -67,6 +77,7 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
   }
 
   // Treatment click: available -> load the illustration; otherwise show the neutral reason.
+  // The view is NOT changed here: the chosen view stays when the treatment changes.
   async function pickTreatment(item) {
     if (locked) return;
     if (item.state !== "available") {
@@ -85,12 +96,26 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
     try {
       const data = await loadTreatment(faceId, item.treatment);
       if (ticket !== latest.current) return;
-      setDetail(data);
+      // Load both views' images here (in the click handler), so the switcher swaps them at once.
+      const loaded = await preloadTreatmentImages(data);
+      if (ticket !== latest.current) {
+        releaseLinks(loaded.localLinks);
+        return;
+      }
+      releaseLinks(shownLinks.current);
+      shownLinks.current = loaded.localLinks;
+      setDetail(loaded.detail);
       setDetailStatus("ok");
     } catch {
       if (ticket !== latest.current) return;
       setDetailStatus("error");
     }
+  }
+
+  // View button click: only the shown images change (the slider starts again at its default).
+  function pickView(name) {
+    if (locked) return;
+    setView(name);
   }
 
   const faceList = faces && faces.faces ? faces.faces : [];
@@ -119,6 +144,7 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
           treatments={treatments}
           selected={selected}
           reasonFor={reasonFor}
+          view={view}
           locked={locked}
           onPick={pickTreatment}
         />
@@ -128,6 +154,9 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
         <p className="mb-4 text-sm text-slate-400">{t("tab.choose_treatment")}</p>
       )}
 
+      {/* An unavailable treatment: the switcher still shows which view is chosen; the reason is the same. */}
+      {reasonFor && <ViewSwitcher t={t} view={view} locked={locked} onPick={pickView} />}
+
       {selected && (
         <StatusLine
           t={t}
@@ -136,7 +165,9 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
           locked={locked}
         />
       )}
-      {detail && <TreatmentView strings={strings} t={t} detail={detail} locked={locked} />}
+      {detail && (
+        <TreatmentView strings={strings} t={t} detail={detail} view={view} onView={pickView} locked={locked} />
+      )}
     </div>
   );
 }

@@ -1,10 +1,16 @@
-"""얼굴 등록부(sim/face_registry.json)를 읽고 검사한다.
+"""얼굴 등록부(sim/face_registry.json)를 읽고 검사한다 (simulator v2: 얼굴마다 정면 + 측면).
 
 등록부는 글자만 담는다. 샘플 얼굴 이미지는 git에 올리지 않는 얼굴 폴더에만 있다.
 - 샘플 얼굴은 ChatGPT로 만든 가상의 성인 얼굴이다 (실제 사람 아님).
-- 얼굴 특징(face trait)은 템플릿의 계획 값으로 시작하고 confirmed:false 이다.
+- 얼굴 하나 = 두 장면(view): front(정면, <얼굴>.png) 와 profile(측면 90도, <얼굴>-90.png).
+  장면마다 파일, 이미지 해시, 얼굴 프롬프트, 후속 메시지, 날짜를 따로 적는다.
+  측면은 어떤 정면 파일에서 만들었는지(made_from)도 적는다.
+- 특징(traits), 주인 확인(owner_checks), 상태(status)는 얼굴에 하나씩이다 (장면별이 아니다).
+- 얼굴 특징은 템플릿의 계획 값으로 시작하고 confirmed:false 이다.
   주인이 이미지를 보고 확인해야 confirmed:true 가 된다.
-- status 가 approved 인 얼굴만 쓸 수 있다. practice 역할의 승인된 얼굴은 최대 한 개.
+- status 가 approved 인 얼굴만 쓸 수 있다. 승인하려면 두 장면 모두 해시가 있어야 한다.
+- 역할(role)은 rated 하나뿐이다. 연습(practice) 역할은 없어졌다.
+  옛 등록부(연습 얼굴이 있거나, 장면 없이 파일 하나인 모양)는 분명한 메시지로 거절한다.
 
 validate_registry 는 이미 읽은 dict를 받으므로 테스트는 파일 없이 검사할 수 있다.
 오류는 config.ConfigError ("face_registry.json: <필드>: <문제>") 로 알린다.
@@ -17,20 +23,37 @@ import tempfile
 from pathlib import Path
 
 from simulator import paths
-from simulator.config import TRAIT_VALUES, ConfigError
+from simulator.config import TRAIT_VALUES, VIEWS, ConfigError
 
 REGISTRY_FILE = "face_registry.json"
 DEFAULT_REGISTRY_PATH = paths.SIM_DIR / REGISTRY_FILE
-ROLES = ("rated", "practice")
+ROLES = ("rated",)
 STATUSES = (None, "approved", "rejected")
 OWNER_CHECKS = ("adult_looking", "not_real_person")
-FACE_FIELDS = ("id", "file", "role", "source", "generated_on", "face_prompt", "follow_ups",
-               "image_sha256", "owner_checks", "status", "note", "traits")
+FRONT, PROFILE = "front", "profile"
+# 얼굴 한 개의 칸 (장면과 상관없는 것들 + views)
+FACE_FIELDS = ("id", "role", "source", "views", "owner_checks", "status", "note", "traits")
+# 장면 하나의 칸. 측면은 여기에 made_from (만든 정면 파일 이름) 이 더 있다.
+VIEW_FIELDS = ("file", "image_sha256", "face_prompt", "follow_ups", "generated_on")
+PROFILE_EXTRA_FIELDS = ("made_from",)
+# 옛 한 장면 모양에서 얼굴 바로 아래에 있던 칸들 (이게 있고 views 가 없으면 옛 등록부)
+OLD_FACE_FIELDS = ("file", "image_sha256", "face_prompt", "follow_ups", "generated_on")
+# 파일 이름 규칙 (템플릿): 정면 <얼굴>.png, 측면 <얼굴>-90.png
+VIEW_FILE_SUFFIX = {FRONT: ".png", PROFILE: "-90.png"}
+# 옛 등록부를 만났을 때 주인에게 알려 줄 문장 (화면 글은 strings.json 의 error.E_OLD_REGISTRY)
+OLD_REGISTRY_KEY = "error.E_OLD_REGISTRY"
+RECOPY_HINT = ("this is the old registry format; move the old file aside and re-copy the template "
+               "sim/face_registry.json (COMMANDS.md step 0)")
 # 글자 하나의 최대 길이: 이미지 바이트(base64)가 섞여 들어오는 것을 막는다
 MAX_TEXT_LEN = 4000
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _BASE64_RUN = re.compile(r"[A-Za-z0-9+/=]{200,}")
+
+
+class OldRegistryError(ConfigError):
+    """옛 형식 등록부 (연습 역할, 또는 장면 없는 한 장면 모양). error_key 로 화면 글을 찾을 수 있다."""
+    error_key = OLD_REGISTRY_KEY
 
 
 def _need(cond, field, problem, file=REGISTRY_FILE):
@@ -48,28 +71,63 @@ def _check_text(v, field, file, allow_empty=False):
           field, "looks like image data; the registry holds text only", file)
 
 
+def _check_file_name(v, field, file):
+    """파일 이름은 얼굴 폴더 안의 이름이어야 한다 (경로 금지)."""
+    _check_text(v, field, file)
+    _need("/" not in v and "\\" not in v and v not in (".", ".."),
+          field, "must be a plain file name inside the faces folder", file)
+
+
+def _check_view(v, view, p, file):
+    """장면(front 또는 profile) 하나를 검사한다. p 는 'faces[i].views.<view>'."""
+    _need(isinstance(v, dict), p, "must be an object", file)
+    fields = VIEW_FIELDS + (PROFILE_EXTRA_FIELDS if view == PROFILE else ())
+    for k in fields:
+        _need(k in v, "%s.%s" % (p, k), "missing field", file)
+    _check_file_name(v["file"], p + ".file", file)
+    h = v["image_sha256"]
+    _need(h is None or (isinstance(h, str) and _SHA_RE.match(h)), p + ".image_sha256",
+          "must be null or 64 lowercase hex characters", file)
+    _check_text(v["face_prompt"], p + ".face_prompt", file)
+    _need(isinstance(v["follow_ups"], list), p + ".follow_ups", "must be a list of messages", file)
+    for i, m in enumerate(v["follow_ups"]):
+        _check_text(m, "%s.follow_ups[%d]" % (p, i), file)
+    g = v["generated_on"]
+    _need(g is None or (isinstance(g, str) and _DATE_RE.match(g)), p + ".generated_on",
+          "must be null or a date YYYY-MM-DD", file)
+    if view == PROFILE:
+        _check_file_name(v["made_from"], p + ".made_from", file)
+
+
 def _check_face(e, p, file):
     """얼굴 항목 하나를 검사한다."""
     _need(isinstance(e, dict), p, "must be an object", file)
+    # 1. 옛 등록부부터 알아본다: 연습 역할, 또는 views 없이 파일 하나인 모양
+    if e.get("role") == "practice":
+        raise OldRegistryError(file, p + ".role",
+                               "the practice role was removed (tuning uses a rated face); " + RECOPY_HINT)
+    if "views" not in e and any(k in e for k in OLD_FACE_FIELDS):
+        raise OldRegistryError(file, p + ".views",
+                               "missing: this face has one image and no front/profile views; " + RECOPY_HINT)
     for k in FACE_FIELDS:
         _need(k in e, "%s.%s" % (p, k), "missing field", file)
     _check_text(e["id"], p + ".id", file)
-    _check_text(e["file"], p + ".file", file)
-    # 파일 이름은 얼굴 폴더 안의 이름이어야 한다 (경로 금지)
-    _need("/" not in e["file"] and "\\" not in e["file"] and e["file"] not in (".", ".."),
-          p + ".file", "must be a plain file name inside the faces folder", file)
     _need(e["role"] in ROLES, p + ".role", "must be one of %s, got %r" % (list(ROLES), e["role"]), file)
     _check_text(e["source"], p + ".source", file)
-    g = e["generated_on"]
-    _need(g is None or (isinstance(g, str) and _DATE_RE.match(g)), p + ".generated_on",
-          "must be null or a date YYYY-MM-DD", file)
-    _check_text(e["face_prompt"], p + ".face_prompt", file)
-    _need(isinstance(e["follow_ups"], list), p + ".follow_ups", "must be a list of messages", file)
-    for i, m in enumerate(e["follow_ups"]):
-        _check_text(m, "%s.follow_ups[%d]" % (p, i), file)
-    h = e["image_sha256"]
-    _need(h is None or (isinstance(h, str) and _SHA_RE.match(h)), p + ".image_sha256",
-          "must be null or 64 lowercase hex characters", file)
+    # 2. 두 장면: front 와 profile 이 정확히 있어야 한다
+    vs = e["views"]
+    _need(isinstance(vs, dict), p + ".views", "must be an object {front, profile}", file)
+    for view in VIEWS:
+        _need(view in vs, "%s.views.%s" % (p, view), "missing view (every face has a front and a profile view)", file)
+    extra = sorted(set(vs) - set(VIEWS))
+    _need(not extra, p + ".views", "unknown view(s) %s; only %s" % (extra, list(VIEWS)), file)
+    for view in VIEWS:
+        _check_view(vs[view], view, "%s.views.%s" % (p, view), file)
+    # 측면은 이 얼굴의 정면 파일에서 만든다
+    _need(vs[PROFILE]["made_from"] == vs[FRONT]["file"], p + ".views.profile.made_from",
+          "must name this face's front file %r, got %r" % (vs[FRONT]["file"], vs[PROFILE]["made_from"]), file)
+    _need(vs[PROFILE]["file"] != vs[FRONT]["file"], p + ".views.profile.file",
+          "the profile file must differ from the front file", file)
     oc = e["owner_checks"]
     _need(isinstance(oc, dict), p + ".owner_checks", "must be an object", file)
     for k in OWNER_CHECKS:
@@ -78,12 +136,15 @@ def _check_face(e, p, file):
               "must be true, false or null", file)
     _need(e["status"] in STATUSES, p + ".status", "must be approved, rejected or null, got %r" % (e["status"],), file)
     _check_text(e["note"], p + ".note", file, allow_empty=True)
-    # 승인된 얼굴은 이미지 해시와 주인의 두 확인(성인으로 보임, 실제 사람 아님)이 모두 있어야 한다
+    # 3. 승인된 얼굴은 두 장면의 이미지 해시와 주인의 두 확인(성인으로 보임, 실제 사람 아님)이 모두 있어야 한다
     if e["status"] == "approved":
-        _need(h is not None, p + ".image_sha256", "an approved face must have its image registered", file)
+        for view in VIEWS:
+            _need(vs[view]["image_sha256"] is not None, "%s.views.%s.image_sha256" % (p, view),
+                  "an approved face must have both views registered (front and profile); "
+                  "run register after saving the %s image" % view, file)
         for k in OWNER_CHECKS:
             _need(oc[k] is True, "%s.owner_checks.%s" % (p, k), "an approved face must have this check true", file)
-    # 다섯 가지 얼굴 특징: 정해진 값만 허용
+    # 4. 다섯 가지 얼굴 특징: 정해진 값만 허용 (얼굴에 하나, 장면과 상관없다)
     tr = e["traits"]
     _need(isinstance(tr, dict), p + ".traits", "must be an object", file)
     _need(set(tr) == set(TRAIT_VALUES), p + ".traits",
@@ -108,24 +169,22 @@ def validate_registry(doc, file=REGISTRY_FILE):
     faces = doc["faces"]
     _need(isinstance(faces, list) and faces, "faces", "must be a non-empty list", file)
     out, files, hashes = {}, {}, {}
-    approved_practice = []
     for i, e in enumerate(faces):
         p = "faces[%d]" % i
         _check_face(e, p, file)
-        # id, 파일 이름, 이미지 해시는 서로 겹치면 안 된다
+        # id 는 겹치면 안 된다. 파일 이름과 이미지 해시는 모든 얼굴의 모든 장면을 통틀어 겹치면 안 된다
         _need(e["id"] not in out, p + ".id", "duplicate face id %r" % e["id"], file)
-        _need(e["file"] not in files, p + ".file", "file %r already used by %s" % (e["file"], files.get(e["file"])), file)
-        if e["image_sha256"] is not None:
-            _need(e["image_sha256"] not in hashes, p + ".image_sha256",
-                  "same image hash as %s" % hashes.get(e["image_sha256"]), file)
-            hashes[e["image_sha256"]] = e["id"]
-        files[e["file"]] = e["id"]
+        for view in VIEWS:
+            v = e["views"][view]
+            vp = "%s.views.%s" % (p, view)
+            owner = "%s %s" % (e["id"], view)
+            _need(v["file"] not in files, vp + ".file", "file %r already used by %s" % (v["file"], files.get(v["file"])), file)
+            files[v["file"]] = owner
+            if v["image_sha256"] is not None:
+                _need(v["image_sha256"] not in hashes, vp + ".image_sha256",
+                      "same image hash as %s" % hashes.get(v["image_sha256"]), file)
+                hashes[v["image_sha256"]] = owner
         out[e["id"]] = e
-        if e["role"] == "practice" and e["status"] == "approved":
-            approved_practice.append(e["id"])
-    # 연습 얼굴은 승인된 것이 최대 한 개
-    _need(len(approved_practice) <= 1, "faces",
-          "at most one approved practice face is allowed, got %s" % approved_practice, file)
     return {"faces_folder": doc["faces_folder"], "faces": out}
 
 
@@ -177,20 +236,54 @@ def sha256_of_file(path):
     return h.hexdigest()
 
 
-def find_by_sha256(registry, sha256):
-    """해시가 같은 항목을 상태와 상관없이 찾는다. 없으면 None."""
+# ---------------- 장면 도우미 ----------------
+def view_file_name(face_id, view=FRONT):
+    """템플릿의 파일 이름 규칙: front -> '<얼굴>.png', profile -> '<얼굴>-90.png'."""
+    if view not in VIEW_FILE_SUFFIX:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+    return face_id + VIEW_FILE_SUFFIX[view]
+
+
+def view_entry(face, view=FRONT):
+    """얼굴 항목의 장면 하나 dict ({file, image_sha256, face_prompt, follow_ups, generated_on[, made_from]})."""
+    if view not in VIEWS:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+    return face["views"][view]
+
+
+def view_file(face, view=FRONT):
+    """얼굴 항목의 장면 하나의 파일 이름 (얼굴 폴더 안의 이름)."""
+    return view_entry(face, view)["file"]
+
+
+def find_view_by_sha256(registry, sha256):
+    """해시가 같은 장면을 상태와 상관없이 찾는다. -> (얼굴 항목, 장면 이름) 또는 None."""
     for e in registry["faces"].values():
-        if e["image_sha256"] is not None and e["image_sha256"] == sha256:
-            return e
+        for view in VIEWS:
+            h = e["views"][view]["image_sha256"]
+            if h is not None and h == sha256:
+                return e, view
     return None
 
 
-def registered_face(registry, sha256):
-    """'등록된' 얼굴: 해시가 등록부에 있고 status가 approved 인 항목. 아니면 None (= not_registered)."""
-    e = find_by_sha256(registry, sha256)
-    if e is None or e["status"] != "approved":
+def registered_view(registry, sha256):
+    """'등록된' 장면: 해시가 등록부의 어떤 장면과 같고, 그 얼굴이 approved 이면 (얼굴, 장면). 아니면 None."""
+    hit = find_view_by_sha256(registry, sha256)
+    if hit is None or hit[0]["status"] != "approved":
         return None
-    return e
+    return hit
+
+
+def find_by_sha256(registry, sha256):
+    """해시가 같은 얼굴 항목을 (어느 장면이든, 상태와 상관없이) 찾는다. 없으면 None."""
+    hit = find_view_by_sha256(registry, sha256)
+    return hit[0] if hit is not None else None
+
+
+def registered_face(registry, sha256):
+    """'등록된' 얼굴: 해시가 그 얼굴의 어떤 장면과 같고 status가 approved 인 항목. 아니면 None (= not_registered)."""
+    hit = registered_view(registry, sha256)
+    return hit[0] if hit is not None else None
 
 
 def is_registered(registry, sha256):
@@ -200,14 +293,6 @@ def is_registered(registry, sha256):
 def approved_rated_faces(registry):
     """평가용(rated)이면서 승인된 얼굴 목록 (파일 순서)."""
     return [e for e in registry["faces"].values() if e["role"] == "rated" and e["status"] == "approved"]
-
-
-def practice_face(registry):
-    """승인된 연습 얼굴 하나. 없으면 None."""
-    for e in registry["faces"].values():
-        if e["role"] == "practice" and e["status"] == "approved":
-            return e
-    return None
 
 
 def get_face(registry, face_id):

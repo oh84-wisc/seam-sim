@@ -40,10 +40,17 @@ MEDIAPIPE_BEFORE = "mediapipe" in sys.modules
 def fictional_face(fid, sha, role="rated", status="approved"):
     """가상 등록부 항목 (FICTIONAL). 승인이면 해시와 주인의 두 확인이 모두 있어야 한다 (T3 규칙)."""
     approved = status == "approved"
+    # 두 장면 모양: sha 는 정면 해시. 측면 해시는 승인일 때만 가상 값으로 채운다.
     return {
-        "id": fid, "file": fid + ".png", "role": role, "source": "FICTIONAL test",
-        "generated_on": None, "face_prompt": S.FICTIONAL, "follow_ups": [],
-        "image_sha256": sha,
+        "id": fid, "role": role, "source": "FICTIONAL test",
+        "views": {
+            "front": {"file": fid + ".png", "generated_on": None, "face_prompt": S.FICTIONAL, "follow_ups": [],
+                      "image_sha256": sha},
+            "profile": {"file": fid + "-90.png", "generated_on": None, "face_prompt": S.FICTIONAL,
+                        "follow_ups": [], "made_from": fid + ".png",
+                        "image_sha256": hashlib.sha256(("FICTIONAL profile " + fid).encode()).hexdigest()
+                        if approved else None},
+        },
         "owner_checks": {"adult_looking": True if approved else None,
                          "not_real_person": True if approved else None},
         "status": status, "note": "",
@@ -127,7 +134,8 @@ class FaceInputOkTest(TempRootCase):
         self.assertEqual(res["face_id"], "face-t1")
         self.assertEqual(calls, [(SIZE, SIZE, 3)])
         self.assertTrue(res["written"])
-        folder = paths.face_input_dir("face-t1", self.root)
+        folder = paths.face_input_dir("face-t1", "front", self.root)
+        self.assertEqual(folder, self.root / "face_inputs" / "face-t1" / "front")   # 장면마다 폴더 하나
         self.assertEqual(Path(res["dir"]), folder)
         loaded = face_input.load_face_input("face-t1", self.root)
         self.assertEqual(loaded["image"].shape, (1024, 1024, 3))
@@ -364,26 +372,36 @@ class RegionOutOfBoundsInFaceInputTest(TempRootCase):
 # ---------------- 얼굴 특징 비교 시트 ----------------
 class TraitSheetTest(TempRootCase):
     def test_sheet_from_approved_face_inputs(self):
+        # 두 장면: 얼굴마다 정면 줄과 측면 줄 (가상 그림, 가짜 검출기)
         faces, imgs = [], {}
         for i, fid in enumerate(("face-01", "face-02")):
             img = S.synthetic_face_shapes(SIZE, seed=i)
             img[0, 0] = (i, i, i)    # 해시가 겹치지 않게
             p = save_png(img, self.src / (fid + ".png"))
-            faces.append(fictional_face(fid, registry.sha256_of_file(p)))
-            imgs[fid] = p
+            img[0, 1] = (9, 9, 9)    # 측면 그림 (가상): 정면과 바이트가 다르게
+            pp = save_png(img, self.src / (fid + "-90.png"))
+            e = fictional_face(fid, registry.sha256_of_file(p))
+            e["views"]["profile"]["image_sha256"] = registry.sha256_of_file(pp)
+            faces.append(e)
+            imgs[fid] = (p, pp)
         faces.append(fictional_face("face-03", hashlib.sha256(b"FICTIONAL 3").hexdigest()))   # 얼굴 입력 없음
         faces.append(fictional_face("face-04", None, status=None))                            # 승인 안 됨
         reg = make_registry(*faces)
-        for fid, p in imgs.items():
+        for fid, (p, pp) in imgs.items():
             res = face_input.make_face_input(p, reg, fake_detector([full_landmarks()]), SETTINGS, root=self.root)
+            self.assertEqual(res["status"], "ok")
+            res = face_input.make_face_input(pp, reg, fake_detector([S.stub_profile_landmarks()]), SETTINGS,
+                                             root=self.root, view="profile")
             self.assertEqual(res["status"], "ok")
         out = trait_sheet.make_trait_sheet(reg, root=self.root)
         self.assertEqual(out["path"], str(paths.trait_sheet_path(self.root)))
         self.assertEqual(out["faces"], ["face-01", "face-02"])
+        self.assertEqual(out["rows"], [["face-01", "front"], ["face-01", "profile"],
+                                       ["face-02", "front"], ["face-02", "profile"]])
         self.assertEqual(out["missing"], ["face-03"])
         with Image.open(out["path"]) as im:
             w, h = im.size
-        self.assertEqual(h, trait_sheet.GAP + 2 * (trait_sheet.CELL_H + trait_sheet.GAP))
+        self.assertEqual(h, trait_sheet.GAP + 4 * (trait_sheet.CELL_H + trait_sheet.GAP))
         self.assertEqual(w, trait_sheet.ID_COL_W + trait_sheet.GAP + 4 * (trait_sheet.CELL_W + trait_sheet.GAP))
 
     def test_no_face_inputs_writes_nothing(self):
@@ -391,6 +409,7 @@ class TraitSheetTest(TempRootCase):
         out = trait_sheet.make_trait_sheet(reg, root=self.root)
         self.assertIsNone(out["path"])
         self.assertEqual(out["missing"], ["face-01"])
+        self.assertEqual(out["missing_views"], [["face-01", "front"], ["face-01", "profile"]])
         self.assertFalse(paths.trait_sheet_path(self.root).exists())
 
     def test_part_boxes_inside_image(self):

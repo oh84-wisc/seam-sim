@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 import sim_support  # noqa: F401  (sim/ 을 sys.path 에 넣는다)
-from sim_support import FICTIONAL, REPO_ROOT, SIM_DIR, copy_config_dir, stub_landmarks, synthetic_image
+from sim_support import (FICTIONAL, REPO_ROOT, SIM_DIR, copy_config_dir, stub_landmarks, stub_profile_landmarks,
+                         synthetic_image)
 
 from PIL import Image
 
@@ -29,8 +30,12 @@ def fictional_face(fid, n, role="rated", status="approved", confirmed=True, **va
     base = {"eyelid": "monolid", "nose_bridge": "low", "jaw": "wide", "skin": "lines", "lips": "thin"}
     base.update(values)
     approved = status == "approved"
-    return {"id": fid, "file": fid + ".png", "role": role, "source": "FICTIONAL test", "generated_on": None,
-            "face_prompt": FICTIONAL, "follow_ups": [], "image_sha256": "%064x" % n,
+    # 두 장면 모양 (정면 해시 n, 측면 해시 n + 1000)
+    views = {"front": {"file": fid + ".png", "generated_on": None, "face_prompt": FICTIONAL, "follow_ups": [],
+                       "image_sha256": "%064x" % n},
+             "profile": {"file": fid + "-90.png", "generated_on": None, "face_prompt": FICTIONAL, "follow_ups": [],
+                         "image_sha256": "%064x" % (n + 1000), "made_from": fid + ".png"}}
+    return {"id": fid, "role": role, "source": "FICTIONAL test", "views": views,
             "owner_checks": {"adult_looking": approved or None, "not_real_person": approved or None},
             "status": status, "note": "",
             "traits": {t: {"value": v, "confirmed": confirmed} for t, v in base.items()}}
@@ -60,16 +65,21 @@ class Scene:
         self.face_inputs = {f["id"]: True for f in self.faces}
         self.region_status = {f["id"]: {vc: regions.OK for vc in VCS} for f in self.faces}
 
-    def record(self, face_id, cell_id, version=1, status="ok", kind="rated", gen_seconds=10.0, answer=None):
-        """기록 하나 (+ 답). answer None 이면 평가 전."""
+    def record(self, face_id, cell_id, version=1, status="ok", kind="final", gen_seconds=10.0, answer=None):
+        """기록 하나 (형식 2: 두 장면) + 답. answer None 이면 평가 전.
+
+        gen_seconds 는 정면 + 측면 합계 (반씩 나눠 적는다). 답은 기록 종류와 같은 라운드에 적는다.
+        """
         vc, method = cell_id.split(".")
         rid = "%016x" % (len(self.records) + 1)
+        views = {v: {"gen_seconds": gen_seconds / 2.0, "notes": {"fictional": FICTIONAL}}
+                 for v in ("front", "profile")}
         self.records.append({"id": rid, "face_id": face_id, "visible_change": vc, "method": method,
                              "cell": cell_id, "cell_version": version, "kind": kind, "status": status,
-                             "reason": None if status == "ok" else "drift", "gen_seconds": gen_seconds,
-                             "notes": {"fictional": FICTIONAL}})
+                             "reason": None if status == "ok" else "drift",
+                             "detail": None if status == "ok" else "profile:drift", "views": views})
         if answer is not None:
-            self.answers[rid] = answer
+            self.answers[rid] = {"round": kind, "answer": answer}
         return rid
 
     def outcomes(self, cell_id, outcomes, version=1, gen_seconds=10.0):
@@ -86,9 +96,9 @@ class Scene:
 
     def summarize(self):
         return summary.summarize(registry_doc=self.reg, visible_changes=VCS, methods=METHODS, cells=self.cells,
-                                 records={"format_version": 1, "records": self.records},
+                                 records={"format_version": 2, "records": self.records},
                                  ratings_doc=self.answers, face_inputs=self.face_inputs,
-                                 region_status=self.region_status)
+                                 region_status=self.region_status, settings=SETTINGS)
 
 
 def row_of(s, cell_id, version=1):
@@ -99,56 +109,59 @@ def row_of(s, cell_id, version=1):
 
 
 # ================= AC-B3: 통과 기준 표 (모듈 수준) =================
-# (시도한 얼굴, 결과 목록, 통과?)  not sure 와 failed 는 "예 아님"이다.
+# (시도한 얼굴, 최종 결과 목록, 판정)  모든 시도한 얼굴이 "예"일 때만 통과. not sure 와 failed 는 "예 아님"이다.
+# (simulator v2, ADR-0001 2026-11-18 수정: 80% 표 -> 모든 얼굴 "예" 표)
 AC_B3 = [
-    (5, ["yes"] * 4 + ["no"], True),
-    (4, ["yes"] * 4, True),
-    (1, ["yes"], True),
-    (9, ["yes"] * 7 + ["no"] * 2, False),
-    (5, ["yes"] * 4 + ["not_sure"], True),
-    (5, ["yes"] * 3 + ["not_sure", "failed"], False),
-    (4, ["yes"] * 3 + ["no"], False),
+    (3, ["yes"] * 3, summary.PASS),
+    (2, ["yes"] * 2, summary.PASS),
+    (1, ["yes"], summary.PASS),
+    (3, ["yes"] * 2 + ["no"], summary.FAIL),
+    (3, ["yes"] * 2 + ["not_sure"], summary.FAIL),
+    (3, ["yes"] * 2 + ["failed"], summary.FAIL),
+    (3, ["yes"] * 2 + ["unrated"], summary.INCOMPLETE),
 ]
 
 
 class TestPassLine(unittest.TestCase):
     def test_ac_b3_table(self):
-        for tried, outcomes, proven in AC_B3:
+        for tried, outcomes, state in AC_B3:
             with self.subTest(tried=tried, outcomes=outcomes):
                 sc = Scene(tried, [cell("P-01.B2")])
                 sc.outcomes("P-01.B2", outcomes)
                 r = row_of(sc.summarize(), "P-01.B2")
                 yes = outcomes.count("yes")
+                proven = state == summary.PASS
                 self.assertEqual(r["faces_tried"], tried)
                 self.assertEqual(r["yes"], yes)
-                self.assertEqual(r["yes_rate"], [yes, tried])          # 얼굴 수가 언제나 비율 옆에 있다
+                self.assertEqual(r["yes_rate"], [yes, tried])          # 얼굴 수가 언제나 옆에 있다
+                self.assertEqual(r["display"], "%d/%d" % (yes, tried))
                 self.assertEqual(r["proven"], proven)
-                self.assertEqual(r["state"], summary.PASS if proven else summary.FAIL)
+                self.assertEqual(r["state"], state)
                 self.assertEqual(r["method"], "B2")
                 self.assertEqual(r["method_name_key"], "method.B2.name")
-                self.assertEqual(summary.meets_pass_line(yes, tried), proven)
+                if state != summary.INCOMPLETE:
+                    self.assertEqual(summary.meets_pass_line(yes, tried), proven)
 
     def test_pass_line_is_exact_integer(self):
-        # 정확히 80% 는 통과, 바로 아래는 통과 못 함. 0 얼굴은 통과 아님.
-        self.assertTrue(summary.meets_pass_line(4, 5))
-        self.assertTrue(summary.meets_pass_line(8, 10))
-        self.assertFalse(summary.meets_pass_line(79, 99))
-        self.assertTrue(summary.meets_pass_line(80, 100))
+        # 모든 얼굴이 "예"일 때만 통과. 하나라도 빠지면 통과 못 함. 0 얼굴은 통과 아님.
+        self.assertTrue(summary.meets_pass_line(3, 3))
+        self.assertTrue(summary.meets_pass_line(1, 1))
+        self.assertFalse(summary.meets_pass_line(2, 3))
+        self.assertFalse(summary.meets_pass_line(4, 5))      # 옛 80% 기준은 더 이상 통과가 아니다
         self.assertFalse(summary.meets_pass_line(0, 0))
-        self.assertEqual(summary.rate_pct(4, 5), 80)
-        self.assertEqual(summary.rate_pct(7, 9), 78)
-        self.assertIsNone(summary.rate_pct(0, 0))
+        self.assertEqual(summary.faces_display(3, 3), "3/3")
+        self.assertEqual(summary.faces_display(0, 0), "0/0")
 
     def test_unrated_gives_incomplete(self):
-        # 이미 80% 를 넘었어도, 평가 전 그림이 있으면 incomplete (실패도 통과도 아님)
-        sc = Scene(5, [cell("P-01.B2")])
-        sc.outcomes("P-01.B2", ["yes"] * 4 + ["unrated"])
+        # 나머지가 다 "예"여도, 평가 전 그림이 있으면 incomplete (실패도 통과도 아님)
+        sc = Scene(3, [cell("P-01.B2")])
+        sc.outcomes("P-01.B2", ["yes"] * 2 + ["unrated"])
         r = row_of(sc.summarize(), "P-01.B2")
         self.assertEqual((r["state"], r["proven"], r["unrated"], r["yes_rate"]),
-                         (summary.INCOMPLETE, False, 1, [4, 5]))
-        # 다 "예"가 돼도 80% 가 안 되는 경우도 incomplete (단순한 규칙: 평가 전이 있으면 incomplete)
-        sc = Scene(5, [cell("P-01.B2")])
-        sc.outcomes("P-01.B2", ["no", "no", "yes", "yes", "unrated"])
+                         (summary.INCOMPLETE, False, 1, [2, 3]))
+        # 이미 "아니오"가 있어도 평가 전이 있으면 incomplete (단순한 규칙: 평가 전이 있으면 incomplete)
+        sc = Scene(3, [cell("P-01.B2")])
+        sc.outcomes("P-01.B2", ["no", "yes", "unrated"])
         self.assertEqual(row_of(sc.summarize(), "P-01.B2")["state"], summary.INCOMPLETE)
 
     def test_missing_record_and_no_faces_give_incomplete(self):
@@ -188,13 +201,13 @@ class TestPassLine(unittest.TestCase):
         new = row_of(sc.summarize(), "P-01.B2", 2)
         self.assertEqual((new["yes"], new["no"], new["state"]), (3, 1, summary.FAIL))
 
-    def test_practice_records_never_count(self):
-        practice = fictional_face("face-p", 50, role="practice")
-        sc = Scene(2, [cell("P-01.B2")], extra_faces=[practice])
+    def test_tuning_records_never_count(self):
+        # simulator v2: 연습 기록 대신 조정(tuning) 기록. 조정 기록과 조정 라운드 답은 절대 세지 않는다.
+        sc = Scene(2, [cell("P-01.B2")])
         sc.outcomes("P-01.B2", ["yes", "no"])
-        # 연습 기록 (평가용 얼굴의 같은 셀 버전이라도) 과 연습 얼굴은 세지 않는다
-        sc.record("face-02", "P-01.B2", kind="practice", answer="yes")
-        sc.record("face-p", "P-01.B2", kind="practice", answer="yes")
+        # 조정 기록 (평가용 얼굴의 같은 셀 버전이라도) 과 등록부에 없는 얼굴의 조정 기록은 세지 않는다
+        sc.record("face-02", "P-01.B2", kind="tuning", answer="yes")
+        sc.record("face-p", "P-01.B2", kind="tuning", answer="yes")
         r = row_of(sc.summarize(), "P-01.B2")
         self.assertEqual((r["faces_tried"], r["yes"], r["no"]), (2, 1, 1))
         self.assertNotIn("face-p", [f["face_id"] for f in r["faces"]])
@@ -205,7 +218,6 @@ class TestFacesTried(unittest.TestCase):
         extra = [
             fictional_face("f-rejected", 10, status="rejected"),        # 승인 안 됨
             fictional_face("f-unset", 11, status=None),                  # 아직 승인 전
-            fictional_face("f-practice", 12, role="practice"),           # 연습 얼굴
             fictional_face("f-unconfirmed", 13, confirmed=False),         # 특징 확인 전
             fictional_face("f-double", 14, eyelid="double"),             # 쌍꺼풀에 맞지 않음
             fictional_face("f-noinput", 15),                             # 얼굴 입력 없음
@@ -241,42 +253,42 @@ def prow(yes, tried, seconds, name):
 
 class TestChosenMethod(unittest.TestCase):
     def test_ac_b4_rules(self):
-        # 4/4 가 4/5 를 이긴다 (순서를 바꿔도)
-        a, b = prow(4, 4, 50.0, "4/4"), prow(4, 5, 1.0, "4/5")
-        self.assertIs(summary.pick_chosen([b, a]), a)
-        self.assertIs(summary.pick_chosen([a, b]), a)
-        # 같은 비율이면 시도한 얼굴이 많은 쪽: 5/5 가 4/4 를 이긴다
-        c, d = prow(4, 4, 1.0, "4/4"), prow(5, 5, 50.0, "5/5")
+        # simulator v2: "예 비율이 높은 것" 단계는 없다 (통과한 셀은 모두 yes == 시도한 얼굴).
+        # 시도한 얼굴이 많은 쪽: 3/3 이 2/2 를 이긴다 (2/2 가 더 빨라도, 순서를 바꿔도)
+        c, d = prow(2, 2, 1.0, "2/2"), prow(3, 3, 50.0, "3/3")
         self.assertIs(summary.pick_chosen([c, d]), d)
         self.assertIs(summary.pick_chosen([d, c]), d)
-        # 그래도 같으면 빠른 쪽
-        e, f = prow(5, 5, 30.0, "slow"), prow(5, 5, 12.5, "fast")
+        # 같으면 빠른 쪽 (정면 + 측면 평균 시간)
+        e, f = prow(3, 3, 30.0, "slow"), prow(3, 3, 12.5, "fast")
         self.assertIs(summary.pick_chosen([e, f]), f)
         self.assertIs(summary.pick_chosen([f, e]), f)
         # 시간을 모르면 가장 느린 것으로 본다
-        g = prow(5, 5, None, "unknown")
+        g = prow(3, 3, None, "unknown")
         self.assertIs(summary.pick_chosen([g, f]), f)
+        # 그래도 같으면 먼저 나온 셀
+        h, i = prow(3, 3, 12.5, "first"), prow(3, 3, 12.5, "second")
+        self.assertIs(summary.pick_chosen([h, i]), h)
         # 통과한 줄이 없으면 None
-        self.assertIsNone(summary.pick_chosen([dict(prow(3, 4, 1.0, "x"), proven=False)]))
+        self.assertIsNone(summary.pick_chosen([dict(prow(2, 3, 1.0, "x"), proven=False)]))
         self.assertIsNone(summary.pick_chosen([]))
 
     def test_end_to_end_chosen_and_not_proven(self):
         cells = [cell("P-01.B2"), cell("P-01.QWEN21"), cell("P-01.FLUX3K"),
                  cell("P-03.A"), cell("P-03.B2"), cell("P-08.B2")]
-        sc = Scene(5, cells)
-        sc.outcomes("P-01.B2", ["yes"] * 5, gen_seconds=40.0)          # 5/5, 느림
-        sc.outcomes("P-01.QWEN21", ["yes"] * 5, gen_seconds=20.0)      # 5/5, 빠름 -> 선택
-        sc.outcomes("P-01.FLUX3K", ["yes"] * 4 + ["no"], gen_seconds=1.0)   # 4/5: 통과지만 비율이 낮다
-        sc.outcomes("P-03.A", ["yes"] * 4 + ["not_sure"], gen_seconds=1.0)  # 4/5 통과 -> 선택
-        sc.outcomes("P-03.B2", ["yes"] * 3 + ["no", "failed"])            # 실패
-        sc.outcomes("P-08.B2", ["yes"] * 5 + [])                           # P-08: 평가 전 없음, 통과
+        sc = Scene(3, cells)
+        sc.outcomes("P-01.B2", ["yes"] * 3, gen_seconds=40.0)          # 3/3, 느림
+        sc.outcomes("P-01.QWEN21", ["yes"] * 3, gen_seconds=20.0)      # 3/3, 빠름 -> 선택
+        sc.outcomes("P-01.FLUX3K", ["yes"] * 2 + ["no"], gen_seconds=1.0)   # 2/3: 통과 못 함 (가장 빨라도)
+        sc.outcomes("P-03.A", ["yes"] * 3, gen_seconds=1.0)               # 3/3 통과 -> 선택
+        sc.outcomes("P-03.B2", ["yes"] * 2 + ["failed"])                  # 실패
+        sc.outcomes("P-08.B2", ["yes"] * 3)                                # P-08: 평가 전 없음, 통과
         s = sc.summarize()
         ch = s["visible_changes"]["P-01"]["chosen"]
         self.assertEqual((ch["method"], ch["cell"], ch["version"], ch["yes"], ch["faces_tried"]),
-                         ("QWEN21", "P-01.QWEN21", 1, 5, 5))
+                         ("QWEN21", "P-01.QWEN21", 1, 3, 3))
         self.assertEqual(ch["method_name_key"], "method.QWEN21.name")
         self.assertEqual(ch["mean_gen_seconds"], 20.0)
-        self.assertEqual(s["visible_changes"]["P-01"]["proven_cells"], ["P-01.B2", "P-01.QWEN21", "P-01.FLUX3K"])
+        self.assertEqual(s["visible_changes"]["P-01"]["proven_cells"], ["P-01.B2", "P-01.QWEN21"])
         self.assertEqual(s["visible_changes"]["P-03"]["chosen"]["method"], "A")
         self.assertEqual(s["visible_changes"]["P-08"]["chosen"]["method"], "B2")
         # P-06, P-07 은 셀이 없다 -> 선택된 방법 없음, 시술은 통과 못 함
@@ -285,7 +297,7 @@ class TestChosenMethod(unittest.TestCase):
         self.assertEqual(sorted(s["not_proven"]), ["contouring", "rhinoplasty"])
         self.assertEqual(summary.chosen_methods(s),
                          {"P-01": "QWEN21", "P-03": "A", "P-06": None, "P-07": None, "P-08": "B2"})
-        self.assertEqual(s["pass_line"], {"num": 4, "den": 5})
+        self.assertEqual(s["pass_line"], {"rule": "all_faces_yes", "key": "summary.pass_line_all"})
 
     def test_no_proven_cell_means_no_chosen_method(self):
         sc = Scene(4, [cell("P-08.B2"), cell("P-08.QWEN21")])
@@ -308,6 +320,22 @@ class TestChosenMethod(unittest.TestCase):
 
 
 # ================= AC-B2: 평가 파일 (모듈 수준) =================
+# simulator v2: 예시 그림마다 -> 항목(얼굴 x 셀 버전 x 라운드)마다, 라운드와 라운드별 섞기 시드 (형식 2)
+SEED_SETTINGS = dict(SETTINGS, shuffle_seed=SEED)
+
+
+def fictional_manifest(*specs):
+    """가상 기록 dict. specs: (id, kind, status) 들. 평가 검사는 id, kind, status 만 본다."""
+    return {"format_version": 2,
+            "records": [{"id": rid, "kind": kind, "status": status, "notes": FICTIONAL}
+                        for rid, kind, status in specs]}
+
+
+MDOC = fictional_manifest(("id-0", "final", "ok"), ("id-1", "final", "ok"), ("id-2", "final", "ok"),
+                          ("id-new", "final", "ok"), ("aa", "final", "ok"), ("bb", "final", "failed"),
+                          ("cc", "tuning", "ok"), ("id-ok", "final", "ok"))
+
+
 class TestRatingsFile(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sim-t9-"))
@@ -319,101 +347,104 @@ class TestRatingsFile(unittest.TestCase):
         import shutil
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def save(self, rid, answer, note=None, round="final", **kw):
+        kw.setdefault("manifest_doc", MDOC)
+        kw.setdefault("settings", SEED_SETTINGS)
+        return ratings.save_rating(rid, round, answer, note, root=self.root, **kw)
+
     def test_ac_b2_save_answers_with_note(self):
         for i, ans in enumerate(ratings.ANSWERS):
-            e = ratings.save_rating("id-%d" % i, ans, "가상 메모 %d" % i, root=self.root, shuffle_seed=SEED)
-            self.assertEqual((e["answer"], e["note"], e["changes"]), (ans, "가상 메모 %d" % i, 1))
+            e = self.save("id-%d" % i, ans, "가상 메모 %d" % i)
+            self.assertEqual((e["round"], e["answer"], e["note"], e["changes"]),
+                             ("final", ans, "가상 메모 %d" % i, 1))
         doc = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(doc["format_version"], 1)
-        self.assertEqual(doc["shuffle_seed"], SEED)
+        self.assertEqual(doc["format_version"], 2)
+        self.assertEqual(doc["rounds"], {"final": {"shuffle_seed": SEED}, "tuning": {"shuffle_seed": None}})
         self.assertEqual(doc["question_key"], "rating.question")
         self.assertEqual({k: v["answer"] for k, v in doc["entries"].items()},
                          {"id-0": "yes", "id-1": "no", "id-2": "not_sure"})
         for e in doc["entries"].values():
-            self.assertEqual(set(e), {"answer", "note", "changed_at", "changes"})
+            self.assertEqual(set(e), {"round", "answer", "note", "changed_at", "changes"})
         self.assertEqual(ratings.answers(ratings.load(self.root)), {"id-0": "yes", "id-1": "no", "id-2": "not_sure"})
 
     def test_ac_b2_bad_answer_rejected_bytes_unchanged(self):
-        ratings.save_rating("id-1", "yes", None, root=self.root, shuffle_seed=SEED)
+        self.save("id-1", "yes")
         before = self.path.read_bytes()
         for bad in ("maybe", "", "YES", None, 1, True, "skip", "not sure"):
             with self.subTest(answer=bad):
                 with self.assertRaises(ratings.BadAnswerError) as cm:
-                    ratings.save_rating("id-1", bad, "x", root=self.root, shuffle_seed=SEED)
+                    self.save("id-1", bad, "x")
                 self.assertEqual(cm.exception.error_key, "error.E_BAD_ANSWER")
                 self.assertEqual(self.path.read_bytes(), before)
         # 새 id 에 잘못된 답도 파일을 바꾸지 않는다
         with self.assertRaises(ratings.BadAnswerError):
-            ratings.save_rating("id-new", "good", None, root=self.root, shuffle_seed=SEED)
+            self.save("id-new", "good")
         self.assertEqual(self.path.read_bytes(), before)
         # 임시 파일이 남지 않는다
         self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["ratings.json"])
 
     def test_bad_answer_on_missing_file_creates_nothing(self):
         with self.assertRaises(ratings.BadAnswerError):
-            ratings.save_rating("id-1", "maybe", None, root=self.root, shuffle_seed=SEED)
+            self.save("id-1", "maybe")
         self.assertFalse(self.root.exists())
 
     def test_ac_b2_second_save_replaces_and_counts(self):
-        ratings.save_rating("id-1", "yes", "first", root=self.root, shuffle_seed=SEED, now="2026-11-17T00:00:00+00:00")
-        e = ratings.save_rating("id-1", "no", "second", root=self.root, shuffle_seed=999,
-                                now="2026-11-17T01:00:00+00:00")
-        self.assertEqual(e, {"answer": "no", "note": "second", "changed_at": "2026-11-17T01:00:00+00:00",
-                             "changes": 2})
+        self.save("id-1", "yes", "first", now="2026-11-17T00:00:00+00:00")
+        e = self.save("id-1", "no", "second", settings=dict(SETTINGS, shuffle_seed=999),
+                      now="2026-11-17T01:00:00+00:00")
+        self.assertEqual(e, {"round": "final", "answer": "no", "note": "second",
+                             "changed_at": "2026-11-17T01:00:00+00:00", "changes": 2})
         doc = ratings.load(self.root)
         self.assertEqual(doc["entries"], {"id-1": e})
-        self.assertEqual(doc["shuffle_seed"], SEED)      # 시드는 처음 만들 때 한 번만 정한다
-        ratings.save_rating("id-1", "not_sure", None, root=self.root)
+        self.assertEqual(doc["rounds"]["final"]["shuffle_seed"], SEED)   # 시드는 라운드 첫 평가 때 한 번만 정한다
+        self.save("id-1", "not_sure", None)
         self.assertEqual(ratings.load(self.root)["entries"]["id-1"]["changes"], 3)
         self.assertEqual(ratings.load(self.root)["entries"]["id-1"]["note"], "")
 
     def test_shuffle_seed_from_config_when_created(self):
         cfg = copy_config_dir(self.tmp / "config")
-        ratings.save_rating("id-1", "yes", None, root=self.root, config_dir=cfg)
-        self.assertEqual(ratings.load(self.root)["shuffle_seed"], SETTINGS["shuffle_seed"])
+        ratings.save_rating("id-1", "final", "yes", None, manifest_doc=MDOC, root=self.root, config_dir=cfg)
+        self.assertEqual(ratings.load(self.root)["rounds"]["final"]["shuffle_seed"], SETTINGS["shuffle_seed"])
         # 파일이 없을 때 load 는 파일을 만들지 않는다
         other = self.tmp / "other"
         self.assertEqual(ratings.load(other, config_dir=cfg)["entries"], {})
         self.assertFalse(other.exists())
 
     def test_illustration_id_validation_is_injectable(self):
-        ratings.save_rating("id-ok", "yes", None, root=self.root, shuffle_seed=SEED, valid_ids={"id-ok"})
+        self.save("id-ok", "yes", valid_ids={"id-ok"})
         before = self.path.read_bytes()
-        mdoc = {"records": [
-            {"id": "aa", "kind": "rated", "status": "ok"},
-            {"id": "bb", "kind": "rated", "status": "failed"},
-            {"id": "cc", "kind": "practice", "status": "ok"}]}
-        self.assertEqual(ratings.rateable_ids(mdoc), {"aa"})
-        for bad_id, valid in (("bb", ratings.rateable_ids(mdoc)), ("cc", ratings.rateable_ids(mdoc)),
-                              ("zz", lambda i: i == "aa"), ("", None), ("   ", None), (None, None)):
+        self.assertEqual(ratings.rateable_ids(MDOC) & {"aa", "bb", "cc"}, {"aa"})
+        self.assertEqual(ratings.rateable_ids(MDOC, "tuning"), {"cc"})
+        for bad_id, valid in (("bb", None), ("cc", None), ("zz", None), ("aa", lambda i: i == "zz"),
+                              ("", None), ("   ", None), (None, None)):
             with self.subTest(id=bad_id):
                 with self.assertRaises(ratings.UnknownIllustrationError) as cm:
-                    ratings.save_rating(bad_id, "yes", None, root=self.root, valid_ids=valid)
+                    self.save(bad_id, "yes", valid_ids=valid)
                 self.assertEqual(cm.exception.error_key, "error.E_UNKNOWN_ILLUSTRATION")
                 self.assertEqual(self.path.read_bytes(), before)
         with self.assertRaises(ratings.BadNoteError):
-            ratings.save_rating("id-ok", "no", 5, root=self.root)
+            self.save("id-ok", "no", 5)
         with self.assertRaises(ratings.BadNoteError):
-            ratings.save_rating("id-ok", "no", "x" * (ratings.MAX_NOTE_LEN + 1), root=self.root)
+            self.save("id-ok", "no", "x" * (ratings.MAX_NOTE_LEN + 1))
         self.assertEqual(self.path.read_bytes(), before)
-        ratings.save_rating("aa", "yes", None, root=self.root, valid_ids=lambda i: i == "aa")
+        self.save("aa", "yes", valid_ids=lambda i: i == "aa")
         self.assertIn("aa", ratings.load(self.root)["entries"])
 
     def test_bad_file_is_reported_not_overwritten(self):
         self.path.parent.mkdir(parents=True)
-        self.path.write_text('{"format_version": 1, "entries": []}')
+        self.path.write_text('{"format_version": 2, "entries": []}')
         before = self.path.read_bytes()
         with self.assertRaises(ratings.RatingsFileError):
-            ratings.save_rating("id-1", "yes", None, root=self.root, shuffle_seed=SEED)
+            self.save("id-1", "yes")
         self.assertEqual(self.path.read_bytes(), before)
 
     def test_ratings_doc_feeds_summary(self):
         # 평가 파일 dict 를 그대로 요약에 넣을 수 있다
         sc = Scene(2, [cell("P-01.B2")])
         sc.outcomes("P-01.B2", ["unrated", "unrated"])
+        mdoc = {"format_version": 2, "records": sc.records}
         for r, ans in zip(sc.records, ("yes", "not_sure")):
-            ratings.save_rating(r["id"], ans, None, root=self.root, shuffle_seed=SEED,
-                                valid_ids=ratings.rateable_ids({"records": sc.records}))
+            self.save(r["id"], ans, manifest_doc=mdoc)
         sc.answers = ratings.load(self.root)
         r = row_of(sc.summarize(), "P-01.B2")
         self.assertEqual((r["yes"], r["not_sure"], r["state"]), (1, 1, summary.FAIL))
@@ -429,22 +460,29 @@ class TestSummarizeFromRoot(unittest.TestCase):
             cfg = copy_config_dir(tmp / "config")
             root = tmp / "data"
             reg = make_registry([fictional_face("face-01", 1), fictional_face("face-02", 2)])
-            # face-01 만 얼굴 입력이 있다 (가상 이미지 + stub 랜드마크)
-            d = paths.face_input_dir("face-01", root)
-            d.mkdir(parents=True)
-            Image.fromarray(synthetic_image(256, 256, seed=3)).save(d / face_input.IMAGE_FILE)
+            # face-01 만 두 장면 얼굴 입력이 있다 (가상 이미지 + stub 랜드마크). face-02 는 정면만 있다.
             lm = stub_landmarks()
-            (d / face_input.LANDMARKS_FILE).write_text(json.dumps({"count": 478, "size": 1024,
-                                                                   "landmarks": lm.tolist()}))
+            plm = stub_profile_landmarks()
+            for fid, view, lms, size in (("face-01", "front", lm, 256), ("face-01", "profile", plm, 1024),
+                                         ("face-02", "front", lm, 256)):
+                d = paths.face_input_dir(fid, view, root)
+                d.mkdir(parents=True)
+                Image.fromarray(synthetic_image(size, size, seed=3)).save(d / face_input.IMAGE_FILE)
+                (d / face_input.LANDMARKS_FILE).write_text(json.dumps({"count": 478, "size": 1024,
+                                                                       "landmarks": lms.tolist()}))
             before = sorted(str(p) for p in tmp.rglob("*"))
             s = summary.summarize_from_root(root, config_dir=cfg, registry_doc=reg)
             self.assertEqual(sorted(str(p) for p in tmp.rglob("*")), before)   # 아무것도 쓰지 않는다
             has, reg_status = summary.face_status(reg, VCS, root)
             self.assertEqual(has, {"face-01": True, "face-02": False})
-            for vc_id, vc in VCS.items():
-                expect = regions.check_region(vc, lm, (256, 256))["status"] == regions.OK
+            self.assertEqual(s["tuning_face"], SETTINGS["tuning_face"])
+            checks = regions.check_face_views(VCS, {"front": lm, "profile": plm},
+                                              {"front": (256, 256), "profile": (1024, 1024)},
+                                              widen_frac_of_W=SETTINGS["profile_widen_frac_of_W"])
+            for vc_id in VCS:
+                expect = checks[vc_id]["status"] == regions.OK
                 self.assertEqual(s["visible_changes"][vc_id]["face_ids"], ["face-01"] if expect else [])
-            # 이 가상 랜드마크로는 P-06 (코) 부위만 범위 안, P-01 은 범위 밖
+            # 이 가상 랜드마크로는 P-06 (코) 부위가 정면과 측면 모두 범위 안, P-01 은 정면에서 범위 밖
             self.assertEqual(s["visible_changes"]["P-06"]["face_ids"], ["face-01"])
             self.assertEqual(s["visible_changes"]["P-01"]["face_ids"], [])
             # 셀은 모두 고정 전이고 기록이 없다 -> 통과한 셀 없음

@@ -173,7 +173,7 @@ class DataPathsIgnored(unittest.TestCase):
     def test_root_override(self):
         with S.temp_data_root() as root:
             self.assertEqual(paths.manifest_path(root), root / "manifest.json")
-            self.assertEqual(paths.face_input_dir("face-01", root), root / "face_inputs" / "face-01")
+            self.assertEqual(paths.face_input_dir("face-01", root), root / "face_inputs" / "face-01" / "front")
             self.assertEqual(paths.ratings_path(root), root / "ratings.json")
             paths.ensure_data_dirs(root)
             self.assertTrue((root / "illustrations").is_dir())

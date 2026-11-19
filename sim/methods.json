@@ -21,6 +21,12 @@
         "P-03": {"kind": "scale_y", "amplitude_frac_of_region_height": 0.192},
         "P-06": {"kind": "bridge_raise", "amplitude_frac_of_region_width": 0.2, "draft": true},
         "P-07": {"kind": "jaw_inward", "amplitude_frac_of_region_width": 0.024, "top_taper_frac_of_region_height": 0.6, "draft": true}
+      },
+      "_profile_warp_note": "v2 (2026-11-18): warps applied to PROFILE face inputs (the face looks toward the right edge). Kinds and amounts are DRAFTS, UNVERIFIED until tuning; the kinds are implemented in method_a (T4). P-06: the bridge outline is pushed outward (toward +x, the right edge); P-03: the lips are pushed outward (+x); P-07: the jaw angle below the ear is drawn in (up and toward the face).",
+      "profile_warp": {
+        "P-03": {"kind": "lips_outward", "amplitude_frac_of_region_width": 0.15, "draft": true},
+        "P-06": {"kind": "bridge_outward", "amplitude_frac_of_region_width": 0.15, "draft": true},
+        "P-07": {"kind": "jaw_angle_in", "amplitude_frac_of_region_width": 0.04, "top_taper_frac_of_region_height": 0.6, "draft": true}
       }
     },
     "B2": {

@@ -15,7 +15,7 @@ import sim_support  # noqa: F401  (sim/ 을 sys.path 에 넣는다)
 
 VIEWER_DIR = sim_support.SIM_DIR / "viewer"
 STRINGS_PATH = sim_support.SIM_DIR / "strings.json"
-PAGES = ("review.html", "practice.html", "summary.html")
+PAGES = ("review.html", "tuning.html", "summary.html")
 SOURCES = PAGES + ("viewer.js", "viewer.css")
 
 # 한글 음절, 자모, 호환 자모 범위
@@ -43,7 +43,7 @@ def referenced_keys():
         text = read(name)
         keys.update(DATA_KEY.findall(text))
         keys.update(KEY_LITERAL.findall(text))
-    # 링크의 파일 이름(practice.html 등)은 키가 아니다
+    # 링크의 파일 이름(tuning.html 등)은 키가 아니다
     return {k for k in keys if not k.endswith((".html", ".css", ".js"))}
 
 
@@ -66,10 +66,12 @@ class ViewerStaticTest(unittest.TestCase):
     def test_keys_found(self):
         keys = referenced_keys()
         # 검사가 실제로 키를 찾는지 (빈 집합이면 아래 검사가 의미 없다)
-        for must in ("rating.question", "rating.hint", "rating.answer.yes", "rating.answer.no",
+        # v2: 연습 보기 -> 조정 결과 메뉴, 두 방향, 새 힌트(rating.hint_views), 얼굴 수(summary.faces_format)
+        # (tuning.* 키는 test_viewer_v2_static.py 가 확인한다)
+        for must in ("rating.question", "rating.hint_views", "rating.answer.yes", "rating.answer.no",
                      "rating.answer.not_sure", "label.result", "view.progress", "view.compare",
-                     "view.side_by_side", "practice.edit_prompt", "practice.method",
-                     "summary.rate_format", "summary.chosen_method", "summary.not_proven_treatments",
+                     "view.side_by_side", "view.nav_tuning", "view.front", "view.profile",
+                     "summary.faces_format", "summary.chosen_method", "summary.not_proven_treatments",
                      "summary.state.pass", "summary.state.fail", "summary.state.incomplete"):
             self.assertIn(must, keys)
 
@@ -107,8 +109,10 @@ class ViewerStaticTest(unittest.TestCase):
     def test_opacity_default_50(self):
         js = read("viewer.js")
         self.assertRegex(js, r"OPACITY_DEFAULT\s*=\s*50\s*;")
-        for page in ("review.html", "practice.html"):
-            self.assertRegex(read(page), r'<input[^>]*id="opacity"[^>]*value="50"')
+        # v2: 리뷰 페이지의 정면, 측면 패널마다 투명도 슬라이더가 있고 둘 다 50 에서 시작한다
+        review = read("review.html")
+        for view in ("front", "profile"):
+            self.assertRegex(review, r'<input[^>]*id="%s-opacity"[^>]*value="50"' % view)
 
     def test_blink_interval_250(self):
         js = read("viewer.js")
@@ -116,13 +120,14 @@ class ViewerStaticTest(unittest.TestCase):
         self.assertRegex(js, r"setInterval\([\s\S]*?BLINK_INTERVAL_MS\)")
 
     def test_review_page_has_no_method_fields(self):
-        # 평가는 블라인드: 리뷰 페이지에는 방법/편집 지시문 칸이 없고, 연습 페이지에는 평가 버튼이 없다
+        # 평가는 블라인드: 리뷰 페이지에는 방법/편집 지시문 칸이 없고, 조정 결과 페이지에는 평가 버튼이 없다
         review = read("review.html")
-        self.assertNotIn("practice.method", review)
-        self.assertNotIn("practice.edit_prompt", review)
-        practice = read("practice.html")
-        self.assertNotIn("data-answer", practice)
-        self.assertNotIn("rating.answer", practice)
+        for key in ("practice.method", "practice.edit_prompt", "tuning.method",
+                    "tuning.front_prompt", "tuning.profile_prompt"):
+            self.assertNotIn(key, review)
+        tuning = read("tuning.html")
+        self.assertNotIn("data-answer", tuning)
+        self.assertNotIn("rating.answer", tuning)
 
 
 if __name__ == "__main__":

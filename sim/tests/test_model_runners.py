@@ -117,6 +117,13 @@ def fictional_face(size=512):
             "landmarks": face_stub_landmarks() * (size / 1024.0)}
 
 
+def fictional_views(size=512):
+    """측정용 가상 두 장면 얼굴 입력 (FICTIONAL): 정면 = fictional_face, 측면 = 가상 측면 stub 랜드마크."""
+    profile = {"face_id": "fictional-test-face", "view": "profile", "image": synthetic_image(size, size, seed=12),
+               "landmarks": sim_support.stub_profile_landmarks() * (size / 1024.0)}
+    return {"front": dict(fictional_face(size), view="front"), "profile": profile}
+
+
 # ---------------------------------------------------------------- 1. import 가 가볍다
 class ImportTest(unittest.TestCase):
     def test_runner_modules_do_not_import_model_packages(self):
@@ -431,7 +438,7 @@ class MeasureTest(unittest.TestCase):
                                          "job_timeout_s": 60, "stderr_path": self.root / "stderr.log",
                                          "tmp_root": self.root})
         return measure.measure(mid, visible_change_id="P-03", edit_prompt="FICTIONAL test prompt",
-                               config_dir=self.cfg, measurements_path=self.mpath, face_input=fictional_face(),
+                               config_dir=self.cfg, measurements_path=self.mpath, face_inputs=fictional_views(),
                                swap_reader=swap or (lambda: 1500.0), sample_interval_s=0.05, allow_fake=True, **kw)
 
     def run_locally(self, mid):
@@ -520,7 +527,7 @@ class MeasureTest(unittest.TestCase):
         if (paths.MODELS_DIR / METHODS["QWEN21"]["model_folder"]).exists():
             self.skipTest("QWEN21 folder exists on this machine")
         rec = measure.measure("QWEN21", config_dir=self.cfg, measurements_path=self.mpath,
-                              face_input=fictional_face(768), swap_reader=lambda: 0.0, sample_interval_s=0.05,
+                              face_inputs=fictional_views(768), swap_reader=lambda: 0.0, sample_interval_s=0.05,
                               worker_options=opts)
         self.assertEqual((rec["status"], rec["reason"], rec["detail"]), ("failed", "start_failed", "prepare_failed"))
         self.assertIn("owner's approval", rec["message"])
@@ -536,33 +543,10 @@ class MeasureTest(unittest.TestCase):
 
     def test_method_a_and_unknown_are_refused(self):
         with self.assertRaises(measure.MeasureError):
-            measure.measure("A", config_dir=self.cfg, measurements_path=self.mpath, face_input=fictional_face())
+            measure.measure("A", config_dir=self.cfg, measurements_path=self.mpath, face_inputs=fictional_views())
         with self.assertRaises(measure.MeasureError):
-            measure.measure("NOPE", config_dir=self.cfg, measurements_path=self.mpath, face_input=fictional_face())
+            measure.measure("NOPE", config_dir=self.cfg, measurements_path=self.mpath, face_inputs=fictional_views())
         self.assertEqual(self.saved(), [])
-
-    def test_practice_face_from_registry(self):
-        # 가상 연습 얼굴을 임시 데이터 루트에 둔다 (FICTIONAL; 진짜 연습 얼굴 이미지가 아님)
-        from PIL import Image
-        reg = json.loads((SIM_DIR / "face_registry.json").read_text(encoding="utf-8"))
-        for f in reg["faces"]:
-            if f["role"] == "practice":
-                f.update(status="approved", image_sha256="0" * 64,
-                         owner_checks={"adult_looking": True, "not_real_person": True})
-                practice_id = f["id"]
-        face = fictional_face(512)
-        folder = paths.face_input_dir(practice_id, self.root)
-        folder.mkdir(parents=True)
-        Image.fromarray(face["image"]).save(folder / "image.png")
-        (folder / "landmarks.json").write_text(json.dumps({"count": 478, "size": 512,
-                                                           "landmarks": face["landmarks"].tolist()}))
-        rec = measure.measure("FAKE_M", visible_change_id="P-03", edit_prompt="FICTIONAL test prompt",
-                              config_dir=self.cfg, measurements_path=self.mpath, root=self.root, registry_doc=reg,
-                              swap_reader=lambda: 0.0, sample_interval_s=0.05, allow_fake=True,
-                              worker_options={"swap_reader": lambda: 0.0, "stderr_path": self.root / "stderr.log",
-                                              "tmp_root": self.root})
-        self.assertEqual(rec["face_id"], practice_id)
-        self.assertEqual(rec["status"], "ok")
 
     def test_committed_measurements_file_is_valid(self):
         doc = measure.load_measurements(SIM_DIR / "measurements.json")

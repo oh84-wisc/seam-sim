@@ -1,55 +1,29 @@
 {
-  "_note": "Face registry for the simulator feature. Text only: the sample-face images stay in the git-ignored faces folder and are never committed. Faces are fictional adults made with ChatGPT (AI-generated); no real person. Traits start as the planned row in docs/face-prompt-template.md, each confirmed:false; the owner confirms or corrects each trait from the image (only confirmed traits are used by the fit rule). generated_on, image_sha256, owner_checks and status stay null until the owner fills them; only status approved faces are usable, and at most one approved face may have role practice. face_prompt is pre-filled from the template row; the owner replaces it with the exact final prompt used and adds any follow-up messages.",
-  "_fields": "id, file (name inside faces_folder), role rated|practice, source, generated_on (YYYY-MM-DD or null), face_prompt, follow_ups [text], image_sha256 (64 hex or null; set by the register command), owner_checks {adult_looking, not_real_person} (true/false/null), status approved|rejected|null, note, traits {eyelid monolid|double, nose_bridge low|high, jaw wide|narrow, skin lines|smooth, lips thin|full} each {value, confirmed}.",
+  "_note": "Face registry for the simulator (v2). Text only: the sample-face images stay in the git-ignored faces folder and are never committed. Faces are fictional adults made with ChatGPT (AI-generated); no real person. Three rated faces (face-02, face-05, face-06), each with two views: front <face>.png and profile <face>-90.png (made from the front file named in made_from). There is no practice role. Traits start as the planned row in docs/face-prompt-template.md, each confirmed:false; the owner confirms or corrects each trait from the images (only confirmed traits are used by the fit rule). generated_on, image_sha256, owner_checks and status stay null until the owner fills them; only status approved faces are usable, and a face can be approved only when both views have a hash. Each view's face_prompt is pre-filled from the template; the owner replaces it with the exact final prompt used and adds any follow-up messages.",
+  "_fields": "id, role rated, source, views {front: {file, image_sha256 (64 hex or null; set by the register command), face_prompt, follow_ups [text], generated_on (YYYY-MM-DD or null)}, profile: {same + made_from (the front file it was made from)}}, owner_checks {adult_looking, not_real_person} (true/false/null), status approved|rejected|null, note, traits {eyelid monolid|double, nose_bridge low|high, jaw wide|narrow, skin lines|smooth, lips thin|full} each {value, confirmed}.",
   "faces_folder": "sim/data/faces",
   "faces": [
     {
-      "id": "face-01",
-      "file": "face-01.png",
-      "role": "rated",
-      "source": "ChatGPT, AI-generated",
-      "generated_on": null,
-      "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult man in his early 50s, medium skin tone, average build, clean-shaven with no beard, mustache or stubble. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
-      "follow_ups": [],
-      "image_sha256": null,
-      "owner_checks": {
-        "adult_looking": null,
-        "not_real_person": null
-      },
-      "status": null,
-      "note": "",
-      "traits": {
-        "eyelid": {
-          "value": "monolid",
-          "confirmed": false
-        },
-        "nose_bridge": {
-          "value": "low",
-          "confirmed": false
-        },
-        "jaw": {
-          "value": "wide",
-          "confirmed": false
-        },
-        "skin": {
-          "value": "lines",
-          "confirmed": false
-        },
-        "lips": {
-          "value": "thin",
-          "confirmed": false
-        }
-      }
-    },
-    {
       "id": "face-02",
-      "file": "face-02.png",
       "role": "rated",
       "source": "ChatGPT, AI-generated",
-      "generated_on": null,
-      "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult woman in her early 20s, medium skin tone, lean build. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: naturally slim, tapered V-shaped jawline with a narrow chin. Jaw edge and neck clearly visible.\nSkin: smooth, firm skin with no visible lines; natural fine pores, not airbrushed.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
-      "follow_ups": [],
-      "image_sha256": null,
+      "views": {
+        "front": {
+          "file": "face-02.png",
+          "image_sha256": null,
+          "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult woman in her early 20s, medium skin tone, lean build. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: naturally slim, tapered V-shaped jawline with a narrow chin. Jaw edge and neck clearly visible.\nSkin: smooth, firm skin with no visible lines; natural fine pores, not airbrushed.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
+          "follow_ups": [],
+          "generated_on": null
+        },
+        "profile": {
+          "file": "face-02-90.png",
+          "image_sha256": null,
+          "face_prompt": "Create image: The same fictional woman as in the uploaded photo, photographed again in the same studio session. Keep her identity exactly the same: same face shape, same eyes, same eyebrows, same nose, same lips, same skin tone and texture, same hair, same age. Only the head angle changes.\n\nPose: a true 90-degree side profile, like a standard clinical lateral (profile) photograph used to show the nose. Head and shoulders turned together to her left, so the camera sees only the right side of her face and she faces the right edge of the image. The camera is exactly at her side: only her right eye is visible, the left eye is completely hidden, and the cheek does not cover any part of the nose. The full outline of her forehead, nose bridge, nose tip, lips and chin is seen against the background. Head level, not tilted up or down, chin neither raised nor tucked. She looks straight ahead in the direction she is facing. Neutral relaxed expression, mouth closed, eye fully open.\n\nKeep these features exactly as in the uploaded photo, do not improve or change them:\n- Eyelid: smooth single eyelid (monolid) with no visible crease.\n- Nose: low, flat nose bridge; in profile the bridge line between the eyes and the tip is shallow with little height, and the nose tip is rounded. Do not make the nose higher, longer or sharper.\n- Lips: thin lips with a clearly defined edge.\n- Lower face: naturally slim, tapered jawline with a narrow chin; the jaw line and neck clearly visible.\n- Skin: smooth, firm skin, natural fine pores, not airbrushed. No makeup, no glasses, no jewelry.\n- Hair: neatly tied back with no loose strands; forehead, eyebrow, ear, cheek and jaw fully uncovered.\n\nCamera and light: the same as the uploaded photo. 85 mm portrait lens at eye level, head-and-shoulders framing, head centered, top of the head just below the top edge. Soft even light from the front of her face and slightly above, gentle shading, no shine or glare.\n\nBackground and clothing: the same plain light-gray background and dark navy crew-neck sweater.\n\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
+          "follow_ups": [],
+          "generated_on": null,
+          "made_from": "face-02.png"
+        }
+      },
       "owner_checks": {
         "adult_looking": null,
         "not_real_person": null
@@ -80,90 +54,26 @@
       }
     },
     {
-      "id": "face-03",
-      "file": "face-03.png",
-      "role": "rated",
-      "source": "ChatGPT, AI-generated",
-      "generated_on": null,
-      "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult woman in her mid 30s, light skin tone, average build. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: natural double eyelids with a clearly visible upper-eyelid crease; lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks.\nLips: naturally full lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
-      "follow_ups": [],
-      "image_sha256": null,
-      "owner_checks": {
-        "adult_looking": null,
-        "not_real_person": null
-      },
-      "status": null,
-      "note": "",
-      "traits": {
-        "eyelid": {
-          "value": "double",
-          "confirmed": false
-        },
-        "nose_bridge": {
-          "value": "low",
-          "confirmed": false
-        },
-        "jaw": {
-          "value": "wide",
-          "confirmed": false
-        },
-        "skin": {
-          "value": "lines",
-          "confirmed": false
-        },
-        "lips": {
-          "value": "full",
-          "confirmed": false
-        }
-      }
-    },
-    {
-      "id": "face-04",
-      "file": "face-04.png",
-      "role": "rated",
-      "source": "ChatGPT, AI-generated",
-      "generated_on": null,
-      "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult man in his mid 30s, medium skin tone, average build, clean-shaven with no beard, mustache or stubble. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: naturally high, straight, narrow nose bridge; defined nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
-      "follow_ups": [],
-      "image_sha256": null,
-      "owner_checks": {
-        "adult_looking": null,
-        "not_real_person": null
-      },
-      "status": null,
-      "note": "",
-      "traits": {
-        "eyelid": {
-          "value": "monolid",
-          "confirmed": false
-        },
-        "nose_bridge": {
-          "value": "high",
-          "confirmed": false
-        },
-        "jaw": {
-          "value": "wide",
-          "confirmed": false
-        },
-        "skin": {
-          "value": "lines",
-          "confirmed": false
-        },
-        "lips": {
-          "value": "thin",
-          "confirmed": false
-        }
-      }
-    },
-    {
       "id": "face-05",
-      "file": "face-05.png",
       "role": "rated",
       "source": "ChatGPT, AI-generated",
-      "generated_on": null,
-      "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult woman in her mid 40s, medium skin tone, average build. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
-      "follow_ups": [],
-      "image_sha256": null,
+      "views": {
+        "front": {
+          "file": "face-05.png",
+          "image_sha256": null,
+          "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult woman in her mid 40s, medium skin tone, average build. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
+          "follow_ups": [],
+          "generated_on": null
+        },
+        "profile": {
+          "file": "face-05-90.png",
+          "image_sha256": null,
+          "face_prompt": "Create image: The same fictional woman as in the uploaded photo, photographed again in the same studio session. Keep her identity exactly the same: same face shape, same eyes, same eyebrows, same nose, same lips, same skin tone and texture, same hair, same age. Only the head angle changes.\n\nPose: a true 90-degree side profile, like a standard clinical lateral (profile) photograph used to show the nose. Head and shoulders turned together to her left, so the camera sees only the right side of her face and she faces the right edge of the image. The camera is exactly at her side: only her right eye is visible, the left eye is completely hidden, and the cheek does not cover any part of the nose. The full outline of her forehead, nose bridge, nose tip, lips and chin is seen against the background. Head level, not tilted up or down, chin neither raised nor tucked. She looks straight ahead in the direction she is facing. Neutral relaxed expression, mouth closed, eye fully open.\n\nKeep these features exactly as in the uploaded photo, do not improve or change them:\n- Eyelid: smooth single eyelid (monolid) with no visible crease.\n- Nose: low, flat nose bridge; in profile the bridge line between the eyes and the tip is shallow with little height, and the nose tip is rounded. Do not make the nose higher, longer or sharper.\n- Lips: thin lips with a clearly defined edge.\n- Lower face: broad, square lower face with a clearly visible wide jaw angle below the ear; the jaw line and neck clearly visible.\n- Skin: natural forehead lines, fine lines at the outer corner of the eye, and visible pores on the cheek. Not airbrushed. No makeup, no glasses, no jewelry.\n- Hair: neatly tied back with no loose strands; forehead, eyebrow, ear, cheek and jaw fully uncovered.\n\nCamera and light: the same as the uploaded photo. 85 mm portrait lens at eye level, head-and-shoulders framing, head centered, top of the head just below the top edge. Soft even light from the front of her face and slightly above, gentle shading, no shine or glare.\n\nBackground and clothing: the same plain light-gray background and dark navy crew-neck sweater.\n\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
+          "follow_ups": [],
+          "generated_on": null,
+          "made_from": "face-05.png"
+        }
+      },
       "owner_checks": {
         "adult_looking": null,
         "not_real_person": null
@@ -194,14 +104,26 @@
       }
     },
     {
-      "id": "face-practice",
-      "file": "face-practice.png",
-      "role": "practice",
+      "id": "face-06",
+      "role": "rated",
       "source": "ChatGPT, AI-generated",
-      "generated_on": null,
-      "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult man in his late 30s, light skin tone, average build, clean-shaven with no beard, mustache or stubble. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: natural horizontal forehead lines, fine lines at the outer corners of the eyes, and visible pores on the cheeks.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
-      "follow_ups": [],
-      "image_sha256": null,
+      "views": {
+        "front": {
+          "file": "face-06.png",
+          "image_sha256": null,
+          "face_prompt": "Create image: A realistic, unretouched studio portrait photograph of a fictional Korean-appearing adult man in his early-to-mid 20s, medium skin tone, lean build, clean-shaven with no beard, mustache or stubble. No makeup, no glasses, no jewelry.\nPose: frontal view, looking straight into the camera, head level and not tilted or turned, neutral relaxed expression, mouth closed, eyes fully open.\nHair: neatly tied back with no loose strands; forehead, both eyebrows, both ears, both cheeks and the jaw fully uncovered.\nEyelids: smooth single eyelids (monolids) with no visible crease; eyelid skin and lashes clearly visible.\nNose: low, flat nose bridge with little height between the eyes; rounded nose tip; nostrils visible.\nLower face: broad, square lower face with clearly visible wide jaw angles below the ears. Jaw edge and neck clearly visible.\nSkin: smooth, firm skin with no visible lines; natural fine pores, not airbrushed.\nLips: thin lips with a clearly defined edge.\nCamera and light: 85 mm portrait lens at eye level, head-and-shoulders framing, face centered, top of the head just below the top edge, shoulders reaching the bottom edge. Soft even light from the front and slightly above, gentle shading that shows the shape of the nose and jaw, no shine or glare on the skin.\nBackground and clothing: plain light-gray background, dark navy crew-neck sweater.\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
+          "follow_ups": [],
+          "generated_on": null
+        },
+        "profile": {
+          "file": "face-06-90.png",
+          "image_sha256": null,
+          "face_prompt": "Create image: The same fictional man as in the uploaded photo, photographed again in the same studio session. Keep his identity exactly the same: same face shape, same eyes, same eyebrows, same nose, same lips, same skin tone and texture, same hair, same age. Only the head angle changes.\n\nPose: a true 90-degree side profile, like a standard clinical lateral (profile) photograph used to show the nose. Head and shoulders turned together to his left, so the camera sees only the right side of his face and he faces the right edge of the image. The camera is exactly at his side: only his right eye is visible, the left eye is completely hidden, and the cheek does not cover any part of the nose. The full outline of his forehead, nose bridge, nose tip, lips and chin is seen against the background. Head level, not tilted up or down, chin neither raised nor tucked. He looks straight ahead in the direction he is facing. Neutral relaxed expression, mouth closed, eye fully open.\n\nKeep these features exactly as in the uploaded photo, do not improve or change them:\n- Eyelid: smooth single eyelid (monolid) with no visible crease.\n- Nose: low, flat nose bridge; in profile the bridge line between the eyes and the tip is shallow with little height, and the nose tip is rounded. Do not make the nose higher, longer or sharper.\n- Lips: thin lips with a clearly defined edge.\n- Lower face: broad, square lower face with a clearly visible wide jaw angle below the ear; the jaw line and neck clearly visible.\n- Skin: smooth, firm skin, natural fine pores, not airbrushed. No makeup, no glasses, no jewelry.\n- Hair: neatly tied back with no loose strands; forehead, eyebrow, ear, cheek and jaw fully uncovered.\n\nCamera and light: the same as the uploaded photo. 85 mm portrait lens at eye level, head-and-shoulders framing, head centered, top of the head just below the top edge. Soft even light from the front of his face and slightly above, gentle shading, no shine or glare.\n\nBackground and clothing: the same plain light-gray background and dark navy crew-neck sweater.\n\nFormat: square 1:1, high resolution, no text, no watermark. Fictional person, not based on any real individual.",
+          "follow_ups": [],
+          "generated_on": null,
+          "made_from": "face-06.png"
+        }
+      },
       "owner_checks": {
         "adult_looking": null,
         "not_real_person": null
@@ -222,7 +144,7 @@
           "confirmed": false
         },
         "skin": {
-          "value": "lines",
+          "value": "smooth",
           "confirmed": false
         },
         "lips": {

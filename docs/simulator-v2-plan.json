@@ -1,4 +1,5 @@
 {
+ "completed": "2026-11-19",
  "spec": "docs/simulator-v2-spec.md",
  "glossary": "GLOSSARY.md",
  "adrs": [
@@ -93,7 +94,17 @@
     25,
     73
    ],
-   "existingTestChanges": []
+   "existingTestChanges": [],
+   "status": "pass",
+   "critic": "Only allowed files changed (sim_support append-only); 320 tests OK; 30 broken profile_region cases raise ConfigError; B2-only dropped; front prompts byte-equal to d10f85d; profile_warp P-03/06/07; settings and 27 new ko/en string keys, no need/필요/추천",
+   "nits": [
+    "New two-view hint is key rating.hint_views (rating.hint pinned by existing test); T10 must display rating.hint_views",
+    "test_front_prompts_equal_pre_v2_values skips cells whose prompt_source changed (deliberate)",
+    "three tests in test_config_v2 skip silently if commit d10f85d is unreachable",
+    "profile_warp validated only if present (additive)",
+    "_validate_profile_settings is order-sensitive on base_seed",
+    "rating.hint_views shortens real photo to natural/자연스러움"
+   ]
   },
   {
    "id": "T2",
@@ -187,6 +198,16 @@
     "test_model_runners.py MeasureTest.test_practice_face_from_registry (group 2: retired; T6 adds the tuning-face test)",
     "test_backend.py tests that read the fixture's practice face or practice records: test_ac_b6_no_practice_face_and_no_method_in_simulator_responses, test_ac_b7_practice_items_include_method_and_edit_prompt, test_fixture_is_fictional_and_layout_matches, and the practice ids used in test_ac_b1_blind_items_hide_method_and_follow_saved_seed, test_ac_b2_other_answers_and_bad_requests_change_nothing, test_unknown_image_ids_and_paths_are_404, test_ac_b9_every_returned_key_exists_in_ko_and_en, test_ac_b7_review_routes_are_404_without_review_mode (group 1: practice parts removed)",
     "Registry builders in test_face_input.py, test_runner.py, test_summary_ratings.py, test_model_runners.py, test_commands.py (group 7: input data only)"
+   ],
+   "status": "pass",
+   "critic": "330 tests OK; scope limited to allowed files; AC-A1 practice/old-shape/one-view-approved rejected with named field; template = face-02/05/06 with verbatim front and profile prompts rebuilt independently from the template; register records both hashes and refuses changed front/profile; sim/data untouched; every test hunk listed or owner-approved (8 field-path edits + 2 input-only edits approved in chat 2026-11-18)",
+   "nits": [
+    "registered_face now matches profile hashes too; face_input.make_face_input uses it, so T3 should switch to registered_view",
+    "RECOPY_HINT is English in code mentioning COMMANDS.md step 0; T9 must add step 0",
+    "test_six_entries_match_template_files name is stale (checks three)",
+    "test_sample_face_images_untouched is weak (mtimes within own run)",
+    "test_ac_b7 no longer exercises a failed record reason_key display; T8 should re-add on the new review route",
+    "fixture RATED still uses face-01..face-05 ids (fictional)"
    ]
   },
   {
@@ -280,7 +301,16 @@
     "test_commands.py IntakeTest.test_intake_writes_inputs_overlays_sheet_and_fit_report (group 7: both views)",
     "test_backend.py FixtureTest.test_fixture_is_fictional_and_layout_matches (group 7: fixture layout per view)"
    ],
-   "parallelWith": []
+   "parallelWith": [],
+   "status": "pass",
+   "critic": "359 tests OK; backend/fit/summary untouched; AC-A2 view checks on own stubs (turn 1.0/0.8 ok, 0.5/0.25 not_profile, mirrored wrong_direction, frontal-as-profile not_profile); AC-A3 intake writes two 1024x1024+478 inputs per face; AC-A4 widened mask is a union reaching past the local silhouette for P-06/P-03; AC-A5 profile-only out of bounds isolated; registry lookup by view; nothing written in repo or sim/data",
+   "nits": [
+    "AC-A4 reading: each profile region is widened by round(frac x W) past its OWN right edge, not past the global max landmark x; relies on T1 draft landmark lists lying on the silhouette (UNVERIFIED until T12 overlays)",
+    "paths.face_input_dir shim: a plain string root exactly \"front\"/\"profile\" would be read as a view; remove the shim when backend.py:243 is updated (T8)",
+    "fit report says \"no face input\" when only the profile is rejected",
+    "_intake_check re-implements detection instead of calling check_face_input (pre-existing pattern)",
+    "persisted face x change region_out_of_bounds must be computed by runner units (T5+) via regions.check_face_views"
+   ]
   },
   {
    "id": "T4",
@@ -350,7 +380,17 @@
     29
    ],
    "parallelWith": [],
-   "existingTestChanges": []
+   "existingTestChanges": [],
+   "status": "pass",
+   "critic": "374 tests OK, existing method/compose tests unchanged; AC-A13 method A on 5 stub variants for P-03/06/07: zero pixels changed beyond D, region changed, bridge/lips move +x, jaw inward; AC-A14 composite+colour match leave everything beyond D unchanged incl. ring cut by image edge; profile mask == regions.view_mask with settings widen; FakeDriftOnView drifts only on profile; no model modules loaded",
+   "nits": [
+    "CARRIED TO T6: measure.LocalModelMethod.region_mask (measure.py:252) is a front-only staticmethod overriding Method.region_mask, so AI runners would mask the front region on a profile; fix = delete it, plus a test",
+    "T5 must pass view and seed to fake.post_composite_drift in runner._default_post_composite and build geometry per view (runner.py:361 uses vc region and front W)",
+    "test_ring_clipped_by_image_edge_still_works shift only cuts the ring; a larger shift would test the harder case",
+    "base.py duplicates FRONT/PROFILE/VIEWS constants",
+    "jaw_angle_in uses landmark centroid as face centre (draft heuristic)",
+    "FakeDriftOnView(\"profile\") overloads method_id as view name"
+   ]
   },
   {
    "id": "T5",
@@ -454,6 +494,17 @@
     "test_runner.py FreezeAndPracticeTest.test_ac_a7_new_version_keeps_old_records and the remaining FreezeAndPracticeTest test (groups 1, 7)",
     "test_runner.py CellsTest tests only if a signature changes (change_prompt keeps view=\"front\" default, so none expected)",
     "test_commands.py RunTest freeze/batch tests (group 7: per-view output and records)"
+   ],
+   "status": "pass",
+   "critic": "Quiet suite x2: 401 run, 13 failing all in test_backend.py (red window, root cause kind==rated / front-only file paths); AC-A7..A12 and A15 checked with own fake scenarios (tuning face from settings, append-only tuning, frozen/dropped refused, one final per fitting face incl. face-05, resume byte-identical, per-view seeds and single profile retry, either-view failure leaves no files); labels in both views; v1 manifest rejected; test_runner.py edits are pure format adaptations",
+   "nits": [
+    "manifest.make_record keeps a legacy single-view kwargs shim for fixture.py; T8 must remove _LEGACY_VIEW_KEYS/_LEGACY_KINDS/**legacy",
+    "CARRIED TO T6: worker.py WorkerClient.generate does not send view to the worker process",
+    "Per-view notes field added to the record (additive)",
+    "If the front view fails, the profile is not run (acceptable)",
+    "COMMANDS.md still has the practice section and practice wording (T9)",
+    "commands.py measure/--review help text still says practice (T6/T9)",
+    "stale comment in test_ac_a12_worker_exit (now the third job); test_runner.py:299 face-p assertion now vacuous"
    ]
   },
   {
@@ -473,7 +524,8 @@
    "files": [
     "sim/simulator/measure.py",
     "sim/tests/test_measure_views.py",
-    "sim/tests/test_model_runners.py"
+    "sim/tests/test_model_runners.py",
+    "sim/simulator/worker.py"
    ],
    "forbidden": [
     "GLOSSARY.md",
@@ -529,6 +581,15 @@
    ],
    "existingTestChanges": [
     "test_model_runners.py MeasureTest.test_within_limits_writes_numbers_and_sets_true and any MeasureTest that builds a practice-face input (groups 2, 7: tuning face, per-view record)"
+   ],
+   "status": "pass",
+   "critic": "Quiet suite: 423 run, only the 13 red-window test_backend.py failures; measure on settings.tuning_face, front then profile in one worker session with per-view seconds/memory/swap and totals; slow view alone -> run_locally false; MeasureError names missing face/view; committed measurements.json still valid; carried fixes: AI runners inherit view-aware region_mask, worker protocol carries view",
+   "nits": [
+    "measure: empty profile prompt silently falls back to the front prompt (only possible with old-shape cells.json); record does not flag it",
+    "top-level gen_seconds now = slower view; totals.gen_seconds = sum; T9 printout should label it",
+    "commands.py measure help still says practice face (T9)",
+    "worker_main accepts any view string",
+    "tuning_face_inputs trusts a dict-shaped registry_doc as already validated"
    ]
   },
   {
@@ -616,6 +677,15 @@
     "test_summary_ratings.py TestFacesTried.* and TestSummarizeFromRoot.test_from_root_reads_only (group 7: both views, record v2)",
     "test_summary_ratings.py TestRatingsFile.* (groups 5, 7: per-illustration entries -> per item with rounds)",
     "test_summary_never_frozen.py tests only where they build records (group 7: input data only); test_default_still_lists_every_cell keeps its assertion"
+   ],
+   "status": "pass",
+   "critic": "PASS on 2nd critic pass (1st FAIL: a removed P-06 assertion, restored byte-identical). AC-B3 full table incl. missing/zero-tried incomplete; AC-B4 tuning records/ratings never change the summary; AC-B5 faces tried then front+profile seconds; AC-B2 16 bad inputs leave ratings file byte-identical, atomic write, format-1 refused; profile-only out-of-bounds face not tried; seed per round; summary never stored; summary tests green, only 12 test_backend.py red-window failures remain",
+   "nits": [
+    "ratings.empty_doc(int)/_LegacyFinalEntries legacy shim exists only for fixture.write_ratings; T8 must remove it",
+    "summary._answer_map ignores dict entries without round (by design)",
+    "UnknownIllustrationError and illustration_id keep old illustration wording; rename in T8",
+    "row/chosen dicts still carry pct/rate_pct/yes_rate (display only)",
+    "both rounds take their seed from the single settings shuffle_seed (saved per round)"
    ]
   },
   {
@@ -641,7 +711,9 @@
     "sim/simulator/backend.py",
     "sim/simulator/fixture.py",
     "sim/tests/test_backend_v2.py",
-    "sim/tests/test_backend.py"
+    "sim/tests/test_backend.py",
+    "sim/simulator/manifest.py",
+    "sim/simulator/ratings.py"
    ],
    "forbidden": [
     "GLOSSARY.md",
@@ -669,9 +741,7 @@
     "sim/simulator_config.json",
     "sim/simulator/config.py",
     "sim/simulator/summary.py",
-    "sim/simulator/ratings.py",
     "sim/simulator/runner.py",
-    "sim/simulator/manifest.py",
     "web/",
     "sim/viewer/"
    ],
@@ -710,6 +780,14 @@
     "test_backend.py SimulatorRoutesTest.* and ImageIdAndImportTest.test_unknown_image_ids_and_paths_are_404 (group 7: per-view image routes)",
     "test_backend.py ReviewModeTest.* (groups 1, 7: practice route -> tuning results route)",
     "test_backend.py FixtureTest.* and StringKeysTest.* (group 7: fixture layout and returned keys)"
+   ],
+   "status": "pass",
+   "critic": "Suite green 467 OK (red window closed; orchestrator re-ran quietly). Own fixture servers: AC-B1 19 final / 5 tuning items, blind (raw-byte scan), stable order across restart, no failed/old/other-round items; AC-B2 23 bad requests leave ratings bytes unchanged; AC-B6 tuning page and 404 without review; AC-B7 three faces, 6 PNGs per treatment, no method/prompt/round/seed in any simulator response; AC-B8 no/not_sure -> no_example + 404; AC-B9 54 keys in ko/en; AC-B10 check-ignore; 127.0.0.1 only, Host check; path traversal 404; legacy shims removed",
+   "nits": [
+    "reason.drift dropped from StringKeysTest must-list; no test covers a failed latest tuning record (verified by hand)",
+    "simulator 404 body for a non-available treatment includes state and reason_key (harmless)",
+    "paths.face_input_dir positional shim remains (three tests use it); backend now uses keywords",
+    "both rounds share the settings shuffle seed (allowed)"
    ]
   },
   {
@@ -786,6 +864,16 @@
    "existingTestChanges": [
     "test_commands.py MeasureCommandTest (group 2: re-added on the tuning face)",
     "test_commands.py tests of serve/review output that mention the practice page (group 1)"
+   ],
+   "status": "pass",
+   "critic": "Suite green 480 OK (orchestrator re-ran quietly). CLI help lists exactly the 7 commands, practice rejected, no practice text in commands.py; FullRunTest drives register->intake->measure->tune->serve rate->freeze->batch->final rate->summary through commands.main and real uvicorn; COMMANDS.md read in full: spec order, safe step 0 (back up, rename, never delete) matching code error messages, tuning never counts, owner alone freezes; measure printout checked for failed/not_run/slow profile",
+   "nits": [
+    "re-added MeasureCommandTest asserts printed text rather than len(recs)/verdict/methods.json bytes (byte check exists in test_model_runners.py)",
+    "measure printout: failed status shifts columns; judged line printed on failed front",
+    "commands.py help examples still say B2 (dropped)",
+    "serve --port 0 prints the requested port, not the bound one",
+    "COMMANDS.md step 0: item 4 could say if it exists; re-running the backup cp would overwrite the v1 backup (doc says do once); renames given in words only",
+    "an old serve --review process (PID 1566, started 11-18 15:22) is still running, probably on port 8765"
    ]
   },
   {
@@ -877,6 +965,17 @@
    ],
    "existingTestChanges": [
     "test_viewer_static.py ViewerStaticTest.test_files_exist, test_keys_found, test_opacity_default_50, test_review_page_has_no_method_fields (group 1: practice.html -> tuning.html)"
+   ],
+   "status": "pass",
+   "critic": "Suite 487 run, only failure = pending owner deletion of practice.html (nothing references it). Built-in browser on fresh fixture: round name per round, disjoint item sets, two independent view panels with opacity 50 / Blink 250 ms (measured) / zoom 3x / Side-by-side, rating_hint_views text, POST {id, round, answer, note} saved and restored after reload, note rendered as text, no method/seed/prompt/cell in page text; tuning page shows method + both prompts + answer + note; summary all-faces-yes, yes/tried, tuning face, incomplete; no horizontal scroll at 375; label visible in every mode; 12 screenshots in sim/data/screens",
+   "nits": [
+    "OWNER ACTION: delete sim/viewer/practice.html (repo hook blocks agents); then test_tuning_page_replaces_practice passes",
+    "fixture inconsistency (T8): face-06 P-03 final records exist although face-06 is out of bounds for P-03 on the profile; review shows 19 items while summary counts tried faces only",
+    "fixed label caption covers ~6% top of image in Compare",
+    "Side-by-side burned-in label only ~4 px tall at 1280",
+    "a note typed on an unrated item is dropped if the owner moves on without answering",
+    "viewer comments are English because the AC-S4 test bans Hangul in every byte (conflicts with Korean-comment rule)",
+    "summary column header still uses summary.col.yes_rate (예 비율) over yes/tried values"
    ]
   },
   {
@@ -960,7 +1059,17 @@
     71,
     73
    ],
-   "existingTestChanges": []
+   "existingTestChanges": [],
+   "status": "pass",
+   "critic": "test_web_static unchanged and passing; v2 static tests scoped to handler bodies; browser (dev server and built /app/) on fresh fixture: 정면 default, 측면 swaps all three images to profile, slider resets to 50, view kept across treatment change, does_not_fit and no_example reasons in both views, face change resets to 정면; 375 px no horizontal scroll, gate and neutral note present; no effect hooks, no Hangul, no external URLs; npm run build ok with no package change; blob preloading checked for leaks (<=6 live) and 5 race cases with delayed responses",
+   "nits": [
+    "unavailable-treatment click keeps up to 6 blob URLs until next load or face change (bounded)",
+    "blobs not released on tab unmount (single tab today)",
+    "switcher renders below the reason line in the unavailable state (cosmetic)",
+    "web/src comments are English because test_web_static bans Hangul in every line",
+    "baked label strip on the illustration is hidden left of the slider line (pre-existing); full label caption under the slider in both views",
+    "stray /tmp/x.jpg (fictional screenshot copy) left by worker; delete hook blocks removal"
+   ]
   },
   {
    "id": "T12",
@@ -1032,7 +1141,17 @@
     41
    ],
    "parallelWith": [],
-   "existingTestChanges": []
+   "existingTestChanges": [],
+   "status": "pass",
+   "critic": "Independent MediaPipe re-measure matches (profiles 0.731/0.755/0.731, fronts 0.64/0.59/0.74% W); limit 0.6 kept with 18% margin, rejects the 0.267 three-quarter test; note records values/date/margin; sim/data untouched except screens; all 198 cited test names exist; 10 retired tests match AST diff; 20 final screenshots cover AC-S1/S2/S3 and summary at 1280 and 375; no image/rating/log/model/.env in git status",
+   "nits": [
+    "report said 21 final screenshots, there are 20 (orchestrator corrected)",
+    "report section 9 lists test_ac_b5_unconfirmed_trait_is_no_example as changed though it is byte-identical",
+    "report section 9 does not name changed module-level test tables (B3_*, AC_B3, MDOC, etc.)",
+    "_profile_W_note reason (234/454 nearly overlap) is wrong on real profiles (159-181 px apart); span definition still works; same wording in face_input.py",
+    "web/dist rebuilt 01:53 (git-ignored)",
+    "P-06 region on face-06 front is 0.217% vs 0.2% minimum (close)"
+   ]
   }
  ]
 }

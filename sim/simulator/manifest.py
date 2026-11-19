@@ -1,23 +1,29 @@
-"""예시 그림 기록(manifest): 만든 예시 그림 하나마다 기록 하나.
+"""예시 그림 기록(manifest), 형식 2 (simulator v2): 얼굴 x 셀 버전 x 종류마다 기록 하나, 두 장면을 함께 담는다.
 
 파일: <데이터 루트>/manifest.json (git 이 무시하는 폴더). 모양:
-    {"format_version": 1, "records": [기록, ...]}
+    {"format_version": 2, "records": [기록, ...]}
+형식 1 (simulator v1, 장면 하나, kind rated/practice) 파일은 읽지 않고 ManifestFormatError 를 낸다.
+주인은 옛 파일을 옆으로 옮기고 다시 돌린다 (COMMANDS.md 0단계).
 
-기록 하나의 필드 (RECORD_FIELDS):
-- id: 무작위 16진수 (secrets.token_hex). 방법, 셀 버전, 시드를 담지 않는다 (가려진 평가용).
-- face_id, visible_change, method, cell ("P-03.A" 같은 셀 이름), cell_version, edit_prompt, seed
-- kind: "rated" | "practice"
-- status: "ok" | "failed"
-- reason: None (ok) | "drift" | "error" | "not_supported"
-- detail: 실패의 짧은 코드 (None | "exception" | "worker_exit" | "timeout" | "not_running" | "swap_high"
-          | "worker_start" | "prepare_failed" | "composite"), message: 실패 설명 (영어, 짧게)
-- attempts: generate 를 부른 횟수 (1 또는 2)
-- change_inside_mean, drift_outside_mean: 드리프트 숫자 (0..255 단위, 검사 전 실패면 None)
-- gen_seconds: 마지막 시도의 생성 시간 (초)
-- peak_rss_mb, gpu_mem_peak_mb: 잰 경우에만 숫자, 아니면 None
-- created_at: 기록 시각 (UTC ISO 8601)
-- files: {"illustration", "original", "overlay"}: 데이터 루트 기준 상대 경로 (실패면 모두 None)
-- notes: 방법이 남긴 메모 (추적용)
+기록 하나 = 함께 쓰는 필드(RECORD_FIELDS) + 장면별 필드(views):
+- id: 무작위 16진수 (secrets.token_hex). 방법, 셀 버전, 시드, 장면을 담지 않는다 (가려진 평가용).
+- face_id, visible_change, method, cell ("P-03.A" 같은 셀 이름), cell_version
+- kind: "tuning" (조율 얼굴에서 프롬프트 고르기) | "final" (고정된 셀, 모든 평가용 얼굴)
+- status: "ok" | "failed"  (두 장면 모두 ok 일 때만 ok)
+- reason: None (ok) | "drift" | "error" | "not_supported"  (실패한 장면의 이유)
+- detail: 실패면 "<장면>:<짧은 코드>" (예: "profile:drift", "front:exception", "front:swap_high"), ok 면 None.
+          장면 이름이 맨 앞에 와서 어느 장면이 실패했는지 보인다 (failed_view 로 읽는다).
+- message: 실패 설명 (영어, 짧게, 장면 이름으로 시작), created_at: 기록 시각 (UTC ISO 8601)
+- views: {"front": 장면 기록, "profile": 장면 기록}. 장면 기록 (VIEW_FIELDS):
+    edit_prompt: 그 장면에 쓴 편집 프롬프트 (정확히 그대로), seed: 마지막 시도의 시드 (안 쓰면/안 돌렸으면 None),
+    attempts: generate 를 부른 횟수 (0, 1, 2), change_inside_mean, drift_outside_mean: 드리프트 숫자 (0..255),
+    gen_seconds: 마지막 시도의 생성 시간 (초), peak_rss_mb, gpu_mem_peak_mb: 잰 경우에만 숫자,
+    files: {"illustration", "original", "overlay"}: 데이터 루트 기준 상대 경로 (실패면 두 장면 모두 None),
+    notes: 방법이 남긴 메모 (추적용)
+
+기록 넣기:
+- final: 얼굴 x 셀 버전마다 하나 (put 이 같은 짝의 옛 기록 자리를 바꾼다).
+- tuning: 언제나 새로 더한다 (append, 옛 조율 기록은 그대로 남는다).
 
 쓰기는 항상 임시 파일 + os.replace (중간에 멈춰도 파일이 깨지지 않는다).
 """
@@ -30,17 +36,31 @@ from pathlib import Path
 
 from simulator import paths
 
-FORMAT_VERSION = 1
-KINDS = ("rated", "practice")
+FORMAT_VERSION = 2
+TUNING = "tuning"
+FINAL = "final"
+KINDS = (TUNING, FINAL)
 STATUSES = ("ok", "failed")
 OK = "ok"
 FAILED = "failed"
+FRONT = "front"
+PROFILE = "profile"
+VIEWS = (FRONT, PROFILE)
 FILE_KINDS = ("illustration", "original", "overlay")
-RECORD_FIELDS = ("id", "face_id", "visible_change", "method", "cell", "cell_version", "edit_prompt", "seed",
-                 "kind", "status", "reason", "detail", "message", "attempts",
-                 "change_inside_mean", "drift_outside_mean", "gen_seconds", "peak_rss_mb", "gpu_mem_peak_mb",
-                 "created_at", "files", "notes")
+RECORD_FIELDS = ("id", "face_id", "visible_change", "method", "cell", "cell_version", "kind", "status",
+                 "reason", "detail", "message", "created_at", "views")
+VIEW_FIELDS = ("edit_prompt", "seed", "attempts", "change_inside_mean", "drift_outside_mean", "gen_seconds",
+               "peak_rss_mb", "gpu_mem_peak_mb", "files", "notes")
 ID_BYTES = 8   # id = 16 자리 16진수
+
+# 장면 상태 (view_status 가 기록에서 읽어 낸다; 따로 저장하지 않는다)
+VIEW_OK = "ok"
+VIEW_FAILED = "failed"
+VIEW_NOT_RUN = "not_run"
+
+
+class ManifestFormatError(ValueError):
+    """manifest.json 이 이 코드가 읽는 형식(2)이 아니다."""
 
 
 def empty_doc():
@@ -48,13 +68,20 @@ def empty_doc():
 
 
 def load(root=None):
-    """기록 파일을 읽는다. 없으면 빈 기록."""
+    """기록 파일을 읽는다. 없으면 빈 기록. 형식 2 가 아니면 ManifestFormatError."""
     p = paths.manifest_path(root)
     if not p.is_file():
         return empty_doc()
     doc = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not isinstance(doc.get("records"), list):
         raise ValueError("%s: must be an object with a records list" % p)
+    version = doc.get("format_version")
+    if version != FORMAT_VERSION:
+        # 옛 형식(1: 장면 하나, rated/practice)은 고쳐 읽지 않는다: 주인이 옆으로 옮긴다
+        raise ManifestFormatError(
+            "%s has format_version %r, but this simulator reads format %d (two views per record, kinds "
+            "tuning/final). Move the old file aside (for example rename it to manifest-v1.json) and run "
+            "again; see sim/COMMANDS.md step 0." % (p, version, FORMAT_VERSION))
     return doc
 
 
@@ -92,42 +119,102 @@ def _json_safe(v):
     return json.loads(json.dumps(v, default=str))
 
 
-def make_record(doc, *, face_id, visible_change, method, cell, cell_version, edit_prompt, seed, kind, status,
-                reason=None, detail=None, message=None, attempts=0, change_inside_mean=None,
-                drift_outside_mean=None, gen_seconds=None, peak_rss_mb=None, gpu_mem_peak_mb=None,
-                files=None, notes=None, record_id=None):
-    """모든 필드를 가진 기록 dict 를 만든다 (아직 저장하지 않는다)."""
+def make_view(edit_prompt=None, seed=None, attempts=0, change_inside_mean=None, drift_outside_mean=None,
+              gen_seconds=None, peak_rss_mb=None, gpu_mem_peak_mb=None, files=None, notes=None):
+    """장면 기록 하나 (VIEW_FIELDS 모두). 빈 칸은 None, 파일은 세 종류 모두 키를 가진다."""
+    fs = {k: None for k in FILE_KINDS}
+    fs.update(files or {})
+    return {"edit_prompt": edit_prompt, "seed": seed, "attempts": attempts,
+            "change_inside_mean": change_inside_mean, "drift_outside_mean": drift_outside_mean,
+            "gen_seconds": gen_seconds, "peak_rss_mb": peak_rss_mb, "gpu_mem_peak_mb": gpu_mem_peak_mb,
+            "files": fs, "notes": _json_safe(notes or {})}
+
+
+def make_record(doc, *, face_id, visible_change, method, cell, cell_version, kind, status, reason=None,
+                detail=None, message=None, views=None, record_id=None):
+    """모든 필드를 가진 기록 dict 를 만든다 (아직 저장하지 않는다).
+
+    views: {"front": 장면 기록 또는 make_view 인자 dict, "profile": ...}. 빠진 장면은 빈 장면 기록.
+    """
     if kind not in KINDS:
         raise ValueError("kind must be one of %s" % (KINDS,))
     if status not in STATUSES:
         raise ValueError("status must be one of %s" % (STATUSES,))
-    fs = {k: None for k in FILE_KINDS}
-    fs.update(files or {})
+    views = views or {}
+    unknown_views = set(views) - set(VIEWS)
+    if unknown_views:
+        raise ValueError("unknown view(s): %s" % ", ".join(sorted(unknown_views)))
+    out_views = {}
+    for v in VIEWS:
+        given = dict(views.get(v) or {})
+        bad = set(given) - set(VIEW_FIELDS)
+        if bad:
+            raise TypeError("unknown %s view field(s): %s" % (v, ", ".join(sorted(bad))))
+        out_views[v] = make_view(**given)
     return {"id": record_id or new_id(doc), "face_id": face_id, "visible_change": visible_change,
-            "method": method, "cell": cell, "cell_version": cell_version, "edit_prompt": edit_prompt,
-            "seed": seed, "kind": kind, "status": status, "reason": reason, "detail": detail,
-            "message": message, "attempts": attempts, "change_inside_mean": change_inside_mean,
-            "drift_outside_mean": drift_outside_mean, "gen_seconds": gen_seconds,
-            "peak_rss_mb": peak_rss_mb, "gpu_mem_peak_mb": gpu_mem_peak_mb, "created_at": now_iso(),
-            "files": fs, "notes": _json_safe(notes or {})}
+            "method": method, "cell": cell, "cell_version": cell_version, "kind": kind, "status": status,
+            "reason": reason, "detail": detail, "message": message, "created_at": now_iso(),
+            "views": out_views}
 
 
+# ---------------- 장면 읽기 도우미 ----------------
+def view_record(record, view=FRONT):
+    """기록의 장면 기록 하나."""
+    if view not in VIEWS:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+    return record["views"][view]
+
+
+def failed_view(record):
+    """실패한 장면 이름 (detail 맨 앞). ok 이거나 알 수 없으면 None."""
+    if record.get("status") != FAILED or not record.get("detail"):
+        return None
+    head = str(record["detail"]).split(":", 1)[0]
+    return head if head in VIEWS else None
+
+
+def view_status(record, view):
+    """장면 하나의 상태: "ok" (만들었고 드리프트 검사 통과), "failed" (이 장면이 실패), "not_run" (부르지 않음).
+
+    기록이 failed 이면 실패한 장면만 "failed" 이고, 그 전에 끝난 장면은 "ok" (파일은 남기지 않았다)."""
+    if record.get("status") == FAILED and failed_view(record) == view:
+        return VIEW_FAILED
+    return VIEW_NOT_RUN if not view_record(record, view)["attempts"] else VIEW_OK
+
+
+# ---------------- 기록 찾기, 넣기 ----------------
 def pair_key(record):
     """얼굴 x 셀 버전 x 종류 짝 하나를 가리키는 열쇠."""
     return (record["face_id"], record["visible_change"], record["method"], record["cell_version"], record["kind"])
 
 
-def find_pair(doc, face_id, visible_change, method, cell_version, kind):
-    """그 짝의 기록 (없으면 None). 러너는 짝 하나에 기록을 하나만 둔다."""
+def find_pair(doc, face_id, visible_change, method, cell_version, kind=FINAL):
+    """그 짝의 기록 (없으면 None). final 짝에는 기록이 하나뿐이다. tuning 이면 가장 나중 기록."""
     key = (face_id, visible_change, method, cell_version, kind)
+    found = None
     for r in doc["records"]:
         if pair_key(r) == key:
-            return r
-    return None
+            if kind == FINAL:
+                return r
+            found = r
+    return found
+
+
+def append(doc, record):
+    """기록을 언제나 새로 더한다 (조율 기록: 옛 기록은 그대로)."""
+    doc["records"].append(record)
+    return record
 
 
 def put(doc, record):
-    """기록을 넣는다. 같은 짝의 기록이 있으면 그 자리를 바꾼다. -> 밀려난 옛 기록 (없으면 None)."""
+    """기록을 넣는다. -> 밀려난 옛 기록 (없으면 None).
+
+    final: 같은 짝(얼굴 x 셀 버전)의 기록이 있으면 그 자리를 바꾼다 (짝 하나에 기록 하나).
+    tuning: 언제나 더한다 (append 와 같다; 밀려나는 기록 없음).
+    """
+    if record["kind"] == TUNING:
+        append(doc, record)
+        return None
     key = pair_key(record)
     for i, r in enumerate(doc["records"]):
         if pair_key(r) == key:
@@ -145,14 +232,26 @@ def get(doc, record_id):
 
 
 def query(doc, **where):
-    """필드 값이 모두 같은 기록 목록. 예: query(doc, kind="rated", status="ok")."""
+    """함께 쓰는 필드 값이 모두 같은 기록 목록. 예: query(doc, kind="final", status="ok")."""
     return [r for r in doc["records"] if all(r.get(k) == v for k, v in where.items())]
 
 
-def file_path(record, file_kind, root=None):
-    """기록의 파일 하나의 절대 경로 (없으면 None)."""
-    rel = (record.get("files") or {}).get(file_kind)
+# ---------------- 파일 ----------------
+def file_path(record, file_kind, root=None, view=FRONT):
+    """기록의 한 장면 파일 하나의 절대 경로 (없으면 None)."""
+    rel = (view_record(record, view).get("files") or {}).get(file_kind)
     return paths.data_root(root) / rel if rel else None
+
+
+def all_file_paths(record, root=None):
+    """기록이 가리키는 모든 파일의 절대 경로 (두 장면, 세 종류; 없는 것은 뺀다)."""
+    out = []
+    for v in VIEWS:
+        for k in FILE_KINDS:
+            p = file_path(record, k, root, v)
+            if p is not None:
+                out.append(p)
+    return out
 
 
 def relative(path, root=None):

@@ -1,4 +1,4 @@
-"""T11 테스트: 주인용 명령 `python -m simulator <명령>` (register, intake, measure, practice, freeze, batch, serve).
+"""T11 테스트: 주인용 명령 `python -m simulator <명령>` (register, intake, measure, tune, freeze, batch, serve).
 
 모든 얼굴 그림, 랜드마크, 등록부, 설정은 가상(FICTIONAL)이다: 실제 얼굴도, 샘플 얼굴도 아니다.
 모델을 읽지 않는다 (가짜 검출기, 가짜 방법, 가짜 worker 클라이언트). 임시 폴더에만 쓴다.
@@ -23,7 +23,7 @@ from sim_support import FICTIONAL, SIM_DIR, REPO_ROOT, copy_config_dir, make_tem
 import numpy as np
 from PIL import Image
 
-from simulator import cells, commands, config, fixture, manifest, paths, registry
+from simulator import cells, commands, config, fixture, paths, registry
 
 VCS = config.load_visible_changes()
 LM = fixture.fixture_landmarks(VCS)   # 가상 랜드마크: 정면, P-01/P-03/P-06/P-07 부위가 범위 안
@@ -56,9 +56,12 @@ def tearDownModule():
 
 
 # ---------------- 가상 데이터 루트 ----------------
-def detector_one(_img):
-    """가짜 검출기: 언제나 가상 얼굴 하나."""
-    return [LM.copy()]
+DETECT_BY_VIEW = fixture.fixture_detector(VCS)   # 가상 측면 그림이면 가상 측면 랜드마크, 아니면 LM
+
+
+def detector_one(img):
+    """가짜 검출기: 언제나 가상 얼굴 하나 (정면 그림은 LM, 가상 측면 그림은 가상 측면 랜드마크)."""
+    return DETECT_BY_VIEW(img)
 
 
 def face(fid, n, traits, role="rated", status="approved"):
@@ -74,7 +77,7 @@ def face(fid, n, traits, role="rated", status="approved"):
 FACES = [
     face("face-a", 1, {"eyelid": "monolid", "nose_bridge": "high", "jaw": "narrow", "lips": "thin"}),
     face("face-b", 2, {"eyelid": "double", "nose_bridge": "low", "jaw": "wide", "lips": "full", "skin": "lines"}),
-    face("face-p", 3, {"lips": "thin"}, role="practice"),
+    face("face-p", 3, {"lips": "thin"}),       # (예전 연습 얼굴 자리; v2 에는 연습 역할이 없어 평가용)
     face("face-x", 4, {}, status=None),       # 승인 전 (--check 만 본다)
 ]
 
@@ -97,11 +100,14 @@ class Root:
                                                  encoding="utf-8")
         faces = json.loads(json.dumps(FACES))
         for i, f in enumerate(faces):
-            p = self.faces / f["file"]
-            Image.fromarray(fixture.fixture_face_image(i + 1)).save(p, format="PNG", compress_level=1)
-            if approved:
-                f["image_sha256"] = registry.sha256_of_file(p)
-            else:
+            # 두 장면 (정면, 측면) 의 가상 그림
+            for view, img in (("front", fixture.fixture_face_image(i + 1)),
+                              ("profile", fixture.fixture_profile_image(i + 1))):
+                p = self.faces / f["views"][view]["file"]
+                Image.fromarray(img).save(p, format="PNG", compress_level=1)
+                if approved:
+                    f["views"][view]["image_sha256"] = registry.sha256_of_file(p)
+            if not approved:
                 f["status"] = None
                 f["owner_checks"] = {"adult_looking": None, "not_real_person": None}
         self.reg_path = self.root / "face_registry.json"
@@ -162,9 +168,12 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual(rc, 0, out + err)
         after = self.r.registry_doc()
         for b, a in zip(before["faces"], after["faces"]):
-            self.assertEqual(a["image_sha256"], registry.sha256_of_file(self.r.faces / a["file"]))
+            a2 = json.loads(json.dumps(a))
+            for view in ("front", "profile"):
+                v = a["views"][view]
+                self.assertEqual(v["image_sha256"], registry.sha256_of_file(self.r.faces / v["file"]))
+                a2["views"][view]["image_sha256"] = None
             # 해시 말고는 아무것도 바뀌지 않는다 (상태, 특징, 주인 확인은 주인이 손으로)
-            a2 = dict(a, image_sha256=None)
             self.assertEqual(a2, b)
         self.assertIn("extra.png is in the faces folder but not in the registry", out)
 
@@ -187,7 +196,7 @@ class RegisterTest(unittest.TestCase):
         os.symlink(target, self.r.faces / "face-a.png")
         rc, out, err = self.r.run("register")
         self.assertEqual(rc, 1)
-        self.assertIsNone(self.r.registry_doc()["faces"][0]["image_sha256"])
+        self.assertIsNone(self.r.registry_doc()["faces"][0]["views"]["front"]["image_sha256"])
 
     def test_refuses_changed_image_of_approved_face(self):
         r2 = Root(approved=True)
@@ -210,15 +219,18 @@ class IntakeTest(unittest.TestCase):
         rc, out, err = self.r.run("intake")
         self.assertEqual(rc, 0, out + err)
         root = self.r.root
-        # 얼굴 입력: 승인된 세 얼굴만
+        # 얼굴 입력: 승인된 세 얼굴만, 장면마다 하나 (face_inputs/<face>/<view>/)
         for fid in ("face-a", "face-b", "face-p"):
-            self.assertTrue((paths.face_input_dir(fid, root) / "image.png").is_file())
-            for vc_id in VCS:
-                p = paths.overlays_dir(root) / commands.INTAKE_OVERLAY_FOLDER / fid / ("%s.png" % vc_id)
-                self.assertTrue(p.is_file(), p)
-                self.assertEqual(Image.open(p).size, (1024, 1024 + 80))   # label.overlay 띠
-        self.assertFalse(paths.face_input_dir("face-x", root).exists())
+            for view in ("front", "profile"):
+                self.assertTrue((paths.face_input_dir(fid, view, root) / "image.png").is_file())
+                for vc_id in VCS:
+                    p = paths.overlays_dir(root) / commands.INTAKE_OVERLAY_FOLDER / fid / view / ("%s.png" % vc_id)
+                    self.assertTrue(p.is_file(), p)
+                    self.assertEqual(Image.open(p).size, (1024, 1024 + 80))   # label.overlay 띠
+        self.assertFalse((paths.face_inputs_dir(root) / "face-x").exists())
         self.assertTrue(paths.trait_sheet_path(root).is_file())
+        self.assertIn("trait sheet: %s (rows: face-a front, face-a profile, face-b front" % paths.trait_sheet_path(root),
+                      out)
         # 맞음 표: 막는 특징마다 이름이 나온다
         for text in ("blocking trait nose_bridge=high", "blocking trait jaw=narrow",
                      "blocking trait eyelid=double", "blocking trait lips=full", "skin not confirmed"):
@@ -254,7 +266,7 @@ class IntakeTest(unittest.TestCase):
             return [] if len(seen) == 4 else [LM.copy()]      # 네 번째 = face-x: 얼굴 없음
         rc, out, err = self.r.run("intake", "--check", detector=detector, swap_reader=lambda: 123.0)
         self.assertEqual(files_under(self.r.root), before)
-        self.assertEqual(len(seen), 4)                     # 승인 전 face-x 도 검사한다
+        self.assertEqual(len(seen), 8)                     # 승인 전 face-x 도 검사한다
         self.assertEqual(set(seen), {(1024, 1024, 3)})
         self.assertRegex(out, r"face-x\s+status=None, hash matches, [0-9.]+ s: no_face")
         self.assertRegex(out, r"face-a\s+status=approved, hash matches, [0-9.]+ s: one face, frontal")
@@ -272,7 +284,7 @@ class IntakeTest(unittest.TestCase):
         self.assertIn("no approved face", err)
 
 
-# ---------------- practice, freeze, batch ----------------
+# ---------------- tune, freeze, batch ----------------
 FAKE = {
     "name_key": "method.A.name", "runner": "simulator.methods.fake:FakeWholeChange", "process": "in_process",
     "model_folder": None, "working_size": 256, "steps": None, "guidance": None, "quantization": None,
@@ -326,30 +338,6 @@ class RunTest(unittest.TestCase):
         self.assertIn("freeze", err)
         self.assertFalse(paths.manifest_path(self.r.root).exists())
 
-    def test_practice_then_freeze_then_batch(self):
-        rc, out, err = self.r.run("practice", "P-03.FW", run_options={"allow_fake": True})
-        self.assertEqual(rc, 0, out + err)
-        self.assertIn("practice: planned 1, ran 1, ok 1, failed 0", out)
-        rc, out, err = self.r.run("freeze", "P-03.FW", stdin=io.StringIO("P-03.FW\n"))
-        self.assertIn("practice:", out)
-        self.assertRegex(out, r"practice:\s+[0-9a-f]{16} ok")
-        rc, out, err = self.r.run("batch", run_options={"allow_fake": True})
-        self.assertEqual(rc, 0, out + err)
-        # face-a 만 P-03 에 맞음 (face-b 는 입술 full). 고정 전 셀은 unfrozen 으로 건너뛴다
-        self.assertIn("rated: planned 1, ran 1, ok 1, failed 0", out)
-        self.assertRegex(out, r"skipped\s+face-b\s+P-03.FW v1 \(does_not_fit\)")
-        self.assertRegex(out, r"skipped\s+-\s+P-06.FW v1 \(unfrozen\)")
-        doc = manifest.load(self.r.root)
-        self.assertEqual(len(manifest.query(doc, kind="rated", status="ok")), 1)
-        for f in files_under(self.r.root):
-            self.assertTrue(f.startswith(str(self.r.root)))
-
-    def test_practice_unknown_cell(self):
-        rc, out, err = self.r.run("practice", "P-99.FW", run_options={"allow_fake": True})
-        self.assertEqual(rc, 2)
-        self.assertIn("error.E_UNKNOWN_CELL", err)
-
-
 # ---------------- measure ----------------
 class FakeClient:
     """가짜 worker 클라이언트 (모델 없음): 받은 그림을 그대로 돌려준다."""
@@ -375,19 +363,27 @@ class MeasureCommandTest(unittest.TestCase):
         rc, out, err = self.r.run("intake")
         self.assertEqual(rc, 0, out + err)
 
-    def test_measure_uses_practice_face_and_writes_measurement(self):
-        mpath = self.r.root / "measurements.json"
-        methods_raw = (self.r.cfg / "methods.json").read_bytes()
-        rc, out, err = self.r.run("measure", "FWK", "--visible-change", "P-03", "--no-write-methods",
-                                  "--measurements", str(mpath),
+    def test_measure_on_tuning_face_records_both_views(self):
+        # 조율 얼굴: 이 가상 루트에서는 face-p (설정 사본의 tuning_face 를 바꾼다)
+        s = json.loads((self.r.cfg / "simulator_config.json").read_text(encoding="utf-8"))
+        s["tuning_face"] = "face-p"
+        (self.r.cfg / "simulator_config.json").write_text(json.dumps(s), encoding="utf-8")
+        mpath = self.r.root / "m.json"
+        rc, out, err = self.r.run("measure", "FWK", "--no-write-methods", "--measurements", str(mpath),
                                   run_options={"client_factory": FakeClient, "swap_reader": lambda: 100.0,
-                                               "sample_interval_s": 0.01, "allow_fake": True})
+                                               "sample_interval_s": 0.05})
         self.assertEqual(rc, 0, out + err)
-        self.assertIn('"verdict": "runs_locally"', out)
-        recs = json.loads(mpath.read_text(encoding="utf-8"))["measurements"]
-        self.assertEqual(len(recs), 1)
-        self.assertEqual(recs[0]["face_id"], "face-p")
-        self.assertEqual((self.r.cfg / "methods.json").read_bytes(), methods_raw)
+        rec = json.loads(mpath.read_text(encoding="utf-8"))["measurements"][-1]
+        self.assertEqual(rec["face_id"], "face-p")
+        self.assertEqual(rec["status"], "ok")
+        for view in ("front", "profile"):
+            self.assertEqual(rec["views"][view]["status"], "ok", view)
+            self.assertEqual(rec["views"][view]["gen_seconds"], 0.5)
+            self.assertRegex(out, r"(?m)^\s+%s\s+ok\s+0\.50" % view)
+        self.assertIn("measure FWK on tuning face face-p", out)
+        self.assertIn("judged:    slower view", out)
+        self.assertIn("session swap growth", out)
+        self.assertIn("methods.json not changed", out)
 
     def test_measure_in_process_method_is_refused(self):
         rc, out, err = self.r.run("measure", "FW", "--no-write-methods",

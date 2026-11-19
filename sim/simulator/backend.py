@@ -1,4 +1,4 @@
-"""로컬 백엔드 (seam B): FastAPI + uvicorn, 127.0.0.1 에서만 듣는다.
+"""로컬 백엔드 (seam B): FastAPI + uvicorn, 127.0.0.1 에서만 듣는다. (simulator v2: 두 장면, 라운드)
 
 실행: cd sim && ../.venv/bin/python -m simulator.backend --data-root DIR [--review] [--port N]
 - 주소는 언제나 127.0.0.1 이다 (--host 옵션은 일부러 없다).
@@ -7,9 +7,19 @@
 - 이미지는 기록(manifest)이나 등록부의 id 로만 찾는다. 클라이언트가 준 경로로 파일을 읽지 않는다.
 
 모드:
-- 검토 모드(--review): 가려진 평가 항목, 평가 저장, 연습 항목, 요약 경로가 켜진다. 꺼져 있으면 404.
-- 시뮬레이터 경로와 문자열 경로는 언제나 켜져 있다. 시뮬레이터 응답에는 방법 id, 방법 이름,
-  방법 이름 키가 절대 들어가지 않는다. 평가에서 "예"를 받은 그림만 보여 준다.
+- 검토 모드(--review): 라운드별 가려진 평가 항목, 평가 저장, 조정 결과, 요약 경로가 켜진다. 꺼져 있으면 404.
+- 시뮬레이터 경로와 문자열 경로는 언제나 켜져 있다. 시뮬레이터 응답에는 방법 id, 방법 이름 키, 프롬프트,
+  라운드, 시드가 절대 들어가지 않는다. 최종 라운드에서 "예"를 받은 그림만 보여 준다.
+
+경로 (응답 모양은 각 함수 설명):
+  GET  /api/mode, /api/strings
+  GET  /api/review/items?round=tuning|final        가려진 항목 (정면, 측면 링크)
+  POST /api/review/ratings {id, round, answer, note}
+  GET  /api/review/tuning                           조정 결과 (셀마다 가장 최근 조정 기록)
+  GET  /api/review/summary                          요약 (최종 라운드만)
+  GET  /api/review/images/<id>/<view>/<kind>        kind = original | illustration | outline
+  GET  /api/sim/faces, /api/sim/faces/<face>/thumb, /api/sim/faces/<face>
+  GET  /api/sim/faces/<face>/treatments/<t>, /api/sim/faces/<face>/treatments/<t>/<view>/<kind>
 
 경로 정하기 (create_app):
 - data_root: 데이터 루트 (기본 sim/data).
@@ -40,8 +50,15 @@ DEFAULT_PORT = 8765
 BIND_HOST = "127.0.0.1"
 # 허용하는 Host 헤더: localhost 또는 127.0.0.1, 뒤에 :포트 는 있어도 된다
 _HOST_RE = re.compile(r"^(localhost|127\.0\.0\.1)(:\d{1,5})?$")
-IMAGE_KINDS = ("original", "overlay", "illustration")
-REVIEW_IMAGE_KINDS = ("original", "illustration", "overlay")
+VIEWS = manifest.VIEWS                      # ("front", "profile")
+VIEW_KEYS = {v: "view." + v for v in VIEWS}
+# 주소에 쓰는 그림 종류 -> 기록의 파일 종류 (윤곽선 = 기록의 overlay 파일, 러너가 장면별 부위로 그린 것)
+IMAGE_FILE_KIND = {"original": "original", "outline": "overlay", "illustration": "illustration"}
+SIM_IMAGE_KINDS = ("original", "outline", "illustration")
+ITEM_IMAGE_KINDS = ("original", "illustration")          # 가려진 평가 항목의 링크
+REVIEW_IMAGE_KINDS = ("original", "illustration", "outline")
+LABEL_KEYS = {"original": "label.original", "outline": "label.overlay", "illustration": "label.result"}
+HINT_KEY = "rating.hint_views"
 # 상태 (시뮬레이터 탭)
 AVAILABLE = "available"
 DOES_NOT_FIT = "does_not_fit"
@@ -111,6 +128,9 @@ class Context:
     def cells(self, vcs, methods):
         return cells_mod.load_cells(cells_mod.cells_path(self.cells_path, self.config_dir), vcs, methods)
 
+    def settings(self):
+        return config.load_settings(config.config_path("settings", self.config_dir))
+
     def registry(self):
         return registry.load_registry(self.registry_path)
 
@@ -124,7 +144,7 @@ class Context:
         return config.load_strings(self.strings_path)
 
     def summary(self, reg):
-        # 요약 화면에는 한 번도 고정된 적 없는 셀(버린 B2, 탈락한 셀)을 넣지 않는다 (2026-11-18)
+        # 요약은 최종 라운드만 센다 (summary.py). 한 번도 고정된 적 없는 셀과 버린 셀은 넣지 않는다
         return summary.summarize_from_root(self.root, config_dir=self.config_dir, cells_path=self.cells_path,
                                            registry_doc=reg, ratings_path=self.ratings_path,
                                            skip_never_frozen=True)
@@ -167,27 +187,45 @@ def _current_versions(all_cells):
     return {(c["cell"], c["version"]) for c in cells_mod.current_cells(all_cells).values()}
 
 
-def _blind_records(mdoc, all_cells):
-    """가려진 평가 대상: 평가용 + 성공 + 현재 셀 버전 기록 (manifest 순서). 실패와 연습 기록은 빠진다."""
-    ok_ids = ratings.rateable_ids(mdoc)
+def _round_or_400(value):
+    """주소의 round 값 검사: "tuning" 또는 "final" 만. 아니면 400 error.E_BAD_REQUEST."""
+    if value not in ratings.ROUNDS:
+        raise ApiError(400, "error.E_BAD_REQUEST")
+    return value
+
+
+def _blind_records(mdoc, all_cells, round):
+    """그 라운드의 가려진 평가 대상 (manifest 순서).
+
+    = 그 라운드 종류(tuning / final)의 성공(ok) 기록 중 현재 셀 버전인 것. 실패 기록, 옛 버전 기록,
+    다른 라운드의 기록은 빠진다.
+    """
+    ok_ids = ratings.rateable_ids(mdoc, round)
     cur = _current_versions(all_cells)
     return [r for r in mdoc["records"]
             if r["id"] in ok_ids and (r.get("cell"), r.get("cell_version")) in cur]
 
 
 def _shuffled(records, seed):
-    """저장된 섞기 시드로 순서를 섞는다 (같은 시드 -> 언제나 같은 순서)."""
+    """라운드의 섞기 시드로 순서를 섞는다 (같은 시드 -> 언제나 같은 순서)."""
     out = list(records)
     random.Random(seed).shuffle(out)
     return out
 
 
 def _all_files_exist(rec, root):
-    for k in IMAGE_KINDS:
-        p = manifest.file_path(rec, k, root)
-        if p is None or not p.is_file():
-            return False
+    """두 장면의 세 파일(원본, 윤곽선, 예시 그림)이 모두 있는지."""
+    for view in VIEWS:
+        for k in IMAGE_FILE_KIND.values():
+            p = manifest.file_path(rec, k, root, view)
+            if p is None or not p.is_file():
+                return False
     return True
+
+
+def _view_links(base, kinds):
+    """장면마다 그림 링크 {"front": {종류: 주소}, "profile": {...}}. 주소에는 id 와 장면, 종류만 있다."""
+    return {view: {k: "%s/%s/%s" % (base, view, k) for k in kinds} for view in VIEWS}
 
 
 def _treatment_info(vc):
@@ -198,13 +236,14 @@ def _treatment_info(vc):
 
 
 def face_treatments(face, vcs, summ, mdoc, root):
-    """얼굴 하나의 시술 목록 (선택된 방법이 있는 시술만).
+    """얼굴 하나의 시술 목록 (선택된 방법이 있는 시술만). 최종 기록과 최종 평가만 본다.
 
-    상태:
+    상태 (두 장면에 같다; 맞음은 장면과 상관없다):
     - does_not_fit: 확인된 특징이 막는다 (reason_key = 그 변화의 fit.reason.<trait>.<value>)
     - no_example : 특징이 확인 전 (reason_key = fit.reason.unconfirmed),
-                   또는 맞지만 선택된 셀에 이 얼굴의 "예" 그림이 없다 (reason_key = fit.reason.no_example)
-    - available  : 맞고, 선택된 셀(현재 버전)에 이 얼굴의 "예" 평가 그림이 있다
+                   또는 맞지만 선택된 셀에 이 얼굴의 최종 "예" 그림이 없다 (reason_key = fit.reason.no_example):
+                   최종 답이 no / not_sure / 평가 전, 실패, 시도한 얼굴이 아님(부위가 범위 밖) 등
+    - available  : 맞고, 선택된 셀(현재 버전)에 이 얼굴의 최종 "예" 그림이 두 장면 모두 있다
     -> [(항목 dict, "예" 기록 또는 None), ...]  (visible_changes.json 순서)
     """
     rows = {(r["cell"], r["version"]): r for r in summ["cells"]}
@@ -227,28 +266,81 @@ def face_treatments(face, vcs, summ, mdoc, root):
             rid = next((x["illustration_id"] for x in row["faces"]
                         if x["face_id"] == face["id"] and x["status"] == summary.F_YES), None)
             cand = manifest.get(mdoc, rid) if rid else None
-            if (cand is not None and cand.get("kind") == "rated" and cand.get("status") == manifest.OK
+            if (cand is not None and cand.get("kind") == manifest.FINAL and cand.get("status") == manifest.OK
                     and _all_files_exist(cand, root)):
                 state, reason, rec = AVAILABLE, None, cand
             else:
                 state, reason = NO_EXAMPLE, NO_EXAMPLE_REASON_KEY
         item = _treatment_info(vc)
         item.update(state=state, state_key="state." + state, reason_key=reason)
+        # 장면을 바꿔도 같은 상태와 이유를 보여 준다 (맞음은 두 장면에 같다)
+        item["views"] = {view: {"state": state, "state_key": "state." + state, "reason_key": reason}
+                         for view in VIEWS}
         out.append((item, rec))
     return out
 
 
 def _labelled_thumb(ctx, face_id):
-    """얼굴 입력 이미지에 label.original 띠를 붙인 PNG 바이트 (파일 시각으로 캐시)."""
-    img_p = paths.face_input_dir(face_id, ctx.root) / face_input.IMAGE_FILE
+    """정면 얼굴 입력 이미지에 label.original 띠를 붙인 PNG 바이트 (파일 시각으로 캐시)."""
+    img_p = paths.face_input_dir(face_id, view=manifest.FRONT, root=ctx.root) / face_input.IMAGE_FILE
     key = (face_id, img_p.stat().st_mtime_ns)
     if key not in ctx._thumbs:
-        fi = face_input.load_face_input(face_id, ctx.root)
+        fi = face_input.load_face_input(face_id, root=ctx.root, view=manifest.FRONT)
         labelled, _ = labels.add_label(fi["image"], "original", ctx.strings(), font=ctx.font())
         buf = io.BytesIO()
         Image.fromarray(labelled).save(buf, format="PNG", compress_level=1)
         ctx._thumbs[key] = buf.getvalue()
     return ctx._thumbs[key]
+
+
+def tuning_results(mdoc, rdoc, all_cells, vcs, methods):
+    """조정 결과: 조정 기록이 있는 셀마다 가장 최근 조정 기록 하나 (cells 순서).
+
+    -> [{"cell", "version", "current", "frozen", "visible_change", "change_key", "treatment", "treatment_key",
+         "method", "method_name_key", "face_id", "id", "status", "status_key", "reason", "reason_key",
+         "prompts": {"front", "profile"}, "answer", "answer_key", "note", "changed_at", "runs",
+         "views": {"front": {original, illustration, outline}, "profile": {...}} | None}, ...]
+    answer 는 그 기록의 조정 라운드 답 (평가 전이면 None, answer_key 는 tuning.no_answer).
+    """
+    latest, runs = {}, {}
+    for r in mdoc["records"]:
+        if r.get("kind") != manifest.TUNING:
+            continue
+        latest[r["cell"]] = r            # 나중 기록이 이긴다 (조정 기록은 언제나 뒤에 더해진다)
+        runs[r["cell"]] = runs.get(r["cell"], 0) + 1
+    current = cells_mod.current_cells(all_cells)
+    entries = ratings.round_entries(rdoc, ratings.TUNING)
+    order = list(dict.fromkeys(c["cell"] for c in all_cells))
+    order += [c for c in latest if c not in order]
+    out = []
+    for cell_id in order:
+        r = latest.get(cell_id)
+        if r is None:
+            continue
+        vc = vcs.get(r["visible_change"]) or {}
+        cur = current.get(cell_id)
+        e = entries.get(r["id"])
+        ok = r.get("status") == manifest.OK
+        reason_key = ("reason." + r["reason"]) if r.get("reason") else None
+        out.append({
+            "cell": cell_id, "version": r.get("cell_version"),
+            "current": cur is not None and cur["version"] == r.get("cell_version"),
+            "frozen": bool(cur and cur.get("frozen")),
+            "visible_change": r["visible_change"], "change_key": vc.get("name_key"),
+            "treatment": vc.get("treatment"), "treatment_key": vc.get("treatment_key"),
+            "method": r["method"], "method_name_key": (methods.get(r["method"]) or {}).get("name_key"),
+            "face_id": r["face_id"], "id": r["id"],
+            "status": r.get("status"), "status_key": "status." + str(r.get("status")),
+            "reason": r.get("reason"), "reason_key": reason_key,
+            # 이 조정 기록에 실제로 쓴 정면, 측면 프롬프트 (정확히 그대로)
+            "prompts": {view: manifest.view_record(r, view).get("edit_prompt") for view in VIEWS},
+            "answer": e["answer"] if e else None,
+            "answer_key": ("rating.answer." + e["answer"]) if e else "tuning.no_answer",
+            "note": e["note"] if e else "", "changed_at": e["changed_at"] if e else None,
+            "runs": runs[cell_id],
+            "views": _view_links("/api/review/images/%s" % r["id"], REVIEW_IMAGE_KINDS) if ok else None,
+        })
+    return out
 
 
 # ---------------- 앱 ----------------
@@ -278,8 +370,13 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     async def _ratings_file_error(request, exc):
         return JSONResponse({"error": "error.E_CONFIG"}, status_code=500)
 
+    @app.exception_handler(manifest.ManifestFormatError)
+    async def _manifest_format_error(request, exc):
+        # 옛 형식(1) 기록 파일: 주인이 옆으로 옮겨야 한다 (COMMANDS.md 0단계)
+        return JSONResponse({"error": "error.E_CONFIG"}, status_code=500)
+
     def need_review():
-        # 검토 모드가 아니면 검토/연습 경로는 없는 것과 같다 (404)
+        # 검토 모드가 아니면 검토 경로는 없는 것과 같다 (404)
         if not ctx.review_mode:
             raise ApiError(404, "error.E_REVIEW_MODE_OFF")
 
@@ -294,33 +391,39 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         return {"ko": s.get("ko", {}), "en": s.get("en", {})}
 
     # ---------- 검토 모드 경로 ----------
-    def blind_list():
+    def round_items(round):
+        """그 라운드의 가려진 항목 (라운드 시드로 섞은 순서). -> (vcs, 기록 목록, 평가 dict)."""
         vcs = ctx.vcs()
         all_cells = ctx.cells(vcs, ctx.methods(vcs))
-        mdoc = ctx.manifest()
         rdoc = ctx.ratings()
-        recs = _shuffled(_blind_records(mdoc, all_cells), rdoc["shuffle_seed"])
+        seed = ratings.round_seed(rdoc, round, settings=ctx.settings())
+        recs = _shuffled(_blind_records(ctx.manifest(), all_cells, round), seed)
         return vcs, recs, rdoc
 
     @app.get("/api/review/items")
-    async def review_items():
+    async def review_items(request: Request):
         need_review()
-        vcs, recs, rdoc = blind_list()
+        rnd = _round_or_400(request.query_params.get("round"))
+        vcs, recs, rdoc = round_items(rnd)
+        entries = ratings.round_entries(rdoc, rnd)
         items = []
         for r in recs:
-            e = rdoc["entries"].get(r["id"])
-            # 방법, 시드, 셀, 버전, 파일 이름은 넣지 않는다 (가려진 평가)
+            e = entries.get(r["id"])
+            vc = vcs.get(r["visible_change"]) or {}
+            # 방법, 시드, 셀, 버전, 프롬프트, 얼굴, 파일 이름은 넣지 않는다 (가려진 평가)
             items.append({
                 "id": r["id"],
-                "change_key": (vcs.get(r["visible_change"]) or {}).get("name_key"),
-                "images": {k: "/api/review/images/%s/%s" % (r["id"], k) for k in ("original", "illustration")},
+                "change_key": vc.get("name_key"),
+                "desc_key": vc.get("desc_key"),
+                "views": _view_links("/api/review/images/%s" % r["id"], ITEM_IMAGE_KINDS),
                 "answer": e["answer"] if e else None,
                 "note": e["note"] if e else "",
                 "changes": e["changes"] if e else 0,
             })
         done = sum(1 for i in items if i["answer"] is not None)
-        return {"question_key": ratings.QUESTION_KEY, "hint_key": "rating.hint", "total": len(items),
-                "done": done, "items": items}
+        return {"round": rnd, "round_key": "round." + rnd, "question_key": ratings.QUESTION_KEY,
+                "hint_key": HINT_KEY, "view_keys": VIEW_KEYS, "total": len(items), "done": done,
+                "items": items}
 
     @app.post("/api/review/ratings")
     async def save_rating(request: Request):
@@ -334,7 +437,7 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
             raise ApiError(400, "error.E_BAD_REQUEST")
         if not isinstance(body, dict):
             raise ApiError(400, "error.E_BAD_REQUEST")
-        rid, answer, note = body.get("id"), body.get("answer"), body.get("note")
+        rid, rnd, answer, note = body.get("id"), body.get("round"), body.get("answer"), body.get("note")
         # 짝이 없는 대리 문자(lone surrogate)는 파일에 쓸 수 없다 -> 저장 전에 400
         for v in (rid, note):
             if isinstance(v, str):
@@ -343,70 +446,66 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
                 except UnicodeEncodeError:
                     raise ApiError(400, "error.E_BAD_REQUEST")
         vcs = ctx.vcs()
-        valid = {r["id"] for r in _blind_records(ctx.manifest(), ctx.cells(vcs, ctx.methods(vcs)))}
+        mdoc = ctx.manifest()
+        # 그 라운드의 현재 버전 항목만 저장할 수 있다 (라운드가 틀리면 save_rating 이 먼저 거절한다)
+        valid = set()
+        if rnd in ratings.ROUNDS:
+            valid = {r["id"] for r in _blind_records(mdoc, ctx.cells(vcs, ctx.methods(vcs)), rnd)}
         try:
-            entry = ratings.save_rating(rid, answer, note, path=ctx.ratings_path, valid_ids=valid,
-                                        config_dir=ctx.config_dir)
+            entry = ratings.save_rating(rid, rnd, answer, note, manifest_doc=mdoc, valid_ids=valid,
+                                        path=ctx.ratings_path, settings=ctx.settings())
         except ratings.RatingsFileError:
             raise
         except ratings.RatingError as e:
             raise ApiError(400, e.error_key)
-        return {"id": rid, "entry": entry}
+        return {"id": rid, "round": rnd, "entry": entry}
 
-    @app.get("/api/review/practice")
-    async def review_practice():
-        need_review()
+    def tuning_list():
         vcs = ctx.vcs()
         methods = ctx.methods(vcs)
-        cur = _current_versions(ctx.cells(vcs, methods))
-        strings_ko = ctx.strings().get("ko", {})
-        items = []
-        for r in ctx.manifest()["records"]:
-            if r.get("kind") != "practice":
-                continue
-            ok = r.get("status") == manifest.OK
-            reason_key = ("reason." + r["reason"]) if r.get("reason") else None
-            if reason_key is not None and reason_key not in strings_ko:
-                reason_key = "reason.error"
-            items.append({
-                "id": r["id"], "face_id": r["face_id"], "visible_change": r["visible_change"],
-                "change_key": (vcs.get(r["visible_change"]) or {}).get("name_key"),
-                "method": r["method"], "method_name_key": (methods.get(r["method"]) or {}).get("name_key"),
-                "edit_prompt": r.get("edit_prompt"), "cell": r.get("cell"), "version": r.get("cell_version"),
-                "current": (r.get("cell"), r.get("cell_version")) in cur,
-                "status": r.get("status"), "status_key": "status." + str(r.get("status")),
-                "reason": r.get("reason"), "reason_key": reason_key, "gen_seconds": r.get("gen_seconds"),
-                "images": ({k: "/api/review/images/%s/%s" % (r["id"], k) for k in REVIEW_IMAGE_KINDS}
-                           if ok else None),
-            })
-        return {"items": items, "total": len(items)}
+        return tuning_results(ctx.manifest(), ctx.ratings(), ctx.cells(vcs, methods), vcs, methods)
+
+    @app.get("/api/review/tuning")
+    async def review_tuning():
+        need_review()
+        cells_out = tuning_list()
+        return {"title_key": "tuning.title", "empty_key": "tuning.empty", "round": ratings.TUNING,
+                "round_key": "round." + ratings.TUNING, "tuning_face": ctx.settings().get("tuning_face"),
+                "view_keys": VIEW_KEYS, "total": len(cells_out), "cells": cells_out}
 
     @app.get("/api/review/summary")
     async def review_summary():
         need_review()
-        return ctx.summary(ctx.registry())
+        out = ctx.summary(ctx.registry())
+        # 요약은 최종 라운드만 센다
+        out.update(round=ratings.FINAL, round_key="round." + ratings.FINAL)
+        return out
 
-    @app.get("/api/review/images/{illustration_id}/{kind}")
-    async def review_image(illustration_id: str, kind: str):
+    @app.get("/api/review/images/{illustration_id}/{view}/{kind}")
+    async def review_image(illustration_id: str, view: str, kind: str):
         need_review()
-        if kind not in REVIEW_IMAGE_KINDS:
+        if view not in VIEWS or kind not in REVIEW_IMAGE_KINDS:
             raise ApiError(404, "error.E_NOT_FOUND")
         vcs = ctx.vcs()
         mdoc = ctx.manifest()
-        # id 는 기록에서만 찾는다: 가려진 평가 대상 또는 성공한 연습 기록
-        allowed = {r["id"]: r for r in _blind_records(mdoc, ctx.cells(vcs, ctx.methods(vcs)))}
-        for r in mdoc["records"]:
-            if r.get("kind") == "practice" and r.get("status") == manifest.OK:
-                allowed[r["id"]] = r
+        all_cells = ctx.cells(vcs, ctx.methods(vcs))
+        # id 는 기록에서만 찾는다: 두 라운드의 가려진 평가 대상 + 조정 결과에 보이는 성공 기록
+        allowed = {}
+        for rnd in ratings.ROUNDS:
+            allowed.update((r["id"], r) for r in _blind_records(mdoc, all_cells, rnd))
+        for t in tuning_list():
+            if t["status"] == manifest.OK:
+                allowed[t["id"]] = manifest.get(mdoc, t["id"])
         rec = allowed.get(illustration_id)
         if rec is None:
             raise ApiError(404, "error.E_UNKNOWN_ILLUSTRATION")
-        return _png_response(manifest.file_path(rec, kind, ctx.root), ctx.root)
+        return _png_response(manifest.file_path(rec, IMAGE_FILE_KIND[kind], ctx.root, view), ctx.root)
 
     # ---------- 시뮬레이터 경로 (언제나 켜짐, 방법 정보 없음) ----------
     def sim_faces(reg):
-        """보여 줄 샘플 얼굴: 승인된 평가용 얼굴 중 얼굴 입력이 있는 것 (연습 얼굴은 절대 아님)."""
-        return [f for f in registry.approved_rated_faces(reg) if face_input.face_input_exists(f["id"], ctx.root)]
+        """보여 줄 샘플 얼굴: 승인된 평가용 얼굴 중 정면과 측면 얼굴 입력이 모두 있는 것."""
+        return [f for f in registry.approved_rated_faces(reg)
+                if all(face_input.face_input_exists(f["id"], root=ctx.root, view=v) for v in VIEWS)]
 
     def sim_face(reg, face_id):
         for f in sim_faces(reg):
@@ -433,7 +532,7 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     @app.get("/api/sim/faces")
     async def sim_face_list():
         faces = sim_faces(ctx.registry())
-        return {"count": len(faces),
+        return {"count": len(faces), "views": list(VIEWS), "view_keys": VIEW_KEYS,
                 "faces": [{"face_id": f["id"], "number": i + 1, "thumb": "/api/sim/faces/%s/thumb" % f["id"]}
                           for i, f in enumerate(faces)]}
 
@@ -453,20 +552,18 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     @app.get("/api/sim/faces/{face_id}/treatments/{treatment}")
     async def sim_treatment(face_id: str, treatment: str):
         face, item, _ = sim_available(face_id, treatment)
-        base = "/api/sim/faces/%s/treatments/%s/" % (face["id"], item["treatment"])
+        base = "/api/sim/faces/%s/treatments/%s" % (face["id"], item["treatment"])
         out = dict(item)
         out.update(face_id=face["id"], region_caption_key="region.caption", region_note_key="region.note",
-                   images={k: base + k for k in IMAGE_KINDS},
-                   label_keys={"original": "label.original", "overlay": "label.overlay",
-                               "illustration": "label.result"})
+                   views=_view_links(base, SIM_IMAGE_KINDS), view_keys=VIEW_KEYS, label_keys=dict(LABEL_KEYS))
         return out
 
-    @app.get("/api/sim/faces/{face_id}/treatments/{treatment}/{kind}")
-    async def sim_image(face_id: str, treatment: str, kind: str):
-        if kind not in IMAGE_KINDS:
+    @app.get("/api/sim/faces/{face_id}/treatments/{treatment}/{view}/{kind}")
+    async def sim_image(face_id: str, treatment: str, view: str, kind: str):
+        if view not in VIEWS or kind not in SIM_IMAGE_KINDS:
             raise ApiError(404, "error.E_NOT_FOUND")
         _, _, rec = sim_available(face_id, treatment)
-        return _png_response(manifest.file_path(rec, kind, ctx.root), ctx.root)
+        return _png_response(manifest.file_path(rec, IMAGE_FILE_KIND[kind], ctx.root, view), ctx.root)
 
     # ---------- 정적 파일 (폴더가 있을 때만) ----------
     from starlette.staticfiles import StaticFiles
@@ -504,7 +601,7 @@ def make_server(app, port=DEFAULT_PORT, log_level="warning"):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Local simulator backend (127.0.0.1 only).")
     ap.add_argument("--data-root", default=None, help="data root (default sim/data)")
-    ap.add_argument("--review", action="store_true", help="turn on review mode (blind rating, practice, summary)")
+    ap.add_argument("--review", action="store_true", help="turn on review mode (blind rating per round, tuning results, summary)")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--config-dir", default=None, help="config folder (default: <data-root>/config if present, else sim/)")
     ap.add_argument("--registry", default=None,

@@ -3,7 +3,14 @@
 부위는 visible_changes.json 의 region 정의와 랜드마크(478 x 2, 픽셀 좌표)로 만든다.
 F0 코드(sim/scripts/f0lib.py, t1_lib.py)의 규칙을 옮겨 왔다 (import 하지 않는다).
 
-- 얼굴 너비 W = |x454 - x234| (F0 f0lib.face_width).
+- 얼굴 너비 W: 정면은 |x454 - x234| (F0 f0lib.face_width).
+  측면(profile)은 랜드마크 478 개 전체의 가로 폭 (max x - min x). 측면에서는 234 와 454 가 거의 겹쳐서
+  |x454 - x234| 가 안정된 너비가 아니기 때문이다 (UNVERIFIED: T12 가 진짜 측면 세 장으로 확인한다).
+- 장면(view): "front" 는 visible change 의 region / min_area_pct / max_area_pct,
+  "profile" 은 profile_region / profile_min_area_pct / profile_max_area_pct 를 쓴다.
+  측면 부위는 보이는 쪽 랜드마크로 만든 다음, 얼굴이 향한 쪽(그림 오른쪽 가장자리)으로
+  profile_widen_frac_of_W x W 픽셀만큼 넓힌다 (이미지 밖은 잘린다). 콧대가 높아지거나 입술이 도톰해져
+  윤곽선이 배경 쪽으로 나가도 부위 안에 들도록.
 - 면적 % = 100 * (마스크 안 픽셀 수) / (이미지 전체 픽셀 수) (F0 t1_lib.area_pct, s2_masks.py 와 같은 규칙).
   visible_changes.json 의 min_area_pct / max_area_pct 는 1024 x 1024 얼굴 입력 기준의 이 값이다.
 - 부위 형태: polygons, hull, band, minus (config.REGION_FORMS).
@@ -13,6 +20,9 @@ import cv2
 import numpy as np
 
 OK = "ok"
+FRONT = "front"
+PROFILE = "profile"
+VIEWS = (FRONT, PROFILE)
 REGION_OUT_OF_BOUNDS = "region_out_of_bounds"
 BELOW_MIN = "below_min"
 ABOVE_MAX = "above_max"
@@ -29,13 +39,40 @@ def _hw(size):
     return int(size), int(size)
 
 
-def face_width(lm):
-    """얼굴 너비 W: 랜드마크 234 와 454 의 가로 거리."""
+def _check_view(view):
+    if view not in VIEWS:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+
+
+def face_width(lm, view=FRONT):
+    """얼굴 너비 W. 정면: 랜드마크 234 와 454 의 가로 거리. 측면: 478 점 전체의 가로 폭 (max x - min x)."""
+    _check_view(view)
     lm = np.asarray(lm, dtype=np.float64)
+    if view == PROFILE:
+        # 측면은 234/454 가 거의 겹치므로 모든 점의 가로 폭을 너비로 쓴다 (UNVERIFIED, T12 에서 확인)
+        return float(lm[:, 0].max() - lm[:, 0].min())
     return float(abs(lm[454][0] - lm[234][0]))
 
 
-def region_polygons(region, lm):
+def region_for(vc, view=FRONT):
+    """장면에 맞는 부위 정의: 정면은 region, 측면은 profile_region. 측면 부위가 없으면 ValueError."""
+    _check_view(view)
+    if view == PROFILE:
+        if vc.get("profile_region") is None:
+            raise ValueError("this visible change has no profile_region (old visible_changes.json?)")
+        return vc["profile_region"]
+    return vc["region"]
+
+
+def area_bounds(vc, view=FRONT):
+    """장면에 맞는 면적 범위 (min %, max %): 정면은 min/max_area_pct, 측면은 profile_min/max_area_pct."""
+    _check_view(view)
+    if view == PROFILE:
+        return float(vc["profile_min_area_pct"]), float(vc["profile_max_area_pct"])
+    return float(vc["min_area_pct"]), float(vc["max_area_pct"])
+
+
+def region_polygons(region, lm, view=FRONT):
     """polygons / hull / band 부위를 다각형 목록(각각 N x 2 실수 배열)으로 바꾼다. minus 는 region_mask 가 처리한다."""
     lm = np.asarray(lm, dtype=np.float64)
     form = region["form"]
@@ -52,7 +89,7 @@ def region_polygons(region, lm):
             raise ValueError("unknown band side " + str(region.get("side")))
         outer = lm[list(region["polyline"])]
         centre = lm[FACE_OVAL].mean(axis=0)
-        bw = float(region["width_frac_W"]) * face_width(lm)
+        bw = float(region["width_frac_W"]) * face_width(lm, view)
         v = centre - outer
         n = np.linalg.norm(v, axis=1, keepdims=True)
         n[n == 0] = 1.0  # 점이 중심과 겹치면 움직이지 않는다 (0 나누기 방지)
@@ -68,19 +105,53 @@ def _fill(polys, h, w):
     return m > 0
 
 
-def region_mask(region, lm, size=1024):
-    """부위 마스크 (bool, 높이 x 너비). minus 는 include 합집합에서 exclude 합집합을 뺀다."""
+def region_mask(region, lm, size=1024, view=FRONT):
+    """부위 마스크 (bool, 높이 x 너비). minus 는 include 합집합에서 exclude 합집합을 뺀다.
+
+    view 는 band 너비에 쓰는 W 만 정한다. 측면 넓히기는 view_mask 가 한다.
+    """
     h, w = _hw(size)
     if region["form"] == "minus":
         inc = np.zeros((h, w), bool)
         for r in region["include"]:
-            inc |= region_mask(r, lm, (h, w))
+            inc |= region_mask(r, lm, (h, w), view)
         exc = np.zeros((h, w), bool)
         for r in region["exclude"]:
-            exc |= region_mask(r, lm, (h, w))
+            exc |= region_mask(r, lm, (h, w), view)
         # 빼는 부위(눈, 눈썹, 코, 입술 등) 안의 픽셀은 0 이 된다
         return inc & ~exc
-    return _fill(region_polygons(region, lm), h, w)
+    return _fill(region_polygons(region, lm, view), h, w)
+
+
+def widen_right(mask, px):
+    """마스크를 오른쪽(그림 오른쪽 가장자리 쪽)으로 px 픽셀만큼 넓힌다. 이미지 밖으로 나가는 부분은 버린다."""
+    m = np.asarray(mask, dtype=bool)
+    out = m.copy()
+    px = int(px)
+    for k in range(1, min(px, m.shape[1] - 1) + 1):
+        # k 픽셀 오른쪽으로 민 마스크를 더한다 (왼쪽 끝은 비고, 오른쪽 끝은 잘린다)
+        out[:, k:] |= m[:, :-k]
+    return out
+
+
+def profile_widen_px(lm, widen_frac_of_W):
+    """측면 부위를 넓힐 픽셀 수 = profile_widen_frac_of_W x 측면 W (반올림)."""
+    return int(round(float(widen_frac_of_W) * face_width(lm, PROFILE)))
+
+
+def view_mask(vc, lm, size=1024, view=FRONT, widen_frac_of_W=None):
+    """보이는 변화 하나의 장면별 부위 마스크.
+
+    정면: region 마스크 그대로. 측면: profile_region 마스크를 오른쪽으로 profile_widen_frac_of_W x W 만큼
+    넓힌 것 (widen_frac_of_W 는 설정의 profile_widen_frac_of_W; 측면이면 꼭 줘야 한다).
+    """
+    region = region_for(vc, view)
+    m = region_mask(region, lm, size, view)
+    if view == PROFILE:
+        if widen_frac_of_W is None:
+            raise ValueError("a profile mask requires widen_frac_of_W (settings profile_widen_frac_of_W)")
+        m = widen_right(m, profile_widen_px(lm, widen_frac_of_W))
+    return m
 
 
 def area_pct(mask):
@@ -89,48 +160,86 @@ def area_pct(mask):
     return 100.0 * float(m.sum()) / m.size
 
 
-def bound_check(area, vc):
-    """면적을 범위와 비교 -> 'ok', 'below_min', 'above_max'."""
-    if area < vc["min_area_pct"]:
+def bound_check(area, vc, view=FRONT):
+    """면적을 그 장면의 범위와 비교 -> 'ok', 'below_min', 'above_max'."""
+    lo, hi = area_bounds(vc, view)
+    if area < lo:
         return BELOW_MIN
-    if area > vc["max_area_pct"]:
+    if area > hi:
         return ABOVE_MAX
     return OK
 
 
-def check_region(vc, lm, size=1024):
-    """얼굴 하나 x 보이는 변화 하나의 면적 검사.
+def check_region(vc, lm, size=1024, view=FRONT, widen_frac_of_W=None):
+    """얼굴 하나 x 보이는 변화 하나 x 장면 하나의 면적 검사 (측면은 넓힌 마스크로 잰다).
 
     -> {"status": "ok" | "region_out_of_bounds", "bound": None | "below_min" | "above_max",
-        "area_pct": float, "min_area_pct": float, "max_area_pct": float}
+        "area_pct": float, "min_area_pct": float, "max_area_pct": float, "view": "front" | "profile"}
     """
-    area = area_pct(region_mask(vc["region"], lm, size))
-    b = bound_check(area, vc)
+    area = area_pct(view_mask(vc, lm, size, view, widen_frac_of_W))
+    b = bound_check(area, vc, view)
+    lo, hi = area_bounds(vc, view)
     return {"status": OK if b == OK else REGION_OUT_OF_BOUNDS,
             "bound": None if b == OK else b,
             "area_pct": area,
-            "min_area_pct": float(vc["min_area_pct"]),
-            "max_area_pct": float(vc["max_area_pct"])}
+            "min_area_pct": lo,
+            "max_area_pct": hi,
+            "view": view}
 
 
-def check_face_regions(visible_changes, lm, size=1024):
-    """얼굴 하나에 대해 모든 보이는 변화를 검사한다. 범위를 벗어난 변화만 region_out_of_bounds 가 된다.
+def check_face_regions(visible_changes, lm, size=1024, view=FRONT, widen_frac_of_W=None):
+    """얼굴 하나의 장면 하나에 대해 모든 보이는 변화를 검사한다. 범위를 벗어난 변화만 region_out_of_bounds.
 
     -> {visible change id: check_region(...) 결과}
     """
-    return {vc_id: check_region(vc, lm, size) for vc_id, vc in visible_changes.items()}
+    return {vc_id: check_region(vc, lm, size, view, widen_frac_of_W) for vc_id, vc in visible_changes.items()}
 
 
-def draw_outline(image, region, lm, color=(255, 255, 0), thickness=None):
-    """부위 윤곽선을 그린 새 이미지 (원본은 그대로). minus 의 구멍(빼는 부위) 윤곽도 함께 그린다.
+def check_face_views(visible_changes, landmarks_by_view, size=1024, widen_frac_of_W=None):
+    """얼굴 하나의 모든 장면을 함께 검사한다. 변화마다, 모든 장면이 자기 범위 안일 때만 ok.
 
-    image: 높이 x 너비 x 3 uint8 (RGB). color 는 RGB. thickness 기본값은 이미지 크기에 맞춘다.
+    landmarks_by_view: {"front": 랜드마크, "profile": 랜드마크} (있는 장면만). size: 정수 또는 {장면: 크기}.
+    widen_frac_of_W: 설정의 profile_widen_frac_of_W (측면이 있으면 꼭 준다).
+    -> {visible change id: {"status": "ok" | "region_out_of_bounds",
+                            "out_of_bounds_views": [범위를 벗어난 장면, ...],
+                            "views": {장면: check_region(...) 결과}}}
     """
+    out = {}
+    for vc_id, vc in visible_changes.items():
+        per_view = {}
+        for view, lm in landmarks_by_view.items():
+            sz = size[view] if isinstance(size, dict) else size
+            per_view[view] = check_region(vc, lm, sz, view, widen_frac_of_W)
+        # 한 장면이라도 범위를 벗어나면 이 얼굴 x 변화 전체가 region_out_of_bounds
+        bad = [v for v, c in per_view.items() if c["status"] != OK]
+        out[vc_id] = {"status": OK if not bad else REGION_OUT_OF_BOUNDS, "out_of_bounds_views": bad,
+                      "views": per_view}
+    return out
+
+
+def draw_mask_outline(image, mask, color=(255, 255, 0), thickness=None):
+    """마스크의 윤곽선(구멍 포함)을 그린 새 이미지 (원본은 그대로)."""
     img = np.ascontiguousarray(np.array(image, dtype=np.uint8, copy=True))
     h, w = img.shape[:2]
-    mask = region_mask(region, lm, (h, w)).astype(np.uint8) * 255
-    contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    m = np.asarray(mask, dtype=bool).astype(np.uint8) * 255
+    contours, _ = cv2.findContours(m, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     if thickness is None:
         thickness = max(2, int(round(max(h, w) / 512.0)))
     cv2.drawContours(img, contours, -1, tuple(int(c) for c in color), int(thickness), lineType=cv2.LINE_AA)
     return img
+
+
+def draw_outline(image, region, lm, color=(255, 255, 0), thickness=None, view=FRONT):
+    """부위 윤곽선을 그린 새 이미지 (원본은 그대로). minus 의 구멍(빼는 부위) 윤곽도 함께 그린다.
+
+    image: 높이 x 너비 x 3 uint8 (RGB). color 는 RGB. thickness 기본값은 이미지 크기에 맞춘다.
+    region 마스크 그대로 그린다 (측면 넓히기는 draw_view_outline).
+    """
+    h, w = np.asarray(image).shape[:2]
+    return draw_mask_outline(image, region_mask(region, lm, (h, w), view), color, thickness)
+
+
+def draw_view_outline(image, vc, lm, view=FRONT, widen_frac_of_W=None, color=(255, 255, 0), thickness=None):
+    """보이는 변화 하나의 장면별 부위 윤곽 (측면은 넓힌 마스크). 새 이미지를 돌려준다."""
+    h, w = np.asarray(image).shape[:2]
+    return draw_mask_outline(image, view_mask(vc, lm, (h, w), view, widen_frac_of_W), color, thickness)

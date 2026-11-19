@@ -28,7 +28,7 @@ def read_registry_doc():
 
 
 def parse_template():
-    """템플릿 문서를 직접 읽는다: 프롬프트, 특징 줄, 여섯 얼굴 줄."""
+    """템플릿 문서를 직접 읽는다: 프롬프트, 특징 줄, 새 얼굴 표의 줄 (simulator v2)."""
     md = TEMPLATE_PATH.read_text(encoding="utf-8")
     prompt = re.search(r"```text\n(.*?)\n```", md, re.S).group(1)
 
@@ -46,20 +46,26 @@ def parse_template():
 
     lines = {r[0].strip("`"): (r[1], r[2]) for r in table("## Trait lines")}
     faces = {}
-    for f, person, has, fits in table("## The six faces"):
+    for f, person, _hair, has, fits, _status in table("## New face set"):
         fid = f if f.startswith("face-") else "face-" + f
         faces[fid] = {"person": person, "has": has.lower(), "fits": fits.lower()}
     return prompt, lines, faces
 
 
 def fictional_face(fid="face-x", role="rated", status=None, traits=None, confirmed=False, sha=None):
-    """가상 등록부 항목 하나 (FICTIONAL)."""
+    """가상 등록부 항목 하나 (FICTIONAL). 두 장면: sha 는 정면 해시, 측면 해시는 승인일 때만 따로 만든다."""
     traits = traits or {"eyelid": "monolid", "nose_bridge": "low", "jaw": "wide", "skin": "lines", "lips": "thin"}
     approved = status == "approved"
     return {
-        "id": fid, "file": fid + ".png", "role": role, "source": "ChatGPT, AI-generated",
-        "generated_on": None, "face_prompt": S.FICTIONAL, "follow_ups": [],
-        "image_sha256": sha if sha is not None else (hashlib.sha256(fid.encode()).hexdigest() if approved else None),
+        "id": fid, "role": role, "source": "ChatGPT, AI-generated",
+        "views": {
+            "front": {"file": fid + ".png", "generated_on": None, "face_prompt": S.FICTIONAL, "follow_ups": [],
+                      "image_sha256": sha if sha is not None else (
+                          hashlib.sha256(fid.encode()).hexdigest() if approved else None)},
+            "profile": {"file": fid + "-90.png", "generated_on": None, "face_prompt": S.FICTIONAL,
+                        "follow_ups": [], "made_from": fid + ".png",
+                        "image_sha256": hashlib.sha256((fid + " profile").encode()).hexdigest() if approved else None},
+        },
         "owner_checks": {"adult_looking": True if approved else None, "not_real_person": True if approved else None},
         "status": status, "note": "",
         "traits": {t: {"value": v, "confirmed": confirmed} for t, v in traits.items()},
@@ -93,13 +99,15 @@ class CommittedRegistryTest(unittest.TestCase):
         cls.prompt, cls.lines, cls.planned = parse_template()
 
     def test_six_entries_match_template_files(self):
-        self.assertEqual(len(self.doc["faces"]), 6)
-        self.assertEqual(list(self.reg["faces"]), list(self.planned))
-        roles = {fid: e["role"] for fid, e in self.reg["faces"].items()}
-        self.assertEqual(roles, {"face-01": "rated", "face-02": "rated", "face-03": "rated",
-                                 "face-04": "rated", "face-05": "rated", "face-practice": "practice"})
+        # simulator v2: 평가용 얼굴 세 개, 얼굴마다 정면 <얼굴>.png 와 측면 <얼굴>-90.png
+        self.assertEqual(len(self.doc["faces"]), 3)
+        self.assertEqual(list(self.reg["faces"]), ["face-02", "face-05", "face-06"])
         for fid, e in self.reg["faces"].items():
-            self.assertEqual(e["file"], fid + ".png")
+            self.assertEqual(e["role"], "rated")
+            self.assertEqual(set(e["views"]), {"front", "profile"})
+            self.assertEqual(e["views"]["front"]["file"], fid + ".png")
+            self.assertEqual(e["views"]["profile"]["file"], fid + "-90.png")
+            self.assertEqual(e["views"]["profile"]["made_from"], fid + ".png")
             self.assertEqual(e["source"], "ChatGPT, AI-generated")
 
     def test_planned_traits_match_template_rows(self):
@@ -114,13 +122,16 @@ class CommittedRegistryTest(unittest.TestCase):
                 self.assertEqual(fits_col, expected == fits_value, "%s.%s fits column" % (fid, t))
 
     def test_spot_checks_from_brief(self):
+        # docs/face-prompt-template.md 의 "New face set" 표
         f = self.reg["faces"]
-        self.assertEqual(f["face-03"]["traits"]["eyelid"]["value"], "double")
-        self.assertEqual(f["face-03"]["traits"]["lips"]["value"], "full")
-        self.assertEqual(f["face-04"]["traits"]["nose_bridge"]["value"], "high")
         self.assertEqual(f["face-02"]["traits"]["jaw"]["value"], "narrow")
         self.assertEqual(f["face-02"]["traits"]["skin"]["value"], "smooth")
-        self.assertEqual(f["face-01"]["traits"]["eyelid"]["value"], "monolid")
+        self.assertEqual(f["face-02"]["traits"]["eyelid"]["value"], "monolid")
+        self.assertEqual({t: v["value"] for t, v in f["face-05"]["traits"].items()},
+                         {"eyelid": "monolid", "nose_bridge": "low", "jaw": "wide", "skin": "lines", "lips": "thin"})
+        self.assertEqual(f["face-06"]["traits"]["skin"]["value"], "smooth")
+        self.assertEqual(f["face-06"]["traits"]["jaw"]["value"], "wide")
+        self.assertEqual(f["face-06"]["traits"]["nose_bridge"]["value"], "low")
 
     def test_face_prompt_is_template_filled_with_row_lines(self):
         for fid, row in self.planned.items():
@@ -129,20 +140,20 @@ class CommittedRegistryTest(unittest.TestCase):
             for t, slot in SLOTS.items():
                 i = config.TRAIT_VALUES[t].index(e["traits"][t]["value"])
                 expected = expected.replace(slot, self.lines[slot][i])
-            self.assertEqual(e["face_prompt"], expected, fid)
-            self.assertEqual(e["follow_ups"], [])
+            self.assertEqual(e["views"]["front"]["face_prompt"], expected, fid)
+            self.assertEqual(e["views"]["front"]["follow_ups"], [])
 
     def test_everything_unconfirmed_and_unset(self):
         for fid, e in self.reg["faces"].items():
             self.assertIsNone(e["status"], fid)
-            self.assertIsNone(e["image_sha256"], fid)
-            self.assertIsNone(e["generated_on"], fid)
+            for view in ("front", "profile"):
+                self.assertIsNone(e["views"][view]["image_sha256"], "%s %s" % (fid, view))
+                self.assertIsNone(e["views"][view]["generated_on"], "%s %s" % (fid, view))
             self.assertEqual(e["owner_checks"], {"adult_looking": None, "not_real_person": None})
             for t, v in e["traits"].items():
                 self.assertIs(v["confirmed"], False, "%s.%s" % (fid, t))
-        # 승인된 얼굴이 없으므로 쓸 수 있는 얼굴도 없다
+        # 승인된 얼굴이 없으므로 쓸 수 있는 얼굴도 없다 (연습 얼굴은 v2 에서 없어졌다)
         self.assertEqual(registry.approved_rated_faces(self.reg), [])
-        self.assertIsNone(registry.practice_face(self.reg))
 
     def test_faces_folder_is_git_ignored_default(self):
         self.assertEqual(self.reg["faces_folder"], "sim/data/faces")
@@ -172,25 +183,12 @@ class ValidationTest(unittest.TestCase):
         return cm.exception
 
     def test_valid_fictional_registry(self):
+        # 두 장면 모양. 연습 얼굴은 없다 (연습 역할 거절은 test_registry_v2 의 AC-A1)
         doc = fictional_doc(fictional_face("face-a", status="approved"),
                             fictional_face("face-b", status="rejected"),
-                            fictional_face("face-p", role="practice", status="approved"),
-                            fictional_face("face-q", role="practice"))
+                            fictional_face("face-c"))
         reg = registry.validate_registry(doc)
         self.assertEqual([e["id"] for e in registry.approved_rated_faces(reg)], ["face-a"])
-        self.assertEqual(registry.practice_face(reg)["id"], "face-p")
-
-    def test_two_approved_practice_faces(self):
-        doc = fictional_doc(fictional_face("face-p1", role="practice", status="approved"),
-                            fictional_face("face-p2", role="practice", status="approved"))
-        e = self.assert_rejected(doc, "faces", "at most one approved practice face")
-        self.assertIn("face-p1", str(e))
-        self.assertIn("face-p2", str(e))
-
-    def test_two_practice_faces_one_approved_is_ok(self):
-        doc = fictional_doc(fictional_face("face-p1", role="practice", status="approved"),
-                            fictional_face("face-p2", role="practice", status="rejected"))
-        registry.validate_registry(doc)
 
     def test_unknown_trait_value(self):
         f = fictional_face("face-a")
@@ -225,36 +223,37 @@ class ValidationTest(unittest.TestCase):
 
     def test_approved_needs_hash_and_owner_checks(self):
         f = fictional_face("face-a", status="approved")
-        f["image_sha256"] = None
-        self.assert_rejected(fictional_doc(f), "faces[0].image_sha256", "approved face")
+        f["views"]["front"]["image_sha256"] = None
+        self.assert_rejected(fictional_doc(f), "faces[0].views.front.image_sha256", "approved face")
         f = fictional_face("face-a", status="approved")
         f["owner_checks"]["not_real_person"] = None
         self.assert_rejected(fictional_doc(f), "faces[0].owner_checks.not_real_person", "approved face")
 
     def test_duplicate_file_and_hash(self):
         a, b = fictional_face("face-a"), fictional_face("face-b")
-        b["file"] = a["file"]
-        self.assert_rejected(fictional_doc(a, b), "faces[1].file", "already used")
+        b["views"]["front"]["file"] = a["views"]["front"]["file"]
+        b["views"]["profile"]["made_from"] = a["views"]["front"]["file"]   # 측면은 그 정면 파일에서 만든 것
+        self.assert_rejected(fictional_doc(a, b), "faces[1].views.front.file", "already used")
         a, b = fictional_face("face-a", sha="a" * 64), fictional_face("face-b", sha="a" * 64)
-        self.assert_rejected(fictional_doc(a, b), "faces[1].image_sha256", "same image hash")
+        self.assert_rejected(fictional_doc(a, b), "faces[1].views.front.image_sha256", "same image hash")
 
     def test_bad_hash_date_and_file_path(self):
         f = fictional_face("face-a", sha="XYZ")
-        self.assert_rejected(fictional_doc(f), "faces[0].image_sha256", "64 lowercase hex")
+        self.assert_rejected(fictional_doc(f), "faces[0].views.front.image_sha256", "64 lowercase hex")
         f = fictional_face("face-a")
-        f["generated_on"] = "yesterday"
-        self.assert_rejected(fictional_doc(f), "faces[0].generated_on", "YYYY-MM-DD")
+        f["views"]["front"]["generated_on"] = "yesterday"
+        self.assert_rejected(fictional_doc(f), "faces[0].views.front.generated_on", "YYYY-MM-DD")
         f = fictional_face("face-a")
-        f["file"] = "../face-a.png"
-        self.assert_rejected(fictional_doc(f), "faces[0].file", "plain file name")
+        f["views"]["front"]["file"] = "../face-a.png"
+        self.assert_rejected(fictional_doc(f), "faces[0].views.front.file", "plain file name")
 
     def test_image_data_rejected(self):
         f = fictional_face("face-a")
         f["note"] = "data:image/png;base64," + "QUJD" * 100
         self.assert_rejected(fictional_doc(f), "faces[0].note", "text only")
         f = fictional_face("face-a")
-        f["face_prompt"] = "A" * 300
-        self.assert_rejected(fictional_doc(f), "faces[0].face_prompt", "text only")
+        f["views"]["front"]["face_prompt"] = "A" * 300
+        self.assert_rejected(fictional_doc(f), "faces[0].views.front.face_prompt", "text only")
 
     def test_missing_field_and_empty_faces(self):
         f = fictional_face("face-a")

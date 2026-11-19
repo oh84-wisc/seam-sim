@@ -8,10 +8,12 @@
    코드는 절대 모델을 내려받지 않는다. 폴더가 없으면 ModelMissing 오류가 나고, 메시지에
    "내려받으려면 주인의 승인이 필요하다" 고 쓴다.
 
-2) 측정: 방법 하나를 연습 얼굴(practice face)로 한 번 돌려서 초(seconds), 최대 메모리, swap 증가량을
-   sim/measurements.json 에 적는다. 한도(simulator_config.json 의 measure_limits:
-   slow_s 600, swap_growth_mb 2048)를 넘으면 methods.json 의 run_locally 를 false 로,
-   아니면 true 로 바꾼다. 실제 모델 측정은 주인이 하는 일이다 (python -m simulator.measure <방법 id>).
+2) 측정: 방법 하나를 조율 얼굴(tuning face, simulator_config.json 의 tuning_face, 예: face-05)의
+   두 장면(정면, 측면)에서 같은 worker 로 한 번씩 돌려서, 장면마다 초(seconds), 최대 메모리, swap 증가량을
+   sim/measurements.json 에 적는다. 판정: 더 느린 장면의 초가 slow_s(600) 를 넘거나, 두 장면을 합친
+   swap 증가량이 swap_growth_mb(2048) 를 넘으면 methods.json 의 run_locally 를 false 로, 아니면 true 로 바꾼다.
+   실제 모델 측정은 주인이 하는 일이다 (python -m simulator.measure <방법 id>).
+   예전(v1) 기록은 장면 하나짜리 모양이고, 파일 검사는 두 모양을 모두 받아 준다.
 
 이 모듈은 torch / mflux / diffusers 를 import 하지 않는다.
 """
@@ -249,13 +251,8 @@ class LocalModelMethod(Method):
     def _size(self):
         return int(self.entry.get("working_size") or 1024)
 
-    @staticmethod
-    def region_mask(face_input, visible_change):
-        """작업 크기 이미지 위의 부위 마스크 (bool HxW). 늘리지 않은(dilation 없는) 부위 그대로다."""
-        from simulator import regions
-        img = np.asarray(face_input["image"])
-        lm = np.asarray(face_input["landmarks"], dtype=np.float64)
-        return regions.region_mask(visible_change["region"], lm, size=img.shape[:2])
+    # 부위 마스크는 base.Method.region_mask(self, face_input, vc) 를 그대로 물려받는다:
+    # 얼굴 입력의 장면(view)을 보고 정면은 region, 측면은 넓힌 profile_region 을 쓴다 (예전 정면 전용 마스크는 지웠다).
 
     @staticmethod
     def to_input_shape(raw, face_input):
@@ -286,7 +283,22 @@ EXCEEDED_WORKER_EXIT = "worker_exit"   # 작업 중 worker 가 죽음 (보통 �
 
 
 class MeasureError(ValueError):
-    """측정을 시작할 수 없다 (방법 A, 셀 없음, 연습 얼굴 없음 등)."""
+    """측정을 시작할 수 없다 (방법 A, 셀 없음, 조율 얼굴 없음, 측면 얼굴 입력 없음 등)."""
+
+
+# 측정 장면 순서: 정면 먼저, 그다음 측면 (같은 worker 세션)
+FRONT = "front"
+PROFILE = "profile"
+VIEWS = (FRONT, PROFILE)
+# 장면마다 적는 칸 (record["views"][장면])
+MEASURE_VIEW_FIELDS = ("status", "reason", "detail", "message", "gen_seconds", "wall_seconds", "peak_rss_mb",
+                       "gpu_mem_peak_mb", "peak_memory_mb", "swap_before_mb", "swap_max_mb", "swap_after_mb",
+                       "swap_growth_mb", "notes")
+# 두 장면을 합친 칸 (record["totals"])
+MEASURE_TOTAL_FIELDS = ("gen_seconds", "slowest_view", "slowest_view_seconds", "peak_rss_mb", "gpu_mem_peak_mb",
+                        "peak_memory_mb", "swap_growth_mb")
+# 옛 기록과 새 기록이 모두 가지는 칸
+MEASURE_COMMON_FIELDS = ("id", "method", "status", "verdict", "run_locally")
 
 
 def _atomic_write_text(path, text):
@@ -309,6 +321,34 @@ def empty_measurements():
     return {"format_version": FORMAT_VERSION, "measurements": []}
 
 
+def validate_measurement(rec, i=0, file=MEASUREMENTS_FILE):
+    """측정 기록 하나를 검사한다. 틀리면 config.ConfigError.
+
+    두 모양을 받는다:
+    - 옛 모양 (v1, 장면 하나): "views" 칸이 없다. 이미 저장된 기록이 그대로 유효하다.
+    - 새 모양 (v2, 두 장면): "views" = {"front": {...}, "profile": {...}} (칸: MEASURE_VIEW_FIELDS)
+      와 "totals" (칸: MEASURE_TOTAL_FIELDS).
+    """
+    p = "measurements[%d]" % i
+    _need(isinstance(rec, dict), p, "must be an object", file)
+    for k in MEASURE_COMMON_FIELDS:
+        _need(k in rec, "%s.%s" % (p, k), "is missing", file)
+    if "views" not in rec:
+        return rec   # 옛 한 장면 기록
+    views = rec["views"]
+    _need(isinstance(views, dict) and set(views) == set(VIEWS), p + ".views",
+          "must have exactly %s" % list(VIEWS), file)
+    for v in VIEWS:
+        _need(isinstance(views[v], dict), "%s.views.%s" % (p, v), "must be an object", file)
+        for k in MEASURE_VIEW_FIELDS:
+            _need(k in views[v], "%s.views.%s.%s" % (p, v, k), "is missing", file)
+    totals = rec.get("totals")
+    _need(isinstance(totals, dict), p + ".totals", "must be an object", file)
+    for k in MEASURE_TOTAL_FIELDS:
+        _need(k in totals, "%s.totals.%s" % (p, k), "is missing", file)
+    return rec
+
+
 def load_measurements(path=None):
     p = Path(path) if path is not None else DEFAULT_MEASUREMENTS_PATH
     if not p.is_file():
@@ -316,6 +356,8 @@ def load_measurements(path=None):
     doc = json.loads(p.read_text(encoding="utf-8"))
     if not (isinstance(doc, dict) and isinstance(doc.get("measurements"), list)):
         raise config.ConfigError(p.name, "measurements", "must be a list")
+    for i, rec in enumerate(doc["measurements"]):
+        validate_measurement(rec, i, p.name)
     return doc
 
 
@@ -380,15 +422,42 @@ class SwapSampler:
         self.samples = 0
         self._stop = threading.Event()
         self._thread = None
+        self._lock = threading.Lock()
+        self._seg = None   # 지금 재는 구간(장면 하나) {"before", "max"}
 
     def _read(self):
         try:
             v = float(self.reader())
         except Exception:   # 읽기 실패는 그 샘플만 건너뛴다
             return None
-        self.samples += 1
-        self.max = v if self.max is None else max(self.max, v)
+        with self._lock:
+            self.samples += 1
+            self.max = v if self.max is None else max(self.max, v)
+            if self._seg is not None:
+                seg = self._seg
+                seg["max"] = v if seg["max"] is None else max(seg["max"], v)
         return v
+
+    # 구간(장면 하나) 재기 -----------------------------------------------
+    def segment_start(self):
+        """장면 하나를 재기 시작한다: 지금 swap 을 읽어 그 장면의 기준값으로 둔다."""
+        with self._lock:
+            self._seg = {"before": None, "max": None}
+        v = self._read()
+        with self._lock:
+            self._seg["before"] = v
+
+    def segment_stop(self):
+        """장면 하나 재기를 끝낸다. -> {"swap_before_mb", "swap_max_mb", "swap_after_mb", "swap_growth_mb"}.
+
+        장면의 swap 증가 = 그 장면 동안의 최대 swap - 그 장면 시작 때 swap (읽지 못했으면 None).
+        """
+        after = self._read()
+        with self._lock:
+            seg, self._seg = self._seg or {"before": None, "max": None}, None
+        before, mx = seg["before"], seg["max"]
+        growth = None if before is None or mx is None else max(0.0, mx - before)
+        return {"swap_before_mb": before, "swap_max_mb": mx, "swap_after_mb": after, "swap_growth_mb": growth}
 
     def start(self):
         self.before = self._read()      # 기준값 (실행 전)
@@ -443,36 +512,83 @@ def _pick_cell(cells_list, method_id, visible_change_id):
     return None
 
 
-def _practice_face_input(root, registry_doc, registry_path):
-    from simulator import face_input as fi_mod, registry
-    reg = registry.validate_registry(registry_doc) if registry_doc is not None else registry.load_registry(registry_path)
-    face = registry.practice_face(reg)
-    if face is None:
-        raise MeasureError("no approved practice face in the face registry")
-    return fi_mod.load_face_input(face["id"], root)
+def slowest_view(views):
+    """장면별 기록 {장면: {"gen_seconds", ...}} 에서 가장 느린 장면 -> (장면, 초). 잰 장면이 없으면 (None, None)."""
+    best = (None, None)
+    for v in VIEWS:
+        sec = (views.get(v) or {}).get("gen_seconds")
+        if sec is not None and (best[1] is None or float(sec) > best[1]):
+            best = (v, float(sec))
+    return best
+
+
+def tuning_face_inputs(settings, root=None, registry_doc=None, registry_path=None):
+    """설정의 조율 얼굴(tuning_face) 과 그 두 장면 얼굴 입력을 찾는다. -> (얼굴 id, {"front": .., "profile": ..}).
+
+    조율 얼굴이 설정에 없거나, 등록부에 승인된 평가용 얼굴로 없거나, 장면의 얼굴 입력이 없으면 MeasureError
+    (무엇이 없는지 이름을 댄다). 얼굴 id 는 코드에 적지 않고 설정에서 읽는다.
+    """
+    from simulator import face_input, registry
+    face_id = settings.get("tuning_face")
+    if not face_id:
+        raise MeasureError("simulator_config.json has no tuning_face; re-copy the template")
+    # 등록부: 이미 검사된 것(faces 가 {id: 항목}, 러너와 같은 모양)이면 그대로, 파일 모양(faces 목록)이면 검사한다.
+    # 옛 형식이면 여기서 분명한 오류가 난다.
+    if registry_doc is None:
+        reg = registry.load_registry(registry_path)
+    elif isinstance(registry_doc.get("faces"), dict):
+        reg = registry_doc
+    else:
+        reg = registry.validate_registry(registry_doc)
+    if not any(f["id"] == face_id for f in registry.approved_rated_faces(reg)):
+        raise MeasureError("tuning face %r (simulator_config.json tuning_face) is not an approved rated face in the "
+                           "face registry" % (face_id,))
+    inputs = {}
+    for view in VIEWS:
+        if not face_input.face_input_exists(face_id, root, view=view):
+            raise MeasureError("tuning face %s has no %s face input (%s); run intake first"
+                               % (face_id, view, paths.face_input_dir(face_id, view, root)))
+        inputs[view] = face_input.load_face_input(face_id, root, view=view)
+    return face_id, inputs
+
+
+def _empty_view():
+    """장면 하나의 빈 측정 칸 (아직 안 돌림 = status "not_run")."""
+    v = {k: None for k in MEASURE_VIEW_FIELDS}
+    v.update(status="not_run", notes={})
+    return v
 
 
 def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=None, measurements_path=None,
-            root=None, registry_doc=None, registry_path=None, face_input=None, swap_reader=None,
+            root=None, registry_doc=None, registry_path=None, face_inputs=None, swap_reader=None,
             sample_interval_s=1.0, allow_fake=False, worker_options=None, client_factory=None,
             write_methods=True, log=None):
-    """방법 하나를 연습 얼굴로 한 번 돌리고 숫자를 기록한다. -> 측정 기록 dict (아래 모양).
+    """방법 하나를 조율 얼굴의 두 장면(정면 -> 측면)에서 한 번씩 돌리고 숫자를 기록한다. -> 측정 기록 dict.
 
-    - config_dir: 설정 폴더 (methods.json 을 여기서 읽고, 판정을 여기 methods.json 에 쓴다; 테스트는 임시 사본).
+    - config_dir: 설정 폴더 (methods.json, simulator_config.json 을 여기서 읽고, 판정을 여기 methods.json 에 쓴다).
     - measurements_path: 기록 파일 (기본 sim/measurements.json).
-    - face_input: {"image", "landmarks", ["face_id"]} 를 직접 주면 그것을 쓴다 (테스트). 없으면 등록부의 연습 얼굴.
-    - swap_reader: swap 사용량(MB) 읽기 함수 (기본 worker.read_swap_used_mb). 첫 읽기가 기준값이다.
+    - root / registry_doc / registry_path: 조율 얼굴을 찾을 데이터 폴더와 등록부 (tuning_face_inputs).
+    - face_inputs: {"front": 얼굴 입력, "profile": 얼굴 입력} 를 직접 주면 그것을 쓴다 (테스트). 둘 다 있어야 한다.
+    - swap_reader: swap 사용량(MB) 읽기 함수 (기본 worker.read_swap_used_mb). 첫 읽기가 전체 기준값이다.
     - worker_options: WorkerClient 에 넘길 추가 인자 (swap_reader, stderr_path, tmp_root, 시간 제한 ...).
     - client_factory: WorkerClient 대신 쓸 함수 (테스트용). 같은 인자를 받는다.
     - write_methods: False 면 methods.json 을 바꾸지 않는다.
 
+    worker 는 한 번만 시작한다 (모델을 한 번 읽음). 정면이 실패하면 측면은 돌리지 않는다 (status "not_run").
+
     기록 모양: {"id", "method", "model_folder", "face_id", "visible_change", "cell", "cell_version", "seed",
-      "working_size", "steps", "guidance", "quantization", "measured_at", "status" ("ok"|"failed"|"not_started"),
-      "reason" (None|"swap_high"|"start_failed"|"error"|"not_supported"|"worker_exit"), "detail", "message",
-      "prepare_seconds", "gen_seconds", "wall_seconds", "peak_rss_mb", "gpu_mem_peak_mb", "peak_memory_mb",
-      "swap_before_mb", "swap_max_mb", "swap_after_mb", "swap_growth_mb", "limits", "exceeded" [..],
-      "verdict" ("runs_locally"|"not_run_locally"|"undecided"), "run_locally" (True|False|None),
-      "methods_updated" (bool), "notes"}
+      "working_size", "steps", "guidance", "quantization", "measured_at",
+      "status" ("ok"|"failed"|"not_started"), "reason" (None|"swap_high"|"start_failed"|"error"|"not_supported"|
+      "worker_exit"), "detail", "message", "failed_view" (None|"front"|"profile"),
+      "prepare_seconds", "wall_seconds",
+      "gen_seconds" (= 더 느린 장면의 초, 판정에 쓰는 값), "peak_rss_mb", "gpu_mem_peak_mb", "peak_memory_mb"
+      (= 두 장면 중 큰 값), "swap_before_mb", "swap_max_mb", "swap_after_mb",
+      "swap_growth_mb" (= 세션 전체 swap 증가, 판정에 쓰는 값),
+      "views": {"front": {MEASURE_VIEW_FIELDS}, "profile": {...}},
+      "totals": {"gen_seconds" (두 장면 합), "slowest_view", "slowest_view_seconds", "peak_rss_mb",
+                 "gpu_mem_peak_mb", "peak_memory_mb", "swap_growth_mb"},
+      "limits", "exceeded" [..], "verdict" ("runs_locally"|"not_run_locally"|"undecided"),
+      "run_locally" (True|False|None), "methods_updated" (bool), "notes" (= 정면 장면의 notes)}
     """
     from simulator import cells as cells_mod, compose, worker
 
@@ -488,7 +604,7 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
         raise MeasureError("method %s runs in process and has no model to measure" % method_id)
     limits = dict(settings["measure_limits"])
 
-    # 셀과 편집 프롬프트: 이 방법의 셀 (얼어 있지 않아도 된다; 연습 얼굴 측정이다)
+    # 셀과 편집 프롬프트: 이 방법의 셀 (얼어 있지 않아도 된다). 장면마다 그 장면의 프롬프트를 쓴다.
     all_cells = cells_mod.load_cells(cells_mod.cells_path(None, config_dir), vcs, methods)
     cell = _pick_cell(all_cells, method_id, visible_change_id)
     if cell is None and (visible_change_id is None or edit_prompt is None):
@@ -497,28 +613,47 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
     vc_id = visible_change_id or cell["visible_change"]
     if vc_id not in vcs:
         raise MeasureError("unknown visible change %r" % vc_id)
-    prompt = edit_prompt if edit_prompt is not None else cell["edit_prompt"]
+    prompts = {}
+    for view in VIEWS:
+        if edit_prompt is not None:
+            prompts[view] = edit_prompt
+        else:
+            # 측면 프롬프트가 아직 없으면 (초안 전) 정면 프롬프트로 잰다: 시간과 메모리는 프롬프트와 거의 무관하다
+            prompts[view] = cells_mod.prompt_for(cell, view) or cell["edit_prompt"]
     seed = settings["base_seed"] if entry["seeded"] else None
 
-    # 얼굴 입력 -> 작업 크기 (러너와 같은 방법: 이미지와 랜드마크를 함께 바꾼다)
-    fi = face_input if face_input is not None else _practice_face_input(root, registry_doc, registry_path)
-    original = np.asarray(fi["image"], dtype=np.uint8)
-    lm = np.asarray(fi["landmarks"], dtype=np.float64)
-    h, w = original.shape[:2]
+    # 두 장면의 얼굴 입력: 직접 받았거나, 설정의 조율 얼굴에서 읽는다
+    if face_inputs is not None:
+        missing = [v for v in VIEWS if face_inputs.get(v) is None]
+        if missing:
+            raise MeasureError("measure needs both face inputs; missing %s" % ", ".join(missing))
+        fis = {v: face_inputs[v] for v in VIEWS}
+        face_id = fis[FRONT].get("face_id")
+    else:
+        face_id, fis = tuning_face_inputs(settings, root, registry_doc, registry_path)
+
+    # 얼굴 입력 -> 작업 크기 (러너와 같은 방법: 이미지와 랜드마크를 함께 바꾼다). 장면 이름도 같이 넘긴다.
     ws = int(entry["working_size"])
-    work = {"image": compose.to_working(original, ws), "landmarks": lm * np.array([ws / w, ws / h])}
+    works = {}
+    for view in VIEWS:
+        original = np.asarray(fis[view]["image"], dtype=np.uint8)
+        lm = np.asarray(fis[view]["landmarks"], dtype=np.float64)
+        h, w = original.shape[:2]
+        works[view] = {"image": compose.to_working(original, ws), "landmarks": lm * np.array([ws / w, ws / h]),
+                       "view": view}
 
     record = {
         "id": uuid.uuid4().hex[:16], "method": method_id, "model_folder": entry.get("model_folder"),
-        "face_id": fi.get("face_id"), "visible_change": vc_id,
+        "face_id": face_id, "visible_change": vc_id,
         "cell": cell["cell"] if cell else None, "cell_version": cell["version"] if cell else None,
         "seed": seed, "working_size": ws, "steps": entry.get("steps"), "guidance": entry.get("guidance"),
         "quantization": entry.get("quantization"),
         "measured_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "status": None, "reason": None, "detail": None, "message": None,
+        "status": None, "reason": None, "detail": None, "message": None, "failed_view": None,
         "prepare_seconds": None, "gen_seconds": None, "wall_seconds": None,
         "peak_rss_mb": None, "gpu_mem_peak_mb": None, "peak_memory_mb": None,
         "swap_before_mb": None, "swap_max_mb": None, "swap_after_mb": None, "swap_growth_mb": None,
+        "views": {v: _empty_view() for v in VIEWS}, "totals": {k: None for k in MEASURE_TOTAL_FIELDS},
         "limits": limits, "exceeded": [], "verdict": UNDECIDED, "run_locally": None,
         "methods_updated": False, "notes": {},
     }
@@ -546,28 +681,59 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
         if ready is not None:
             record["prepare_seconds"] = ready.get("prepare_seconds")
             say("measure %s: model ready in %.1f s" % (method_id, ready.get("prepare_seconds") or 0.0))
-            r = client.generate(work, vc_id, vcs[vc_id], prompt, seed)
-            record.update(gen_seconds=r.get("gen_seconds"), peak_rss_mb=r.get("peak_rss_mb"),
+            record["status"] = "ok"
+            # 같은 worker 세션에서 정면 -> 측면 순서로 한 번씩 돌린다
+            for view in VIEWS:
+                vr = record["views"][view]
+                sampler.segment_start()
+                tv = time.perf_counter()
+                try:
+                    r = client.generate(works[view], vc_id, vcs[vc_id], prompts[view], seed)
+                finally:
+                    vr.update(sampler.segment_stop())
+                    vr["wall_seconds"] = time.perf_counter() - tv
+                vr.update(gen_seconds=r.get("gen_seconds"), peak_rss_mb=r.get("peak_rss_mb"),
                           gpu_mem_peak_mb=r.get("gpu_mem_peak_mb"), notes=r.get("notes") or {})
-            if r["ok"]:
-                record["status"] = "ok"
-                image = np.asarray(r["image"])
-                if image.shape != work["image"].shape or image.dtype != np.uint8:
-                    record.update(status="failed", reason="error", message="wrong image shape %s" % (image.shape,))
-            else:
-                record.update(status="failed", reason=r["reason"], detail=r.get("detail"),
-                              message=r.get("message"))
+                vr["peak_memory_mb"] = _peak(vr["peak_rss_mb"], vr["gpu_mem_peak_mb"])
+                if r["ok"]:
+                    vr["status"] = "ok"
+                    image = np.asarray(r["image"])
+                    if image.shape != works[view]["image"].shape or image.dtype != np.uint8:
+                        vr.update(status="failed", reason="error", message="wrong image shape %s" % (image.shape,))
+                else:
+                    vr.update(status="failed", reason=r["reason"], detail=r.get("detail"), message=r.get("message"))
+                say("measure %s: %s %s" % (method_id, view, vr["status"]))
+                if vr["status"] != "ok":
+                    # 한 장면이 실패하면 기록 전체가 실패이고, 남은 장면은 돌리지 않는다
+                    record.update(status="failed", reason=vr["reason"], detail=vr["detail"], message=vr["message"],
+                                  failed_view=view)
+                    break
     finally:
         try:
             client.close()
         finally:
             sampler.stop()
     record["wall_seconds"] = time.perf_counter() - t0
-    record.update(swap_before_mb=sampler.before, swap_max_mb=sampler.max, swap_after_mb=sampler.after,
-                  swap_growth_mb=sampler.growth_mb(),
-                  peak_memory_mb=_peak(record["peak_rss_mb"], record["gpu_mem_peak_mb"]))
 
-    # 판정
+    # 합계: 더 느린 장면의 초, 두 장면 중 큰 메모리, 세션 전체 swap 증가
+    views = record["views"]
+    slow_view, slow_s = slowest_view(views)
+    gen_all = [views[v]["gen_seconds"] for v in VIEWS if views[v]["gen_seconds"] is not None]
+    totals = {
+        "gen_seconds": sum(float(x) for x in gen_all) if gen_all else None,
+        "slowest_view": slow_view, "slowest_view_seconds": slow_s,
+        "peak_rss_mb": _peak(*(views[v]["peak_rss_mb"] for v in VIEWS)),
+        "gpu_mem_peak_mb": _peak(*(views[v]["gpu_mem_peak_mb"] for v in VIEWS)),
+        "peak_memory_mb": _peak(*(views[v]["peak_memory_mb"] for v in VIEWS)),
+        "swap_growth_mb": sampler.growth_mb(),
+    }
+    record["totals"] = totals
+    record.update(gen_seconds=slow_s, peak_rss_mb=totals["peak_rss_mb"], gpu_mem_peak_mb=totals["gpu_mem_peak_mb"],
+                  peak_memory_mb=totals["peak_memory_mb"], swap_before_mb=sampler.before, swap_max_mb=sampler.max,
+                  swap_after_mb=sampler.after, swap_growth_mb=totals["swap_growth_mb"],
+                  notes=views[FRONT]["notes"] or {})
+
+    # 판정: 더 느린 장면의 초 vs slow_s, 두 장면 합친 swap 증가 vs swap_growth_mb
     if record["status"] == "ok" or (record["status"] == "failed" and record["reason"] == worker.WORKER_EXIT):
         died = record["reason"] == worker.WORKER_EXIT and record["detail"] != "timeout"
         timed_out = record["reason"] == worker.WORKER_EXIT and record["detail"] == "timeout"
@@ -591,7 +757,7 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
 def main(argv=None):
     """주인용: python -m simulator.measure <방법 id> [--visible-change P-03] [--no-write-methods]  (cwd = sim/)"""
     import argparse
-    ap = argparse.ArgumentParser(description="Measure one AI method on the practice face.")
+    ap = argparse.ArgumentParser(description="Measure one AI method on the tuning face (front and profile).")
     ap.add_argument("method_id")
     ap.add_argument("--visible-change", default=None)
     ap.add_argument("--no-write-methods", action="store_true")

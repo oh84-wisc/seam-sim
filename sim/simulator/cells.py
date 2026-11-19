@@ -2,12 +2,17 @@
 
 셀 = 보이는 변화 하나 x 방법 하나 x 편집 프롬프트 버전 하나 (예: "P-01.B2" 버전 1).
 cells.json 모양: {"cells": [{"cell", "visible_change", "method", "version", "edit_prompt",
-                             "prompt_source", "frozen", "frozen_at"}, ...]}
+                             "prompt_source", "profile_edit_prompt", "profile_prompt_source", "dropped",
+                             "frozen", "frozen_at"}, ...]}
+- edit_prompt / prompt_source = 정면(front) 편집 프롬프트, profile_edit_prompt / profile_prompt_source = 측면 프롬프트.
+  한 버전이 두 프롬프트를 함께 가진다. 고정(freeze)과 버전도 두 프롬프트를 함께 덮는다.
+- dropped = true 인 셀은 절대 돌리지 않고, 고정하지 않고, 보여 주지 않는다.
 - 같은 "cell" 이름에 버전이 여러 개 있을 수 있다. 가장 큰 버전이 "현재 버전"이다.
 - 고정(freeze): 현재 버전에 frozen=true 와 고정 날짜를 적는다. 버전 번호는 그대로다.
-- 고정된 셀의 프롬프트를 바꾸면, 옛 항목은 그대로 두고 버전 n+1 (frozen=false) 항목을 새로 더한다.
+- 고정된 셀의 프롬프트(정면이든 측면이든)를 바꾸면, 옛 항목은 그대로 두고 버전 n+1 (frozen=false) 항목을 새로 더한다.
   그래서 옛 버전으로 만든 예시 그림과 평가는 옛 버전 번호를 그대로 가진다.
-- 아직 고정 전인 셀의 프롬프트는 그 자리에서 고친다 (연습 단계).
+- 아직 고정 전인 셀의 프롬프트는 그 자리에서 고친다 (조율 단계). 조율 기록(tuning)이 그때 쓴
+  두 프롬프트를 그대로 적어 두므로, 어떤 평가가 어떤 프롬프트로 만든 그림인지 알 수 있다.
 
 파일 쓰기는 항상 검사(config.validate_cells) 뒤 임시 파일 + os.replace 로 한다.
 경로(path)는 바꿀 수 있다. 테스트는 임시 사본만 쓰고, 진짜 sim/cells.json 은 건드리지 않는다.
@@ -23,6 +28,34 @@ from simulator import config
 
 # 새 버전 항목의 prompt_source 기본값 (주인이 고친 프롬프트)
 DEFAULT_NEW_SOURCE = "owner"
+
+# 장면(view)마다 프롬프트와 출처가 들어 있는 필드 이름
+FRONT = "front"
+PROFILE = "profile"
+VIEWS = (FRONT, PROFILE)
+PROMPT_FIELDS = {FRONT: ("edit_prompt", "prompt_source"),
+                 PROFILE: ("profile_edit_prompt", "profile_prompt_source")}
+
+
+class DroppedCellError(ValueError):
+    """버린(dropped) 셀은 고정할 수 없다. error_key 는 strings.json 의 키."""
+    error_key = "error.E_DROPPED_CELL"
+
+    def __init__(self, cell_id):
+        self.cell = cell_id
+        super().__init__("cell %s is dropped: it is never run and can never be frozen" % cell_id)
+
+
+def is_dropped(cell):
+    """셀 항목이 버린(dropped) 셀이면 True. 옛 모양(필드 없음)은 버리지 않은 것으로 본다."""
+    return bool(cell.get("dropped"))
+
+
+def prompt_for(cell, view=FRONT):
+    """셀 항목의 그 장면 편집 프롬프트 (방법 A 처럼 프롬프트가 없으면 None)."""
+    if view not in VIEWS:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+    return cell.get(PROMPT_FIELDS[view][0])
 
 
 def cells_path(path=None, config_dir=None):
@@ -123,11 +156,15 @@ def _today():
 def freeze(cell_id, path=None, today=None, visible_changes=None, methods=None):
     """현재 버전을 고정한다 (frozen=true, frozen_at=날짜, 버전 번호는 그대로).
 
+    정면과 측면 프롬프트를 함께 고정한다 (둘 다 이 항목에 들어 있다).
+    버린(dropped) 셀은 고정하지 않고 DroppedCellError 를 낸다 (파일은 그대로).
     이미 고정돼 있으면 아무것도 바꾸지 않는다 (처음 고정한 날짜를 지킨다).
     -> 고정된 항목 (복사본)
     """
     doc = load_doc(path, visible_changes, methods)
     entry = current(doc["cells"], cell_id)
+    if is_dropped(entry):
+        raise DroppedCellError(cell_id)
     if entry["frozen"]:
         return copy.deepcopy(entry)
     entry["frozen"] = True
@@ -136,9 +173,9 @@ def freeze(cell_id, path=None, today=None, visible_changes=None, methods=None):
     return copy.deepcopy(entry)
 
 
-def change_prompt(cell_id, new_prompt, path=None, prompt_source=DEFAULT_NEW_SOURCE,
+def change_prompt(cell_id, new_prompt, view=FRONT, path=None, prompt_source=DEFAULT_NEW_SOURCE,
                   visible_changes=None, methods=None):
-    """편집 프롬프트를 바꾼다.
+    """한 장면(view: "front" 기본 또는 "profile")의 편집 프롬프트를 바꾼다. 다른 장면 프롬프트는 그대로.
 
     - 현재 버전이 고정돼 있으면: 옛 항목은 그대로 두고, 버전 n+1 (frozen=false) 항목을 더한다.
     - 고정 전이면: 그 자리에서 프롬프트만 고친다 (버전 번호 그대로).
@@ -146,23 +183,27 @@ def change_prompt(cell_id, new_prompt, path=None, prompt_source=DEFAULT_NEW_SOUR
     편집 프롬프트를 쓰지 않는 방법(A)이면 검사에서 ConfigError 가 난다.
     -> 바뀐(또는 새) 현재 버전 항목 (복사본)
     """
+    if view not in VIEWS:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
     if not isinstance(new_prompt, str) or not new_prompt.strip():
         raise ValueError("new edit prompt must be a non-empty string")
+    prompt_key, source_key = PROMPT_FIELDS[view]
     doc = load_doc(path, visible_changes, methods)
     entry = current(doc["cells"], cell_id)
-    if entry["edit_prompt"] == new_prompt:
+    if entry.get(prompt_key) == new_prompt:
         return copy.deepcopy(entry)
     if entry["frozen"]:
-        # 고정된 프롬프트는 고치지 않는다: 다음 버전을 새로 만든다
+        # 고정된 프롬프트는 고치지 않는다: 다음 버전을 새로 만든다 (다른 장면 프롬프트는 그대로 옮긴다)
         new = dict(entry)
-        new.update(version=entry["version"] + 1, edit_prompt=new_prompt, prompt_source=prompt_source,
-                   frozen=False, frozen_at=None)
+        new.update(version=entry["version"] + 1, frozen=False, frozen_at=None)
+        new[prompt_key] = new_prompt
+        new[source_key] = prompt_source
         # 옛 버전 바로 뒤에 넣어 같은 셀끼리 모여 있게 한다
         idx = max(i for i, c in enumerate(doc["cells"]) if c["cell"] == cell_id)
         doc["cells"].insert(idx + 1, new)
         entry = new
     else:
-        entry["edit_prompt"] = new_prompt
-        entry["prompt_source"] = prompt_source
+        entry[prompt_key] = new_prompt
+        entry[source_key] = prompt_source
     save_doc(doc, path, visible_changes, methods)
     return copy.deepcopy(entry)

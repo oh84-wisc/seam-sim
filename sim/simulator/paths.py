@@ -27,9 +27,22 @@ def face_inputs_dir(root=None):
     return data_root(root) / "face_inputs"
 
 
-def face_input_dir(face_id, root=None):
-    """얼굴 하나의 얼굴 입력 폴더: face_inputs/<face id>/."""
-    return face_inputs_dir(root) / face_id
+# 장면(view) 이름. config.VIEWS 와 같은 값 (paths 는 config 를 import 하지 않는다)
+VIEWS = ("front", "profile")
+
+
+def face_input_dir(face_id, view="front", root=None):
+    """얼굴 하나, 장면 하나의 얼굴 입력 폴더: face_inputs/<face id>/<view>/ (view 는 front 또는 profile).
+
+    예전 호출 face_input_dir(face_id, root) 도 그대로 동작한다: 두 번째 값이 장면 이름이 아니고
+    root 를 따로 주지 않았으면 그 값을 root 로 보고 장면은 정면(front)으로 한다.
+    """
+    if view not in VIEWS:
+        if root is not None:
+            raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+        # 두 번째 위치 인자로 root 를 준 예전 호출 (예: backend 의 face_input_dir(face_id, ctx.root))
+        root, view = view, "front"
+    return face_inputs_dir(root) / face_id / view
 
 
 def illustrations_dir(root=None):

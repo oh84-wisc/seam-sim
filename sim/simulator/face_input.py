@@ -1,11 +1,24 @@
-"""얼굴 입력(face input) 만들기 (ADR-0002): 정사각형 이미지 + 랜드마크 478개.
+"""얼굴 입력(face input) 만들기 (ADR-0002, ADR-0006): 장면(view)마다 정사각형 이미지 + 랜드마크 478개.
 
-순서:
-1. 원본 파일 바이트의 SHA-256 을 등록부에서 찾는다. 없거나 승인되지 않았으면 not_registered.
+얼굴 하나에는 장면이 둘 있다: 정면(front)과 90도 측면(profile, 얼굴이 그림 오른쪽 가장자리를 향함).
+장면마다 따로 얼굴 입력을 만든다: face_inputs/<face id>/<view>/{image.png, landmarks.json, meta.json}.
+
+순서 (장면 하나):
+1. 원본 파일 바이트의 SHA-256 을 등록부에서 찾는다. 승인된 얼굴의 "그 장면" 해시와 같아야 한다.
+   없거나, 승인되지 않았거나, 다른 장면의 해시이면 (예: 정면 그림을 측면으로 줌) not_registered.
 2. 가운데를 정사각형으로 자르고(centre crop) 설정 크기(face_input_size, 1024)로 줄이거나 늘린다.
 3. 주입된 검출기(detector)로 얼굴을 찾는다. 0개 -> no_face, 2개 이상 -> multiple_faces.
-4. 정면 검사: 코끝(1번) x 가 234 번과 454 번의 가운데에서 W 의 몇 % 떨어졌는지. 한계를 넘으면 not_frontal.
-5. 통과하면 face_inputs/<face id>/ 에 이미지와 랜드마크를 저장한다.
+4. 장면 검사 (offset = x(코끝 1) - (x234 + x454) / 2):
+   - 정면: |offset| / W <= frontal_limit_frac_W 이면 통과, 아니면 not_frontal. W = |x454 - x234| (그대로).
+   - 측면: 측면에서는 234 와 454 가 거의 겹쳐 |x454 - x234| 가 안정된 너비가 아니므로,
+     랜드마크 478 개 전체의 가로 폭 span = max x - min x 로 나눈다.
+       offset / span >= profile_limit_frac             -> 통과 (코가 오른쪽 가장자리를 향한 측면)
+       offset < 0 이고 |offset| / span >= profile_limit_frac -> wrong_direction (왼쪽을 향함, 좌우 뒤집힘)
+       그 밖 (덜 돌아감, 정면, 3/4 측면)              -> not_profile
+     이 정의와 profile_limit_frac 값은 UNVERIFIED 다: T12 가 진짜 측면 세 장(face-02, -05, -06)으로 재서 정한다.
+     (simulator_config.json 의 _profile_W_note, _profile_limit_note 가 여기를 가리킨다.)
+5. 통과하면 face_inputs/<face id>/<view>/ 에 이미지와 랜드마크를 저장한다. 부위 면적 검사는 장면별 범위로 한다
+   (측면은 넓힌 부위, regions.view_mask).
 
 검출기는 "정사각형 RGB 이미지 -> [478 x 2 픽셀 좌표 배열, ...]" 함수다.
 테스트는 가짜 검출기를 넣으므로 mediapipe 를 읽지 않는다. 진짜 검출기는 make_mediapipe_detector() 가
@@ -29,6 +42,11 @@ NO_FACE = "no_face"
 MULTIPLE_FACES = "multiple_faces"
 NOT_FRONTAL = "not_frontal"
 NOT_REGISTERED = "not_registered"
+NOT_PROFILE = "not_profile"
+WRONG_DIRECTION = "wrong_direction"
+FRONT = "front"
+PROFILE = "profile"
+VIEWS = (FRONT, PROFILE)
 
 IMAGE_FILE = "image.png"
 LANDMARKS_FILE = "landmarks.json"
@@ -76,6 +94,48 @@ def frontal_offset_frac_W(lm):
     return float(abs(lm[NOSE_TIP][0] - mid) / W)
 
 
+# ---------------- 측면 검사 ----------------
+def profile_span(lm):
+    """측면 너비: 랜드마크 478 개 전체의 가로 폭 (max x - min x). regions.face_width(lm, "profile") 와 같다."""
+    return regions.face_width(lm, PROFILE)
+
+
+def profile_offset_frac(lm):
+    """부호 있는 값: (코끝 x - 234/454 가운데 x) / 전체 가로 폭. + 는 코가 오른쪽을 향함. 폭이 0 이면 0."""
+    lm = np.asarray(lm, dtype=np.float64)
+    span = profile_span(lm)
+    if span <= 0:
+        return 0.0
+    mid = (lm[LEFT_CHEEK][0] + lm[RIGHT_CHEEK][0]) / 2.0
+    return float((lm[NOSE_TIP][0] - mid) / span)
+
+
+def profile_reason(offset_frac, limit):
+    """측면 검사 결과: None (통과) | 'wrong_direction' | 'not_profile'."""
+    if offset_frac >= limit:
+        return None
+    if offset_frac < 0 and -offset_frac >= limit:
+        return WRONG_DIRECTION
+    return NOT_PROFILE
+
+
+def view_check(lm, view, config):
+    """장면 검사. -> (reason 또는 None, 검사에 쓴 offset 값).
+
+    정면: offset 은 |offset| / W (frontal_offset_frac_W). 측면: 부호 있는 offset / span (profile_offset_frac).
+    """
+    if view == PROFILE:
+        off = profile_offset_frac(lm)
+        return profile_reason(off, float(config["profile_limit_frac"])), off
+    off = frontal_offset_frac_W(lm)
+    return (NOT_FRONTAL if off > float(config["frontal_limit_frac_W"]) else None), off
+
+
+def _check_view(view):
+    if view not in VIEWS:
+        raise ValueError("unknown view %r; only %s" % (view, list(VIEWS)))
+
+
 def _as_landmarks(a):
     """검출기 결과 하나를 (478, 2) 실수 배열로 바꾸고 모양을 확인한다."""
     arr = np.asarray(a, dtype=np.float64)
@@ -86,47 +146,73 @@ def _as_landmarks(a):
 
 
 def _result(status, reason=None, face_id=None, sha=None, size=None, faces_found=None,
-            offset=None, W=None, region_checks=None, written=False, folder=None):
-    """얼굴 입력 결과의 모양 (모든 함수가 같은 모양을 돌려준다)."""
-    return {"status": status, "reason": reason, "face_id": face_id, "image_sha256": sha,
-            "size": size, "faces_found": faces_found, "frontal_offset_frac_W": offset, "W": W,
+            offset=None, W=None, region_checks=None, written=False, folder=None, view=FRONT):
+    """얼굴 입력 결과의 모양 (모든 함수가 같은 모양을 돌려준다).
+
+    offset_frac: 장면 검사 값 (정면 |offset|/W, 측면 부호 있는 offset/span). frontal_offset_frac_W 는
+    정면일 때만 같은 값, 측면이면 None.
+    """
+    return {"status": status, "reason": reason, "view": view, "face_id": face_id, "image_sha256": sha,
+            "size": size, "faces_found": faces_found,
+            "frontal_offset_frac_W": offset if view == FRONT else None,
+            "offset_frac": offset, "W": W,
             "regions": region_checks, "written": written,
             "dir": str(folder) if folder is not None else None,
             "image_path": str(Path(folder) / IMAGE_FILE) if folder is not None else None,
             "landmarks_path": str(Path(folder) / LANDMARKS_FILE) if folder is not None else None}
 
 
-def _prepare(image_path, reg, detector, config, visible_changes):
-    """검사만 한다 (아무것도 쓰지 않는다). -> (결과 dict, 정사각형 이미지 또는 None, 랜드마크 또는 None)."""
+def check_landmarks(lm, view, config, visible_changes=None):
+    """이미 찾은 랜드마크 한 벌의 장면 검사 + 부위 면적 검사 (intake --check 와 _prepare 가 같이 쓴다).
+
+    -> {"reason": None | 'not_frontal' | 'not_profile' | 'wrong_direction', "offset_frac": float, "W": float,
+        "regions": {vc id: regions.check_region 결과} | None (거절이거나 visible_changes 가 없으면 None)}
+    """
+    _check_view(view)
+    lm = np.asarray(lm, dtype=np.float64)
     size = int(config["face_input_size"])
-    # 1. 등록 확인: 원본 파일 바이트의 해시 (등록부가 파일 해시를 저장하므로)
+    reason, off = view_check(lm, view, config)
+    W = regions.face_width(lm, view)
+    checks = None
+    if reason is None and visible_changes:
+        # 부위 면적 검사 (얼굴 전체를 거절하지 않고, 변화별로 표시만 한다). 측면은 넓힌 부위로 잰다
+        widen = config.get("profile_widen_frac_of_W") if view == PROFILE else None
+        checks = regions.check_face_regions(visible_changes, lm, size, view, widen)
+    return {"reason": reason, "offset_frac": off, "W": W, "regions": checks}
+
+
+def _prepare(image_path, reg, detector, config, visible_changes, view=FRONT):
+    """검사만 한다 (아무것도 쓰지 않는다). -> (결과 dict, 정사각형 이미지 또는 None, 랜드마크 또는 None)."""
+    _check_view(view)
+    size = int(config["face_input_size"])
+    # 1. 등록 확인: 원본 파일 바이트의 해시가 승인된 얼굴의 "이 장면" 해시와 같아야 한다
     sha = registry.sha256_of_file(image_path)
-    entry = registry.registered_face(reg, sha)
-    if entry is None:
-        return _result(REJECTED, NOT_REGISTERED, sha=sha, size=size), None, None
-    face_id = entry["id"]
+    hit = registry.registered_view(reg, sha)
+    if hit is None or hit[1] != view:
+        # 다른 장면의 그림 (예: 정면 그림을 측면으로 줌) 도 이 장면에는 등록되지 않은 것으로 본다
+        return _result(REJECTED, NOT_REGISTERED, sha=sha, size=size, view=view), None, None
+    face_id = hit[0]["id"]
     # 2. 가운데 정사각형 + 크기 맞추기
     sq = square_image(read_rgb(image_path), size)
     # 3. 얼굴 찾기
     found = [_as_landmarks(a) for a in (detector(sq) or [])]
     if len(found) == 0:
-        return _result(REJECTED, NO_FACE, face_id, sha, size, 0), sq, None
+        return _result(REJECTED, NO_FACE, face_id, sha, size, 0, view=view), sq, None
     if len(found) > 1:
-        return _result(REJECTED, MULTIPLE_FACES, face_id, sha, size, len(found)), sq, None
+        return _result(REJECTED, MULTIPLE_FACES, face_id, sha, size, len(found), view=view), sq, None
     lm = found[0]
-    # 4. 정면 검사
-    off = frontal_offset_frac_W(lm)
-    W = regions.face_width(lm)
-    if off > float(config["frontal_limit_frac_W"]):
-        return _result(REJECTED, NOT_FRONTAL, face_id, sha, size, 1, off, W), sq, lm
-    # 5. 부위 면적 검사 (얼굴 전체를 거절하지 않고, 변화별로 표시만 한다)
-    checks = regions.check_face_regions(visible_changes, lm, size) if visible_changes else None
-    return _result(OK, None, face_id, sha, size, 1, off, W, checks), sq, lm
+    # 4. 장면 검사 (정면이면 정면인지, 측면이면 오른쪽을 향한 측면인지) + 5. 부위 면적
+    chk = check_landmarks(lm, view, config, visible_changes)
+    if chk["reason"] is not None:
+        return _result(REJECTED, chk["reason"], face_id, sha, size, 1, chk["offset_frac"], chk["W"],
+                       view=view), sq, lm
+    return _result(OK, None, face_id, sha, size, 1, chk["offset_frac"], chk["W"], chk["regions"],
+                   view=view), sq, lm
 
 
-def check_face_input(image_path, reg, detector, config, visible_changes=None):
-    """검사만 하는 경로 (intake --check 용): 등록, 검출, 정면, 부위 면적. 파일을 쓰지 않는다."""
-    res, _, _ = _prepare(image_path, reg, detector, config, visible_changes)
+def check_face_input(image_path, reg, detector, config, visible_changes=None, view=FRONT):
+    """검사만 하는 경로: 등록(이 장면), 검출, 장면 검사, 부위 면적. 파일을 쓰지 않는다."""
+    res, _, _ = _prepare(image_path, reg, detector, config, visible_changes, view)
     return res
 
 
@@ -151,51 +237,56 @@ def _png_bytes(img):
     return buf.getvalue()
 
 
-def make_face_input(image_path, reg, detector, config, root=None, visible_changes=None):
-    """얼굴 입력을 만든다. 통과하면 face_inputs/<face id>/ 에 저장하고, 거절이면 아무것도 쓰지 않는다.
+def make_face_input(image_path, reg, detector, config, root=None, visible_changes=None, view=FRONT):
+    """장면 하나의 얼굴 입력을 만든다. 통과하면 face_inputs/<face id>/<view>/ 에 저장하고,
+    거절이면 아무것도 쓰지 않는다.
 
     reg: registry.validate_registry / load_registry 결과. config: config.load_settings 결과.
-    -> _result 모양의 dict: status "ok" | "rejected", reason None | 코드, face_id, image_sha256, size,
-       faces_found, frontal_offset_frac_W, W, regions ({vc id: regions.check_region 결과} 또는 None),
-       written, dir, image_path, landmarks_path.
+    -> _result 모양의 dict: status "ok" | "rejected", reason None | 코드, view, face_id, image_sha256, size,
+       faces_found, frontal_offset_frac_W (정면만), offset_frac, W,
+       regions ({vc id: regions.check_region 결과} 또는 None), written, dir, image_path, landmarks_path.
     """
-    res, sq, lm = _prepare(image_path, reg, detector, config, visible_changes)
+    res, sq, lm = _prepare(image_path, reg, detector, config, visible_changes, view)
     if res["status"] != OK:
         return res
-    folder = paths.face_input_dir(res["face_id"], root)
+    folder = paths.face_input_dir(res["face_id"], view, root)
     folder.mkdir(parents=True, exist_ok=True)
     # 이미지 (PNG), 랜드마크 (JSON, 픽셀 좌표), 메타 정보를 저장한다
     _atomic_write_bytes(folder / IMAGE_FILE, _png_bytes(sq))
     _atomic_write_bytes(folder / LANDMARKS_FILE, json.dumps(
         {"count": LANDMARK_COUNT, "size": res["size"], "landmarks": lm.tolist()}).encode("utf-8"))
-    meta = {"format_version": FORMAT_VERSION, "face_id": res["face_id"], "image_sha256": res["image_sha256"],
-            "source_file": Path(image_path).name, "size": res["size"], "W": res["W"],
-            "frontal_offset_frac_W": res["frontal_offset_frac_W"], "regions": res["regions"]}
+    meta = {"format_version": FORMAT_VERSION, "face_id": res["face_id"], "view": view,
+            "image_sha256": res["image_sha256"], "source_file": Path(image_path).name, "size": res["size"],
+            "W": res["W"], "frontal_offset_frac_W": res["frontal_offset_frac_W"],
+            "offset_frac": res["offset_frac"], "regions": res["regions"]}
     _atomic_write_bytes(folder / META_FILE, json.dumps(meta, indent=2).encode("utf-8"))
     out = _result(OK, None, res["face_id"], res["image_sha256"], res["size"], 1,
-                  res["frontal_offset_frac_W"], res["W"], res["regions"], True, folder)
+                  res["offset_frac"], res["W"], res["regions"], True, folder, view)
     return out
 
 
-def face_input_exists(face_id, root=None):
-    folder = paths.face_input_dir(face_id, root)
+def face_input_exists(face_id, root=None, view=FRONT):
+    """이 얼굴의 이 장면 얼굴 입력(이미지 + 랜드마크)이 있는지."""
+    _check_view(view)
+    folder = paths.face_input_dir(face_id, view, root)
     return (folder / IMAGE_FILE).is_file() and (folder / LANDMARKS_FILE).is_file()
 
 
-def load_face_input(face_id, root=None):
-    """저장된 얼굴 입력을 읽는다. 없으면 FileNotFoundError.
+def load_face_input(face_id, root=None, view=FRONT):
+    """저장된 얼굴 입력 (장면 하나) 을 읽는다. 없으면 FileNotFoundError.
 
-    -> {"face_id", "image": 크기 x 크기 x 3 uint8 RGB, "landmarks": (478, 2) float64,
+    -> {"face_id", "view", "image": 크기 x 크기 x 3 uint8 RGB, "landmarks": (478, 2) float64,
         "size": int, "meta": dict, "dir", "image_path", "landmarks_path"}
     """
-    folder = paths.face_input_dir(face_id, root)
+    _check_view(view)
+    folder = paths.face_input_dir(face_id, view, root)
     img_p, lm_p, meta_p = folder / IMAGE_FILE, folder / LANDMARKS_FILE, folder / META_FILE
     if not img_p.is_file() or not lm_p.is_file():
-        raise FileNotFoundError("no face input for %s in %s" % (face_id, folder))
+        raise FileNotFoundError("no %s face input for %s in %s" % (view, face_id, folder))
     img = read_rgb(img_p)
     lm = _as_landmarks(json.loads(lm_p.read_text(encoding="utf-8"))["landmarks"])
     meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
-    return {"face_id": face_id, "image": img, "landmarks": lm, "size": int(img.shape[0]), "meta": meta,
+    return {"face_id": face_id, "view": view, "image": img, "landmarks": lm, "size": int(img.shape[0]), "meta": meta,
             "dir": str(folder), "image_path": str(img_p), "landmarks_path": str(lm_p)}
 
 

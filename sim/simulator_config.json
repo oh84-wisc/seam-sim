@@ -18,5 +18,14 @@
   "base_seed": 2101,
   "_base_seed_note": "Seed for seeded methods; a retry uses base_seed + 1 (F0 edit seeds started at 2101).",
   "shuffle_seed": 20261117,
-  "_shuffle_note": "Seed for the blind rating order; saved in the ratings file."
+  "_shuffle_note": "Seed for the blind rating order; saved in the ratings file.",
+  "tuning_face": "face-05",
+  "_tuning_face_note": "The rated sample face every cell's edit prompts are tuned on (all five treatments fit it). Owner decision 2026-11-18 (ADR-0001 amended); tune and measure use this value, never a hard-coded id.",
+  "profile_limit_frac": 0.6,
+  "_profile_limit_note": "Profile view check: offset = x(nose tip 1) - mid(x234, x454), divided by the profile face width W (see _profile_W_note); offset/W >= this limit is a profile facing the right edge, offset < 0 with |offset|/W >= limit is wrong_direction, otherwise not_profile. Set in T12: measured on 2026-11-19 with the local MediaPipe detector on the three profiles after intake normalisation: face-02-90 0.731, face-05-90 0.755, face-06-90 0.731 (smallest 0.731). 0.6 leaves a margin of about 0.13 below the smallest (about 18%), so a slightly less turned regenerated profile still passes (an earlier face-02 profile try measured 0.686), while a three-quarter view is rejected (the face-02 45-degree side test measured 0.267).",
+  "profile_seed_offset": 1000,
+  "_profile_seed_note": "Profile seed = base_seed + profile_seed_offset (3101); its one retry after a drift failure = that + 1 (3102). The front keeps base_seed (2101) and base_seed + 1. The offset keeps the two views' seeds apart.",
+  "profile_widen_frac_of_W": 0.06,
+  "_profile_widen_note": "DRAFT, UNVERIFIED. The profile region mask is widened toward the right edge (the facing side) by this fraction x W (profile W, see _profile_W_note), clipped to the image, so a higher nose bridge or fuller lips that moves the outline into the background stays inside the region. Check on the profile overlays (T12 / owner).",
+  "_profile_W_note": "UNVERIFIED technical choice (T3): on a profile, landmarks 234 and 454 nearly overlap, so |x454 - x234| is not a stable face width. On a profile, W = the horizontal span of all 478 landmarks (max x - min x). It is used for the profile check, D, the colour ring, the widening and method A on profiles. The front W is unchanged. T12 checks this on the three real profiles; the definition is also recorded in simulator/face_input.py (T3)."
 }

@@ -7,7 +7,11 @@
     m.close()
 
 generate 의 약속:
-- face_input = {"image": HxWx3 uint8 RGB, "landmarks": (478, 2) float, 그 이미지의 픽셀 좌표, ...}.
+- face_input = {"image": HxWx3 uint8 RGB, "landmarks": (478, 2) float, 그 이미지의 픽셀 좌표,
+  "view": "front" | "profile" (없으면 "front"), ...}.
+  부위 마스크는 Method.region_mask(face_input, visible_change) 로 만든다: 장면(view)에 맞는 부위
+  (정면 region / 측면 profile_region) 와 그 장면의 W 를 쓴다. 측면 부위는 설정의 profile_widen_frac_of_W 만큼
+  오른쪽(얼굴이 향한 쪽)으로 넓힌다 (regions.view_mask 와 똑같은 마스크).
   이미지 크기는 방법의 작업 크기(entry["working_size"])다. 크기 바꾸기(원래 크기 -> 작업 크기 -> 원래 크기)는
   러너(T7)가 한다. AI 방법은 작업 크기 이미지를 받는다. 방법 A 는 working_size 가 얼굴 입력 크기(1024)와
   같으므로 실제로는 원래 크기 그대로 받는다 (방법 A 는 어떤 크기든 받은 크기 그대로 처리한다).
@@ -42,6 +46,56 @@ class UnknownRunner(MethodError):
     """runner 이름으로 방법 클래스를 찾을 수 없다."""
 
 
+FRONT = "front"
+PROFILE = "profile"
+VIEWS = (FRONT, PROFILE)   # 장면 이름 (regions.VIEWS 와 같다)
+
+
+def face_input_view(face_input):
+    """얼굴 입력의 장면. "view" 키가 없으면 "front" (예전 얼굴 입력과 테스트가 그대로 동작하게)."""
+    return face_input.get("view") or FRONT
+
+
+def profile_widen_frac(settings):
+    """측면 부위를 넓힐 비율 = 설정(simulator_config.json)의 profile_widen_frac_of_W.
+
+    방법이 받은 settings 에 있으면 그 값을 쓴다 (러너와 worker 는 같은 설정을 넘긴다).
+    없으면 D_frac_of_W 처럼 저장소의 simulator_config.json 에서 읽는다. 코드 안에 숫자를 두지 않는다.
+    """
+    v = (settings or {}).get("profile_widen_frac_of_W")
+    if v is None:
+        from .. import config
+        v = config.load_settings()["profile_widen_frac_of_W"]
+    return float(v)
+
+
+def view_region_mask(face_input, visible_change, settings=None):
+    """얼굴 입력 이미지 크기의 장면별 부위 마스크 (bool HxW, D 만큼 넓히기 전).
+
+    정면: region 그대로 (예전과 똑같다). 측면: profile_region 을 profile_widen_frac_of_W x W 만큼 오른쪽으로 넓힌 것.
+    = regions.view_mask(vc, 랜드마크, 이미지 크기, 장면, 넓히기 비율).
+    """
+    from .. import regions
+    view = face_input_view(face_input)
+    img = np.asarray(face_input["image"])
+    lm = np.asarray(face_input["landmarks"], dtype=np.float64)
+    widen = profile_widen_frac(settings) if view == PROFILE else None
+    return regions.view_mask(visible_change, lm, img.shape[:2], view, widen)
+
+
+def view_face_width(face_input):
+    """장면별 얼굴 너비 W (정면: |x454 - x234|, 측면: 478 점의 가로 폭)."""
+    from .. import regions
+    return regions.face_width(np.asarray(face_input["landmarks"], dtype=np.float64), face_input_view(face_input))
+
+
+def view_geometry(face_input, visible_change, settings=None):
+    """장면별 부위 + 장면별 W 로 만든 합성 기하 (compose.Geometry). D = D_frac_of_W x 그 장면의 W."""
+    from .. import compose
+    region = view_region_mask(face_input, visible_change, settings)
+    return compose.build_geometry(region, view_face_width(face_input), (settings or {}).get("D_frac_of_W"))
+
+
 class Method:
     """모든 방법의 기본 클래스. 하위 클래스는 generate 를 꼭, prepare 는 필요하면 고친다."""
 
@@ -60,6 +114,14 @@ class Method:
     def generate(self, face_input, visible_change_id, visible_change, edit_prompt, seed):
         """-> 받은 이미지와 같은 크기의 HxWx3 uint8 raw 이미지."""
         raise NotImplementedError
+
+    def region_mask(self, face_input, visible_change):
+        """이 얼굴 입력(장면 포함) 위의 부위 마스크 (bool HxW). AI 방법은 이 마스크를 모델에 넘긴다."""
+        return view_region_mask(face_input, visible_change, self.settings)
+
+    def geometry(self, face_input, visible_change):
+        """이 얼굴 입력의 합성 기하 (장면별 부위와 W, D = 설정의 D_frac_of_W x W)."""
+        return view_geometry(face_input, visible_change, self.settings)
 
     # 메모리 측정 고리: GPU 메모리를 따로 잴 수 있는 방법만 고친다. 기본은 측정 안 함(None).
     def memory_begin(self):

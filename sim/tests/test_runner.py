@@ -1,4 +1,4 @@
-"""T7 테스트: 셀(고정, 새 버전), 예시 그림 기록(manifest), 러너(연습 실행, 일괄 실행).
+"""T7 테스트: 셀(고정, 새 버전), 예시 그림 기록(manifest), 러너(일괄 실행). 두 장면 판 (simulator v2, T5).
 
 모든 이미지, 랜드마크, 등록부, 설정은 가상(FICTIONAL)이다: 실제 얼굴도, 샘플 얼굴도 아니다.
 모델을 읽지 않는다. 방법은 테스트 대역(fake)만 쓰고, 설정과 데이터는 임시 폴더에만 쓴다.
@@ -18,11 +18,16 @@ from sim_support import FICTIONAL, SIM_DIR, copy_config_dir, synthetic_image
 import numpy as np
 from PIL import Image
 
-from simulator import cells, compose, config, face_input, labels, manifest, paths, regions, registry, runner
+from simulator import cells, compose, config, face_input, fixture, labels, manifest, paths, regions, registry, runner
+from simulator.methods import base
 
 VCS = config.load_visible_changes()
 STRINGS = config.load_strings()
 TEST_BASE_SEED = 987654321   # 큰 시드: 무작위 id 에 우연히 들어갈 일이 없다
+SETTINGS = config.load_settings()
+PROFILE_SEED = TEST_BASE_SEED + SETTINGS["profile_seed_offset"]   # 측면 시드
+VIEWS = ("front", "profile")
+PROFILE_LM = fixture.fixture_profile_landmarks(VCS)   # 가상 측면 랜드마크 (FICTIONAL): 측면 부위가 범위 안
 
 # ---------------- 저장소 안에 아무것도 쓰지 않는지 보기 ----------------
 def repo_snapshot():
@@ -68,7 +73,8 @@ FAKE_METHODS = {
                      seeded=False, deterministic=True),
     "FRAISE": dict(FAKE_BASE, runner="simulator.methods.fake:FakeRaise", fake_fail_calls=[1]),
     "FOFF": dict(FAKE_BASE, runner="simulator.methods.fake:FakeWholeChange", run_locally=False),
-    "WEXIT": dict(WORKER_BASE, runner="simulator.methods.fake:FakeExit", fake_fail_calls=[2], fake_exit_code=7),
+    # 짝마다 두 번 부른다 (정면, 측면): 세 번째 작업 = 두 번째 짝(face-b)의 정면에서 worker 가 끝난다
+    "WEXIT": dict(WORKER_BASE, runner="simulator.methods.fake:FakeExit", fake_fail_calls=[3], fake_exit_code=7),
     "WWHOLE": dict(WORKER_BASE, runner="simulator.methods.fake:FakeWholeChange"),
 }
 CELL_PLAN = [("P-03", m) for m in FAKE_METHODS] + [("P-06", "FW"), ("P-01", "FW"), ("P-07", "FW")]
@@ -112,8 +118,12 @@ def traits(**confirmed):
 
 def fictional_face(fid, n, role="rated", status="approved", **confirmed):
     approved = status == "approved"
-    return {"id": fid, "file": fid + ".png", "role": role, "source": "FICTIONAL test", "generated_on": None,
-            "face_prompt": FICTIONAL, "follow_ups": [], "image_sha256": "%064x" % n,
+    # 두 장면 모양 (정면 해시 n, 측면 해시 n + 1000)
+    views = {"front": {"file": fid + ".png", "generated_on": None, "face_prompt": FICTIONAL, "follow_ups": [],
+                       "image_sha256": "%064x" % n},
+             "profile": {"file": fid + "-90.png", "generated_on": None, "face_prompt": FICTIONAL, "follow_ups": [],
+                         "image_sha256": "%064x" % (n + 1000), "made_from": fid + ".png"}}
+    return {"id": fid, "role": role, "source": "FICTIONAL test", "views": views,
             "owner_checks": {"adult_looking": approved or None, "not_real_person": approved or None},
             "status": status, "note": "", "traits": traits(**confirmed)}
 
@@ -125,19 +135,22 @@ FACES = [
     fictional_face("face-c", 3, status="rejected", **ALL_FITS),               # 승인 안 됨
     fictional_face("face-d", 4, **ALL_FITS),                                   # 얼굴 입력 없음
     fictional_face("face-e", 5, lips="thin"),                                  # P-03 fits, P-06 확인 전
-    fictional_face("face-p", 6, role="practice", lips="full"),                # 연습 얼굴 (P-03 does not fit)
 ]
-WITH_INPUT = ("face-a", "face-b", "face-c", "face-e", "face-p")
+# (연습 얼굴 face-p 는 simulator v2 에서 없어졌다: 등록부에 연습 역할이 없다)
+WITH_INPUT = ("face-a", "face-b", "face-c", "face-e")
 
 
 def write_face_input(root, fid, seed):
-    """얼굴 입력 파일을 face_input 모듈과 같은 모양으로 쓴다 (가상 이미지 + stub 랜드마크)."""
-    d = paths.face_input_dir(fid, root)
-    d.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(synthetic_image(1024, 1024, seed=seed)).save(d / face_input.IMAGE_FILE, compress_level=1)
-    lm = face_stub_landmarks()
-    (d / face_input.LANDMARKS_FILE).write_text(json.dumps({"count": 478, "size": 1024, "landmarks": lm.tolist()}))
-    (d / face_input.META_FILE).write_text(json.dumps({"face_id": fid, "note": FICTIONAL}))
+    """두 장면의 얼굴 입력 파일을 face_input 모듈과 같은 모양으로 쓴다 (가상 이미지 + stub 랜드마크).
+    정면은 face_stub_landmarks, 측면은 fixture 의 가상 측면 랜드마크."""
+    for k, (view, lm) in enumerate((("front", face_stub_landmarks()), ("profile", PROFILE_LM))):
+        d = paths.face_input_dir(fid, view, root)
+        d.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(synthetic_image(1024, 1024, seed=seed + 100 * k)).save(d / face_input.IMAGE_FILE,
+                                                                               compress_level=1)
+        (d / face_input.LANDMARKS_FILE).write_text(
+            json.dumps({"count": 478, "size": 1024, "landmarks": np.asarray(lm).tolist()}))
+        (d / face_input.META_FILE).write_text(json.dumps({"face_id": fid, "view": view, "note": FICTIONAL}))
 
 
 def low_swap():
@@ -188,9 +201,6 @@ class Env:
     def batch(self, cell_ids=None, **extra):
         return runner.run_batch(cell_ids, **self.kwargs(**extra))
 
-    def practice(self, cell_ids=None, **extra):
-        return runner.run_practice(cell_ids, **self.kwargs(**extra))
-
     def records(self, **where):
         return manifest.query(manifest.load(self.root), **where)
 
@@ -202,10 +212,14 @@ def read_png(path):
     return np.asarray(Image.open(path).convert("RGB"))
 
 
-def geometry_for(vc_id, fid, root):
-    fi = face_input.load_face_input(fid, root)
-    region = regions.region_mask(VCS[vc_id]["region"], fi["landmarks"], (1024, 1024))
-    return fi, compose.build_geometry(region, regions.face_width(fi["landmarks"]), 0.05)
+def geometry_for(vc_id, fid, root, view="front"):
+    fi = face_input.load_face_input(fid, root, view=view)
+    return fi, base.view_geometry(fi, VCS[vc_id], dict(SETTINGS, D_frac_of_W=0.05))
+
+
+def image_files(folder):
+    """그림 폴더 아래 모든 png (장면 폴더 포함), 폴더 기준 상대 경로."""
+    return sorted(p.relative_to(folder).as_posix() for p in Path(folder).rglob("*.png")) if Path(folder).exists() else []
 
 
 # ---------------- 셀 ----------------
@@ -280,7 +294,7 @@ class BatchOnceTest(unittest.TestCase):
                            ("face-e", "P-03.FW2")])
         self.assertEqual(pairs, expected)                      # 하나의 짝에 기록 하나
         self.assertEqual(len(self.ok), len(expected))
-        self.assertTrue(all(r["kind"] == "rated" for r in self.doc["records"]))
+        self.assertTrue(all(r["kind"] == "final" for r in self.doc["records"]))
         faces = {r["face_id"] for r in self.doc["records"]}
         self.assertNotIn("face-p", faces)                      # 연습 얼굴은 절대 아님
         self.assertNotIn("face-c", faces)                      # 승인 안 된 얼굴
@@ -294,47 +308,50 @@ class BatchOnceTest(unittest.TestCase):
 
     def test_ac_a9_whole_image_fake_unchanged_beyond_dilated_region(self):
         for r in self.ok:
-            fi, geo = geometry_for(r["visible_change"], r["face_id"], self.env.root)
-            ill = read_png(manifest.file_path(r, "illustration", self.env.root))[:1024]
-            self.assertTrue(np.array_equal(ill[geo.outside], fi["image"][geo.outside]), r["id"])
-            self.assertGreater(r["change_inside_mean"], 10)    # 부위 안은 바뀌었다
-            self.assertEqual(r["drift_outside_mean"], 0.0)
+            for view in VIEWS:   # 두 장면 모두
+                fi, geo = geometry_for(r["visible_change"], r["face_id"], self.env.root, view)
+                ill = read_png(manifest.file_path(r, "illustration", self.env.root, view))[:1024]
+                self.assertTrue(np.array_equal(ill[geo.outside], fi["image"][geo.outside]), (r["id"], view))
+                self.assertGreater(r["views"][view]["change_inside_mean"], 10)    # 부위 안은 바뀌었다
+                self.assertEqual(r["views"][view]["drift_outside_mean"], 0.0)
 
     def test_ac_a10_label_strips_and_same_size(self):
         font = labels.load_font()
         strips = {k: labels.make_strip(1024, labels.label_lines(k, STRINGS), font=font)
                   for k in ("result", "original", "overlay")}
         for r in self.ok:
-            fi = face_input.load_face_input(r["face_id"], self.env.root)
-            ill = read_png(manifest.file_path(r, "illustration", self.env.root))
-            orig = read_png(manifest.file_path(r, "original", self.env.root))
-            over = read_png(manifest.file_path(r, "overlay", self.env.root))
-            self.assertEqual(ill.shape, (1024 + labels.STRIP_H, 1024, 3))
-            self.assertEqual(orig.shape, ill.shape)
-            self.assertEqual(over.shape, ill.shape)
-            self.assertTrue(np.array_equal(ill[1024:], strips["result"]))
-            self.assertTrue(np.array_equal(orig[1024:], strips["original"]))
-            self.assertTrue(np.array_equal(over[1024:], strips["overlay"]))
-            self.assertTrue(np.array_equal(orig[:1024], fi["image"]))   # 원본은 그대로
-            self.assertFalse(np.array_equal(over[:1024], fi["image"]))  # 윤곽선이 그려졌다
+            for view in VIEWS:   # 두 장면 모두
+                fi = face_input.load_face_input(r["face_id"], self.env.root, view=view)
+                ill = read_png(manifest.file_path(r, "illustration", self.env.root, view))
+                orig = read_png(manifest.file_path(r, "original", self.env.root, view))
+                over = read_png(manifest.file_path(r, "overlay", self.env.root, view))
+                self.assertEqual(ill.shape, (1024 + labels.STRIP_H, 1024, 3))
+                self.assertEqual(orig.shape, ill.shape)
+                self.assertEqual(over.shape, ill.shape)
+                self.assertTrue(np.array_equal(ill[1024:], strips["result"]))
+                self.assertTrue(np.array_equal(orig[1024:], strips["original"]))
+                self.assertTrue(np.array_equal(over[1024:], strips["overlay"]))
+                self.assertTrue(np.array_equal(orig[:1024], fi["image"]))   # 원본은 그대로
+                self.assertFalse(np.array_equal(over[:1024], fi["image"]))  # 윤곽선이 그려졌다
 
     def test_ac_a13_rerun_skips_ok_pairs(self):
         before = (paths.manifest_path(self.env.root).read_bytes(),
-                  sorted(os.listdir(paths.illustrations_dir(self.env.root))))
+                  image_files(paths.illustrations_dir(self.env.root)))
         s = self.env.batch()
         self.assertEqual((s["ran"], s["records"]), (0, []))
         self.assertEqual(sum(1 for x in s["skipped"] if x["reason"] == "done"), 7)
         after = (paths.manifest_path(self.env.root).read_bytes(),
-                 sorted(os.listdir(paths.illustrations_dir(self.env.root))))
+                 image_files(paths.illustrations_dir(self.env.root)))
         self.assertEqual(before, after)
 
     def test_ac_a13_two_methods_each_prepared_once_and_grouped(self):
         for mid, n in (("FW", 4), ("FW2", 3)):
             info = self.summary["methods"][mid]
             self.assertEqual((info["starts"], info["pairs"]), (1, n))
-            notes = [r["notes"] for r in self.doc["records"] if r["method"] == mid]
+            notes = [r["views"][v]["notes"] for r in self.doc["records"] if r["method"] == mid for v in VIEWS]
             self.assertEqual({x["prepare_calls"] for x in notes}, {1})
-            self.assertEqual(sorted(x["calls"] for x in notes), list(range(1, n + 1)))   # 같은 준비된 객체
+            # 짝마다 두 번 (정면, 측면) 불렸다: 같은 준비된 객체
+            self.assertEqual(sorted(x["calls"] for x in notes), list(range(1, 2 * n + 1)))
         order = [r["method"] for r in self.doc["records"]]
         self.assertEqual(order, sorted(order, key=["FW", "FW2"].index))   # 방법별로 묶여 있다
 
@@ -343,31 +360,41 @@ class BatchOnceTest(unittest.TestCase):
         self.assertEqual(len(set(ids)), len(ids))
         for r in self.doc["records"]:
             self.assertRegex(r["id"], r"^[0-9a-f]{16}$")
-            for secret in (r["method"], r["cell"], str(r["seed"]), "v%d" % r["cell_version"]):
+            for secret in (r["method"], r["cell"], str(r["views"]["front"]["seed"]),
+                           str(r["views"]["profile"]["seed"]), "v%d" % r["cell_version"], "front", "profile"):
                 self.assertNotIn(secret.lower(), r["id"])
-            for k in manifest.FILE_KINDS:   # 파일 이름은 id 만
-                self.assertEqual(Path(r["files"][k]).name, r["id"] + ".png")
-        self.assertEqual({r["seed"] for r in self.doc["records"]}, {TEST_BASE_SEED})
+            for v in VIEWS:
+                for k in manifest.FILE_KINDS:   # 파일 이름은 id 만
+                    self.assertEqual(Path(r["views"][v]["files"][k]).name, r["id"] + ".png")
+        # 장면마다 자기 시드: 정면 base_seed, 측면 base_seed + profile_seed_offset
+        self.assertEqual({r["views"]["front"]["seed"] for r in self.doc["records"]}, {TEST_BASE_SEED})
+        self.assertEqual({r["views"]["profile"]["seed"] for r in self.doc["records"]}, {PROFILE_SEED})
 
     def test_every_record_has_all_fields_and_files_stay_under_root(self):
-        spec_fields = {"id", "face_id", "visible_change", "method", "cell_version", "seed", "kind", "status",
-                       "reason", "change_inside_mean", "drift_outside_mean", "gen_seconds", "peak_rss_mb",
-                       "gpu_mem_peak_mb", "created_at", "files"}
+        spec_fields = {"id", "face_id", "visible_change", "method", "cell_version", "kind", "status",
+                       "reason", "created_at", "views"}
+        view_fields = {"seed", "change_inside_mean", "drift_outside_mean", "gen_seconds", "peak_rss_mb",
+                       "gpu_mem_peak_mb", "files"}
         root = self.env.root.resolve()
         for r in self.doc["records"]:
             self.assertEqual(set(r), set(manifest.RECORD_FIELDS))
             self.assertTrue(spec_fields <= set(r))
             self.assertIsNone(r["reason"])
-            self.assertIsInstance(r["gen_seconds"], float)
-            self.assertEqual(r["attempts"], 1)
-            for k in manifest.FILE_KINDS:
-                p = manifest.file_path(r, k, self.env.root).resolve()
-                self.assertTrue(p.is_file())
-                self.assertTrue(str(p).startswith(str(root) + os.sep))
-        # 데이터 루트에 남은 그림 파일 = ok 기록의 파일뿐
+            self.assertEqual(set(r["views"]), set(VIEWS))
+            for v in VIEWS:
+                vr = r["views"][v]
+                self.assertEqual(set(vr), set(manifest.VIEW_FIELDS))
+                self.assertTrue(view_fields <= set(vr))
+                self.assertIsInstance(vr["gen_seconds"], float)
+                self.assertEqual(vr["attempts"], 1)
+                for k in manifest.FILE_KINDS:
+                    p = manifest.file_path(r, k, self.env.root, v).resolve()
+                    self.assertTrue(p.is_file())
+                    self.assertTrue(str(p).startswith(str(root) + os.sep))
+        # 데이터 루트에 남은 그림 파일 = ok 기록의 파일뿐 (장면마다 한 장)
         for folder in (paths.illustrations_dir(self.env.root), paths.originals_dir(self.env.root),
                        paths.overlays_dir(self.env.root)):
-            self.assertEqual(sorted(os.listdir(folder)), sorted(r["id"] + ".png" for r in self.ok))
+            self.assertEqual(image_files(folder), sorted("%s/%s.png" % (v, r["id"]) for r in self.ok for v in VIEWS))
         self.assertFalse((self.env.root / ".worker_tmp").exists())
 
 
@@ -382,6 +409,7 @@ class EnvCase(unittest.TestCase):
 
 class FreezeAndPracticeTest(EnvCase):
     def test_ac_a6_batch_refuses_unfrozen_cell_practice_runs_it(self):
+        # 일괄 실행이 고정 전 셀을 거절하는 부분만 남긴다 (연습 실행은 없어졌다; 조율 tune 은 T5)
         with self.assertRaises(runner.UnfrozenCellError) as cm:
             self.env.batch(["P-03.FW"])
         self.assertEqual(cm.exception.error_key, "error.E_UNFROZEN_CELL")
@@ -389,33 +417,6 @@ class FreezeAndPracticeTest(EnvCase):
         for lang in ("ko", "en"):
             self.assertTrue(STRINGS[lang].get(cm.exception.error_key))
         self.assertFalse(paths.manifest_path(self.env.root).exists())   # 아무것도 만들지 않았다
-        s = self.env.practice(["P-03.FW"])
-        recs = self.env.records()
-        self.assertEqual(len(recs), 1)
-        self.assertEqual((recs[0]["face_id"], recs[0]["kind"], recs[0]["status"]), ("face-p", "practice", "ok"))
-        self.assertEqual(recs[0]["edit_prompt"], PROMPT)
-        self.assertEqual(s["kind"], "practice")
-        # 연습 기록은 일괄 실행과 섞이지 않는다
-        self.env.freeze("P-03.FW")
-        self.env.batch(["P-03.FW"])
-        self.assertEqual(len(self.env.records(kind="rated")), 3)
-        self.assertEqual(len(self.env.records(kind="practice")), 1)
-
-    def test_practice_rerun_replaces_its_record(self):
-        self.env.practice(["P-03.FW"])
-        first = self.env.records()[0]
-        cells.change_prompt("P-03.FW", "FICTIONAL tuned prompt", path=self.env.cells_path)
-        self.env.practice(["P-03.FW"])
-        recs = self.env.records()
-        self.assertEqual(len(recs), 1)
-        self.assertNotEqual(recs[0]["id"], first["id"])
-        self.assertEqual(recs[0]["edit_prompt"], "FICTIONAL tuned prompt")
-        self.assertFalse(manifest.file_path(first, "illustration", self.env.root).exists())
-
-    def test_practice_needs_a_practice_face(self):
-        reg = registry.validate_registry({"faces_folder": "sim/data/faces", "faces": FACES[:2]})
-        with self.assertRaises(runner.NoPracticeFaceError):
-            self.env.practice(["P-03.FW"], registry_doc=reg)
 
     def test_unknown_cell_is_refused(self):
         with self.assertRaises(runner.UnknownCellError):
@@ -437,9 +438,9 @@ class FreezeAndPracticeTest(EnvCase):
         self.assertEqual(len(recs), 6)
         for r in recs:
             if r["id"] in old_ids:
-                self.assertEqual((r["cell_version"], r["edit_prompt"]), (1, PROMPT))
+                self.assertEqual((r["cell_version"], r["views"]["front"]["edit_prompt"]), (1, PROMPT))
             else:
-                self.assertEqual((r["cell_version"], r["edit_prompt"]), (2, "FICTIONAL prompt v2"))
+                self.assertEqual((r["cell_version"], r["views"]["front"]["edit_prompt"]), (2, "FICTIONAL prompt v2"))
         self.assertEqual(len([r for r in recs if r["cell_version"] == 1]), 3)
 
     def test_run_locally_false_is_skipped(self):
@@ -453,9 +454,9 @@ class FreezeAndPracticeTest(EnvCase):
 # ---------------- 드리프트, 오류 ----------------
 class DriftAndErrorTest(EnvCase):
     def assert_no_showable_image(self, r):
-        self.assertEqual(r["files"], {"illustration": None, "original": None, "overlay": None})
-        d = paths.illustrations_dir(self.env.root)
-        self.assertFalse(d.exists() and any(d.iterdir()))
+        for v in VIEWS:
+            self.assertEqual(r["views"][v]["files"], {"illustration": None, "original": None, "overlay": None})
+        self.assertEqual(image_files(paths.illustrations_dir(self.env.root)), [])
 
     def test_ac_a11_injected_drift_seeded_retries_once(self):
         self.env.freeze("P-03.FDRIFT")
@@ -463,22 +464,25 @@ class DriftAndErrorTest(EnvCase):
         recs = self.env.records()
         self.assertEqual(len(recs), 3)
         for i, r in enumerate(recs):
+            # 이 fake 는 모든 장면에서 드리프트한다: 정면이 두 번 실패하면 측면은 부르지 않는다
+            front = r["views"]["front"]
             self.assertEqual((r["status"], r["reason"]), ("failed", "drift"))
-            self.assertEqual(r["attempts"], 2)                         # 많아야 두 번
-            self.assertEqual(r["notes"]["calls"], 2 * (i + 1))        # 짝마다 두 번 불렸다 (같은 객체)
-            self.assertEqual(r["seed"], TEST_BASE_SEED + 1)           # 다시 할 때는 다음 시드
-            self.assertEqual(r["notes"]["seed"], TEST_BASE_SEED + 1)
-            self.assertGreater(r["drift_outside_mean"], 0.01)
+            self.assertEqual(front["attempts"], 2)                     # 많아야 두 번
+            self.assertEqual(front["notes"]["calls"], 2 * (i + 1))    # 짝마다 두 번 불렸다 (같은 객체)
+            self.assertEqual(front["seed"], TEST_BASE_SEED + 1)       # 다시 할 때는 다음 시드
+            self.assertEqual(front["notes"]["seed"], TEST_BASE_SEED + 1)
+            self.assertGreater(front["drift_outside_mean"], 0.01)
+            self.assertEqual(r["views"]["profile"]["attempts"], 0)
             self.assert_no_showable_image(r)
 
     def test_ac_a11_unseeded_method_gets_no_retry(self):
         self.env.freeze("P-03.FDRIFTNS")
         self.env.batch(["P-03.FDRIFTNS"])
         recs = self.env.records()
-        self.assertEqual([r["attempts"] for r in recs], [1, 1, 1])
-        self.assertEqual([r["notes"]["calls"] for r in recs], [1, 2, 3])
+        self.assertEqual([r["views"]["front"]["attempts"] for r in recs], [1, 1, 1])
+        self.assertEqual([r["views"]["front"]["notes"]["calls"] for r in recs], [1, 2, 3])
         for r in recs:
-            self.assertEqual((r["status"], r["reason"], r["seed"]), ("failed", "drift", None))
+            self.assertEqual((r["status"], r["reason"], r["views"]["front"]["seed"]), ("failed", "drift", None))
             self.assert_no_showable_image(r)
 
     def test_injected_hook_parameter(self):
@@ -500,7 +504,7 @@ class DriftAndErrorTest(EnvCase):
         s = self.env.batch()
         recs = {(r["face_id"], r["method"]): r for r in self.env.records()}
         bad = recs[("face-a", "FRAISE")]
-        self.assertEqual((bad["status"], bad["reason"], bad["detail"]), ("failed", "error", "exception"))
+        self.assertEqual((bad["status"], bad["reason"], bad["detail"]), ("failed", "error", "front:exception"))
         self.assertIn("RuntimeError", bad["message"])
         self.assert_no_showable_image_for(bad)
         self.assertEqual(recs[("face-b", "FRAISE")]["status"], "ok")   # 다음 짝은 계속 간다
@@ -541,7 +545,8 @@ class DriftAndErrorTest(EnvCase):
         self.assertEqual(len(after), len(before))
 
     def assert_no_showable_image_for(self, r):
-        self.assertEqual(set(r["files"].values()), {None})
+        for v in VIEWS:
+            self.assertEqual(set(r["views"][v]["files"].values()), {None})
 
     def test_ac_a12_worker_exit_fails_pair_then_restarts(self):
         self.env.freeze("P-03.WEXIT")
@@ -551,13 +556,15 @@ class DriftAndErrorTest(EnvCase):
         # 두 번째 작업에서 worker 가 끝난다: face-a ok, face-b failed / error, face-e 는 새 worker 로 ok
         self.assertEqual(recs["face-a"]["status"], "ok")
         bad = recs["face-b"]
-        self.assertEqual((bad["status"], bad["reason"], bad["detail"]), ("failed", "error", "worker_exit"))
+        self.assertEqual((bad["status"], bad["reason"], bad["detail"]), ("failed", "error", "front:worker_exit"))
         self.assertIn("7", bad["message"])                             # 종료 코드
         self.assert_no_showable_image_for(bad)
         self.assertEqual(recs["face-e"]["status"], "ok")
         self.assertEqual(s["methods"]["WEXIT"]["starts"], 2)
-        self.assertNotEqual(recs["face-a"]["notes"]["pid"], recs["face-e"]["notes"]["pid"])
-        self.assertIsInstance(recs["face-a"]["peak_rss_mb"], float)    # worker 는 메모리를 잰다
+        self.assertNotEqual(recs["face-a"]["views"]["front"]["notes"]["pid"],
+                            recs["face-e"]["views"]["front"]["notes"]["pid"])
+        for v in VIEWS:
+            self.assertIsInstance(recs["face-a"]["views"][v]["peak_rss_mb"], float)    # worker 는 메모리를 잰다
         self.assertFalse((self.env.root / ".worker_tmp").exists())
 
     def test_worker_not_started_when_swap_high_other_methods_go_on(self):
@@ -567,8 +574,8 @@ class DriftAndErrorTest(EnvCase):
         w = [r for r in recs if r["method"] == "WWHOLE"]
         self.assertEqual(len(w), 3)
         for r in w:
-            self.assertEqual((r["status"], r["reason"], r["detail"], r["attempts"]),
-                             ("failed", "error", "swap_high", 0))
+            self.assertEqual((r["status"], r["reason"], r["detail"], r["views"]["front"]["attempts"]),
+                             ("failed", "error", "front:swap_high", 0))
         self.assertEqual({r["status"] for r in recs if r["method"] == "FW"}, {"ok"})
         self.assertEqual(s["methods"]["WWHOLE"]["starts"], 1)          # 한 번만 시도한다
 
@@ -580,9 +587,10 @@ class ManifestTest(unittest.TestCase):
         try:
             doc = manifest.load(tmp)
             self.assertEqual(doc, manifest.empty_doc())
+            views = {"front": {"edit_prompt": PROMPT, "seed": 1}, "profile": {"edit_prompt": PROMPT, "seed": 1001}}
             kw = dict(face_id="face-a", visible_change="P-03", method="FW", cell="P-03.FW", cell_version=1,
-                      edit_prompt=PROMPT, seed=1, kind="rated")
-            r1 = manifest.make_record(doc, status="failed", reason="drift", **kw)
+                      views=views, kind="final")
+            r1 = manifest.make_record(doc, status="failed", reason="drift", detail="profile:drift", **kw)
             self.assertIsNone(manifest.put(doc, r1))
             r2 = manifest.make_record(doc, status="ok", **kw)
             self.assertIs(manifest.put(doc, r2), r1)
@@ -590,7 +598,7 @@ class ManifestTest(unittest.TestCase):
             back = manifest.load(tmp)
             self.assertEqual(back["records"], [r2])
             self.assertEqual(manifest.get(back, r2["id"])["status"], "ok")
-            self.assertEqual(manifest.query(back, kind="practice"), [])
+            self.assertEqual(manifest.query(back, kind="tuning"), [])
             self.assertEqual([p.name for p in tmp.iterdir()], ["manifest.json"])   # 임시 파일이 남지 않는다
             with self.assertRaises(ValueError):
                 manifest.make_record(doc, status="maybe", **kw)

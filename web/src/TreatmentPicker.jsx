@@ -1,6 +1,6 @@
 // Treatment picker: one button per treatment the backend lists for the face.
 // "available" opens the illustration; the other states are greyed and show their neutral reason on tap.
-export default function TreatmentPicker({ t, treatments, selected, reasonFor, locked, onPick }) {
+export default function TreatmentPicker({ t, treatments, selected, reasonFor, view, locked, onPick }) {
   return (
     <section className="mb-4">
       <h2 className="mb-2 font-semibold">{t("tab.treatment_picker")}</h2>
@@ -30,7 +30,7 @@ export default function TreatmentPicker({ t, treatments, selected, reasonFor, lo
           );
         })}
       </div>
-      <ReasonLine t={t} treatments={treatments} reasonFor={reasonFor} />
+      <ReasonLine t={t} treatments={treatments} reasonFor={reasonFor} view={view} />
       <p className="mt-2 text-xs text-slate-400">
         {treatments.some((x) => x.state !== "available") ? t("tab.tap_for_reason") : ""}
       </p>
@@ -38,19 +38,22 @@ export default function TreatmentPicker({ t, treatments, selected, reasonFor, lo
   );
 }
 
-// The neutral reason for the tapped unavailable treatment.
-function ReasonLine({ t, treatments, reasonFor }) {
+// The neutral reason for the tapped unavailable treatment, for the chosen view
+// (falls back to the treatment-level reason when the view has none).
+function ReasonLine({ t, treatments, reasonFor, view }) {
   const item = treatments.find((x) => x.treatment === reasonFor);
   if (!item || item.state === "available") {
     return null;
   }
+  const perView = item.views && item.views[view] ? item.views[view] : null;
+  const reasonKey = (perView && perView.reason_key) || item.reason_key || "fit.reason.no_example";
   return (
     <p className="mt-3 rounded-md bg-slate-800 p-2 text-sm text-slate-200" role="status">
       <span className="font-medium">{t(item.treatment_key)}</span>
       {" · "}
       {t(item.state_key)}
       {": "}
-      {t(item.reason_key || "fit.reason.no_example")}
+      {t(reasonKey)}
     </p>
   );
 }

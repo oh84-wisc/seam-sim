@@ -1,4 +1,4 @@
-/* Review viewer styles. System fonts only (no web font download). */
+/* Review viewer, tuning results and summary styles. System fonts only (no web font download). */
 /* Dark theme by default (owner's choice, 2026-11-18). All colours are set once here. */
 :root {
   color-scheme: dark;            /* dark form controls: select, textarea, slider */
@@ -84,27 +84,49 @@ input[type="range"] { width: 140px; }
 .pager select { width: 22em; max-width: 100%; }
 .progress { font-weight: 700; margin-left: 6px; }
 
-/* Images on the left, rating or practice info on the right (wide screens).
-   The image is sized to the window height, so the whole face and the panel fit on one screen. */
-.layout {
+/* Round bar: round label, two round buttons and the open round's name (big, so rounds never mix) */
+.round-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.round-label { color: var(--muted); font-size: 13px; }
+.round-name { font-size: 18px; margin: 0; color: var(--warn); }
+
+/* Two view panels (front, profile): side by side on wide screens, stacked on narrow ones.
+   Each panel is sized to the window height, so both faces fit on one screen. */
+.views {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 @media (min-width: 900px) {
-  /* Image column is as wide as the window height allows; the panel sits right next to it */
-  .layout {
-    grid-template-columns: minmax(0, min(720px, calc(100vh - 220px))) 360px;
+  .views {
+    grid-template-columns: repeat(2, minmax(0, min(600px, calc(100vh - 330px))));
     justify-content: start;
     align-items: start;
   }
-  .panel { position: sticky; top: 12px; }
 }
-.pics { min-width: 0; }
+.view-panel {
+  min-width: 0;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.view-name { font-size: 16px; margin: 0 0 4px; }
+.view-panel .controls { margin: 4px 0 8px; }
+/* Compact controls inside a panel, so one panel's tools fit on one or two lines */
+.view-panel .controls { gap: 6px 10px; }
+.view-panel .controls button { padding: 4px 9px; }
+.view-panel input[type="range"] { width: 110px; }
 
 /* Image area */
-.stage-wrap { position: relative; width: 100%; max-width: 720px; }
+.stage-wrap { position: relative; width: 100%; }
 .stage {
   position: relative;
   width: 100%;
@@ -141,6 +163,8 @@ input[type="range"] { width: 140px; }
 
 /* Rating area */
 .rating {
+  margin-top: 12px;
+  max-width: 900px;
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -165,12 +189,27 @@ input[type="range"] { width: 140px; }
 .save-state { min-height: 1.4em; font-size: 13px; margin-top: 6px; color: var(--ok); }
 .save-state.error { color: var(--error); }
 
-/* Practice info */
-.info { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-.info dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
-.info dt { color: var(--muted); }
-.info dd { margin: 0; overflow-wrap: anywhere; }
-.info .note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+/* Tuning results: one card per cell */
+.round-name-line { color: var(--warn); font-weight: 700; margin: 4px 0 10px; }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 900px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.card-title { font-size: 16px; margin: 0 0 8px; }
+.card-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.card-info dt { color: var(--muted); }
+.card-info dd { margin: 0; overflow-wrap: anywhere; }
+.card-info dd.prompt { font-size: 13px; }
+.card-info dd.answer { font-weight: 700; }
+.card-info dd.answer-yes { color: var(--ok); }
+.card-info dd.answer-no { color: var(--error); }
+.card-info dd.answer-not_sure { color: var(--warn); }
+.thumbs { display: flex; gap: 8px; margin-top: 10px; }
+.thumb { flex: 1 1 0; min-width: 0; margin: 0; }
+.thumb img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--stage); }
+.thumb figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.tuning-face { font-weight: 700; margin: 4px 0; }
 
 /* Summary tables */
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin: 8px 0 16px; }
@@ -187,6 +226,7 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
 
 @media (max-width: 480px) {
   body { font-size: 14px; }
+  .card-info { grid-template-columns: minmax(0, 1fr); }
   input[type="range"] { width: 110px; }
   .pager button { width: 4.5em; }
   .pager select { flex: 1 1 0; width: auto; min-width: 0; }

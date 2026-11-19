@@ -20,7 +20,7 @@ class NeverFrozenCellsTest(unittest.TestCase):
         sc.outcomes("P-03.A", ["yes", "yes"])
         sc.outcomes("P-01.QWEN21", ["yes", "no"])
         return summary.summarize(registry_doc=sc.reg, visible_changes=VCS, methods=METHODS, cells=sc.cells,
-                                 records={"format_version": 1, "records": sc.records},
+                                 records={"format_version": 2, "records": sc.records},
                                  ratings_doc=sc.answers, face_inputs=sc.face_inputs,
                                  region_status=sc.region_status, skip_never_frozen=True)
 

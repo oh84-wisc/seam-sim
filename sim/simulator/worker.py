@@ -12,8 +12,10 @@ JSON-lines 프로토콜 (한 줄에 JSON 하나, stdout 은 프로토콜 전용;
   worker -> 클라이언트 (시작):  {"type": "ready", "method_id", "pid", "prepare_seconds", "info": {...}}
                        또는:  {"type": "prepare_failed", "method_id", "error_type", "message"} (그 뒤 종료 코드 2)
   클라이언트 -> worker:        {"type": "generate", "job_id", "image_path" (.npy, HxWx3 uint8),
-                               "landmarks": [[x, y], ...], "visible_change_id", "visible_change": {...},
+                               "landmarks": [[x, y], ...], "view": "front"|"profile",
+                               "visible_change_id", "visible_change": {...},
                                "edit_prompt": str|null, "seed": int|null, "output_path" (.npy)}
+                               ("view" 가 없으면 worker 는 "front" 로 본다: 예전 클라이언트와 맞춘다)
   worker -> 클라이언트:        {"type": "result", "job_id", "ok": true, "output_path", "gen_seconds",
                                "gpu_mem_peak_mb", "peak_rss_mb", "notes"}
                        또는:  {"type": "result", "job_id", "ok": false, "reason": "error"|"not_supported",
@@ -239,7 +241,9 @@ class WorkerClient:
 
     # 작업 ------------------------------------------------------------
     def generate(self, face_input, visible_change_id, visible_change, edit_prompt, seed, timeout_s=None):
-        """작업 하나. face_input 은 작업 크기 ({"image": HxWx3 uint8, "landmarks": (478,2)}).
+        """작업 하나. face_input 은 작업 크기 ({"image": HxWx3 uint8, "landmarks": (478,2), ["view"]}).
+
+        face_input 의 장면("view", 없으면 "front")도 worker 로 보낸다: 측면이면 방법이 측면 부위 마스크를 쓴다.
 
         성공: {"ok": True, "job_id", "image": HxWx3 uint8, "gen_seconds", "gpu_mem_peak_mb", "peak_rss_mb", "notes"}
         실패: error_result(...) 모양. reason:
@@ -256,6 +260,7 @@ class WorkerClient:
         np.save(image_path, np.ascontiguousarray(np.asarray(face_input["image"], dtype=np.uint8)))
         msg = {"type": "generate", "job_id": job_id, "image_path": str(image_path),
                "landmarks": np.asarray(face_input["landmarks"], dtype=np.float64).tolist(),
+               "view": face_input.get("view") or "front",   # 장면 이름 (정면/측면)
                "visible_change_id": visible_change_id, "visible_change": visible_change,
                "edit_prompt": edit_prompt, "seed": seed, "output_path": str(output_path)}
         try:
@@ -393,8 +398,10 @@ def worker_main(argv=None):
                   "gen_seconds": 0.0, "gpu_mem_peak_mb": None, "peak_rss_mb": peak_rss_mb(), "notes": {}})
             continue
         try:
+            # 장면 이름을 얼굴 입력에 다시 넣는다 (없으면 정면). 방법은 이 값으로 장면별 부위를 고른다.
             face_input = {"image": np.load(msg["image_path"], allow_pickle=False),
-                          "landmarks": np.asarray(msg["landmarks"], dtype=np.float64)}
+                          "landmarks": np.asarray(msg["landmarks"], dtype=np.float64),
+                          "view": msg.get("view") or "front"}
             r = base.run_generate(method, face_input, msg["visible_change_id"], msg["visible_change"],
                                   msg.get("edit_prompt"), msg.get("seed"))
             if r["ok"]:
