@@ -91,20 +91,28 @@ What the simulator takes in: one face image together with its landmarks. Sample 
 _Avoid_: upload, source image
 
 **Method**:
-One way of producing an illustration: either A (landmark warp, no AI model) or one image-editing model run in a fixed way (e.g. Qwen-Image-2.1 with a mask). Different visible changes may end up using different methods.
+One way of producing an illustration: either A (landmark warp, no AI model) or one image-editing model run in a fixed way (e.g. FLUX.2 klein 9B as it is, or FLUX.2 klein 9B with an edit LoRA). The same model with and without an edit LoRA counts as two methods. Different visible changes may end up using different methods.
 _Avoid_: model (a method may use no model), engine
+
+**Edit LoRA**:
+A small add-on to an image-editing model, trained on training pairs for one visible change, so that the model shows that change more clearly.
+_Avoid_: fine-tuned model, QLoRA, adapter
+
+**Training face**:
+An AI-generated face of a fictional adult made only to build training pairs, with the trait lines that fit all five treatments and deliberately varied light, setting, framing and a slight pose drift. Never rated and never shown to the pre-consult adult; not a sample face.
+_Avoid_: sample face, practice face, dataset face
+
+**Training pair**:
+A training face (before) and an edit of that same image showing one visible change (after), in one view, where nothing but that change differs. The owner checks every pair before it is used.
+_Avoid_: before/after photo (suggests real patients), sample, example
 
 **Cell**:
 One visible change paired with one method (e.g. lips fuller × A).
 _Avoid_: combo, test case
 
-**Candidate cell**:
-A cell that has not yet passed the pass line under the current rating.
-_Avoid_: working cell, supported procedure
-
-**Proven cell**:
-A cell that has passed the pass line under the current rating. Only proven cells are shown to the pre-consult adult.
-_Avoid_: supported procedure, working combo
+**Chosen method**:
+For one visible change, the method of the frozen cell with the most passing faces in the final round (ties go to the faster one). The pre-consult adult sees only the chosen method's passing illustrations; on the other faces the change fits, it is shown as unavailable.
+_Avoid_: proven cell, best model, winner
 
 ## Rating
 
@@ -113,7 +121,7 @@ The owner's single answer for one sample face and one cell, looking at the front
 _Avoid_: score, scale, grade
 
 **Yes (rating)**:
-The visible change can be seen at 1x side by side in at least one view, and in every view: it is in the stated region and the stated direction, nothing outside the region looks changed, and the image looks like a real photo. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
+The visible change can be seen at 1x side by side in at least one view, and in every view: it is in the stated region and the stated direction, no other feature visibly changes shape, size or colour (small whole-photo differences in tone, light or skin texture are fine), and the image looks like a real photo. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
 _Avoid_: good, pass, intended change
 
 **Not sure (rating)**:
@@ -141,8 +149,8 @@ Rating with the method and file names hidden and the order shuffled (seed saved)
 _Avoid_: anonymous rating
 
 **Pass line**:
-The rule a cell must meet to become proven, fixed before any rating: a final rating of yes on every rated sample face the cell's treatment fits. No minimum number of faces; the face count is always shown (e.g. 3/3, 1/1).
-_Avoid_: threshold, target score
+The rule fixed before any rating: an illustration passes on a face when its final-round rating is yes. Each cell's passing faces out of the rated faces it fits are always shown (e.g. 2/3, 1/1).
+_Avoid_: threshold, target score, proven
 
 **Review viewer**:
 The owner's local page for rating illustrations, with Compare (opacity, blink, zoom) and Side-by-side views. Not part of what the pre-consult adult sees.
