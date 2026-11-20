@@ -145,14 +145,15 @@ class RealConfigTest(unittest.TestCase):
         self.assertEqual(k9["model_folder"], "flux2-klein-9b-4bit")
         self.assertEqual(k9["runner"], "simulator.methods.flux2_klein_9b")
 
-    def test_flux2k9_cells_copy_flux2k4_prompts(self):
+    def test_every_flux2k4_change_has_a_flux2k9_cell(self):
+        # 9B 셀은 4B 프롬프트에서 시작했지만, 조정 라운드에서 따로 바뀔 수 있다 (2026-11-20 P-01, P-03, P-06)
         cur = list(cells.current_cells(cells.load_cells()).values())
         by_id = {c["cell"]: c for c in cur}
         k4 = [c for c in cur if c["method"] == "FLUX2K4"]
         self.assertEqual(len(k4), 5)
         for c in k4:
             n = by_id[c["visible_change"] + ".FLUX2K9"]
-            self.assertEqual((n["edit_prompt"], n["profile_edit_prompt"]), (c["edit_prompt"], c["profile_edit_prompt"]))
+            self.assertTrue(n["edit_prompt"].strip() and n["profile_edit_prompt"].strip(), n["cell"])
             self.assertEqual((n["version"], n["frozen"], n["dropped"]), (1, False, False))
 
     def test_flux2k9_runner_uses_9b_config_and_low_ram(self):
