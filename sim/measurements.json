@@ -409,6 +409,115 @@
         "native_mask": false,
         "mask_px": 11866
       }
+    },
+    {
+      "id": "654efb4bb86b46e2",
+      "method": "FLUX2K9",
+      "model_folder": "flux2-klein-9b-4bit",
+      "face_id": "face-05",
+      "visible_change": "P-08",
+      "cell": "P-08.FLUX2K9",
+      "cell_version": 1,
+      "seed": 2101,
+      "working_size": 1024,
+      "steps": 4,
+      "guidance": 1.0,
+      "quantization": "4bit",
+      "measured_at": "2026-11-20T15:44:31+09:00",
+      "status": "ok",
+      "reason": null,
+      "detail": null,
+      "message": null,
+      "failed_view": null,
+      "prepare_seconds": 1.800625208999918,
+      "gen_seconds": 135.98168629200063,
+      "wall_seconds": 272.9761440000002,
+      "peak_rss_mb": 3974.875,
+      "gpu_mem_peak_mb": 7604.801593780518,
+      "peak_memory_mb": 7604.801593780518,
+      "swap_before_mb": 0.0,
+      "swap_max_mb": 0.0,
+      "swap_after_mb": 0.0,
+      "swap_growth_mb": 0.0,
+      "views": {
+        "front": {
+          "status": "ok",
+          "reason": null,
+          "detail": null,
+          "message": null,
+          "gen_seconds": 135.03680541700032,
+          "wall_seconds": 135.0411072500001,
+          "peak_rss_mb": 2227.84375,
+          "gpu_mem_peak_mb": 7604.801593780518,
+          "peak_memory_mb": 7604.801593780518,
+          "swap_before_mb": 0.0,
+          "swap_max_mb": 0.0,
+          "swap_after_mb": 0.0,
+          "swap_growth_mb": 0.0,
+          "notes": {
+            "steps": 4,
+            "guidance": 1.0,
+            "seed": 2101,
+            "native_mask": false,
+            "mask_px": 62039,
+            "low_ram": true,
+            "reloaded": false,
+            "peak_before_loop_mb": 12.008914947509766
+          }
+        },
+        "profile": {
+          "status": "ok",
+          "reason": null,
+          "detail": null,
+          "message": null,
+          "gen_seconds": 135.98168629200063,
+          "wall_seconds": 135.9856756250001,
+          "peak_rss_mb": 3974.875,
+          "gpu_mem_peak_mb": 7604.801593780518,
+          "peak_memory_mb": 7604.801593780518,
+          "swap_before_mb": 0.0,
+          "swap_max_mb": 0.0,
+          "swap_after_mb": 0.0,
+          "swap_growth_mb": 0.0,
+          "notes": {
+            "steps": 4,
+            "guidance": 1.0,
+            "seed": 2101,
+            "native_mask": false,
+            "mask_px": 39568,
+            "low_ram": true,
+            "reloaded": true,
+            "peak_before_loop_mb": 12.008914947509766
+          }
+        }
+      },
+      "totals": {
+        "gen_seconds": 271.01849170900095,
+        "slowest_view": "profile",
+        "slowest_view_seconds": 135.98168629200063,
+        "peak_rss_mb": 3974.875,
+        "gpu_mem_peak_mb": 7604.801593780518,
+        "peak_memory_mb": 7604.801593780518,
+        "swap_growth_mb": 0.0
+      },
+      "limits": {
+        "slow_s": 600,
+        "swap_growth_mb": 2048
+      },
+      "exceeded": [],
+      "verdict": "runs_locally",
+      "run_locally": true,
+      "methods_updated": true,
+      "notes": {
+        "steps": 4,
+        "guidance": 1.0,
+        "seed": 2101,
+        "native_mask": false,
+        "mask_px": 62039,
+        "low_ram": true,
+        "reloaded": false,
+        "peak_before_loop_mb": 12.008914947509766
+      }
     }
   ]
 }

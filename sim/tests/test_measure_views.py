@@ -327,10 +327,14 @@ class JudgeViewsTest(EnvCase):
 # ---------------- 측정 기록 파일 검사 ----------------
 class MeasurementFileTest(unittest.TestCase):
     def test_committed_one_view_entries_still_valid(self):
+        # 2026-11-20 소유자 승인으로 바꿈: 옛 한 장면 기록은 그대로 유효해야 하고,
+        # measure 가 새로 쓰는 두 장면 기록은 정면, 측면과 합계를 모두 가져야 한다
         doc = measure.load_measurements(SIM_DIR / "measurements.json")
         for i, rec in enumerate(doc["measurements"]):
-            self.assertNotIn("views", rec)
             measure.validate_measurement(rec, i)
+            if "views" in rec:
+                self.assertEqual(set(rec["views"]), set(VIEWS), rec["id"])
+                self.assertIn("totals", rec, rec["id"])
 
     def test_new_shape_needs_both_views_and_totals(self):
         rec = {"id": "x", "method": "B2", "status": "ok", "verdict": measure.RUNS_LOCALLY, "run_locally": True,
