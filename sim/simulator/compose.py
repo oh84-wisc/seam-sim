@@ -141,21 +141,26 @@ def _fit_channel(r, o):
     return g, float(o.mean() - g * r.mean())
 
 
-def match_colour(original, raw, geometry, ring_frac_of_W=None):
+def match_colour(original, raw, geometry, ring_frac_of_W=None, all_outside=False):
     """모델 출력(raw)의 전체 색 이동을 부위 바깥 띠에서 재서 없앤다. -> (고친 raw, 기록용 dict).
 
     띠 = 거리 D 초과 ~ D + ring_frac_of_W x W 이하 (합성에서 원본이 그대로 남는 곳, 부위 바로 옆).
+    all_outside=True 면 띠 대신 거리 D 바깥 전체에서 잰다 (ADR 0007: 사진 전체 편집 방법).
     채널(R, G, B)마다 직선을 한 번 맞추고, 오차가 큰 20% 를 뺀 뒤 다시 맞춘다.
     """
     if original.shape != raw.shape or original.ndim != 3 or original.shape[:2] != geometry.region.shape:
         raise ValueError("shape mismatch: original %s, raw %s, region %s"
                          % (original.shape, raw.shape, geometry.region.shape))
     frac = COLOUR_RING_FRAC_OF_W if ring_frac_of_W is None else float(ring_frac_of_W)
-    ring = (geometry.dist > geometry.D) & (geometry.dist <= geometry.D + frac * geometry.W)
+    if all_outside:
+        ring = geometry.outside
+    else:
+        ring = (geometry.dist > geometry.D) & (geometry.dist <= geometry.D + frac * geometry.W)
     n = int(ring.sum())
     o_all = original[ring].astype(np.float32)
     r_all = raw[ring].astype(np.float32)
-    info = {"ring_px": n, "shift_before": [round(float(v), 2) for v in (r_all - o_all).mean(0)] if n else None}
+    info = {"ring_px": n, "ring": "all_outside" if all_outside else "near",
+            "shift_before": [round(float(v), 2) for v in (r_all - o_all).mean(0)] if n else None}
     if n < COLOUR_MIN_RING_PX:
         info["applied"] = False
         return raw.copy(), info

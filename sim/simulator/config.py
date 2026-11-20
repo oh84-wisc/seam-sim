@@ -219,6 +219,8 @@ def validate_methods(doc, visible_changes=None, file="methods.json"):
             _bool(m, k, file, p)
         if "colour_match" in m:   # 선택: 합성 전에 모델 출력의 전체 색 이동을 없앤다 (2026-11-18)
             _need(isinstance(m["colour_match"], bool), file, p + ".colour_match", "must be true or false")
+        if "whole_photo" in m:    # 선택 (ADR 0007): 사진 전체를 편집 결과로 쓴다 (부위 합성 없음, 드리프트는 기록만)
+            _need(isinstance(m["whole_photo"], bool), file, p + ".whole_photo", "must be true or false")
         rl, f = _get(m, "run_locally", file, p)
         _need(rl is None or isinstance(rl, bool), file, f, "must be true, false or null (not measured yet)")
         if "warp" in m:

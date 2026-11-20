@@ -270,7 +270,7 @@ class CellsTest(unittest.TestCase):
 
     def test_real_cells_file_is_readable(self):
         cur = cells.current_cells(cells.load_cells())
-        self.assertEqual(len(cur), 23)
+        self.assertEqual(len(cur), 28)  # FLUX2K9 셀 5개 추가 (2026-11-20)
 
 
 # ---------------- 일괄 실행: 한 번 돌리고 여러 가지를 본다 ----------------

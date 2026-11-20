@@ -486,7 +486,7 @@ class TestSummarizeFromRoot(unittest.TestCase):
             self.assertEqual(s["visible_changes"]["P-06"]["face_ids"], ["face-01"])
             self.assertEqual(s["visible_changes"]["P-01"]["face_ids"], [])
             # 셀은 모두 고정 전이고 기록이 없다 -> 통과한 셀 없음
-            self.assertEqual(len(s["cells"]), 23)
+            self.assertEqual(len(s["cells"]), 28)  # FLUX2K9 셀 5개 추가 (2026-11-20)
             self.assertTrue(all(r["state"] == summary.INCOMPLETE for r in s["cells"]))
             self.assertEqual(sorted(s["not_proven"]), sorted({v["treatment"] for v in VCS.values()}))
         finally:

@@ -26,8 +26,9 @@ from simulator.methods import base
 
 MODEL_PACKAGES = ("torch", "mflux", "diffusers", "mlx", "transformers")
 RUNNER_MODULES = ("simulator.methods.sdxl_inpaint", "simulator.methods.flux2_klein",
-                  "simulator.methods.qwen_image", "simulator.methods.flux3_klein")
-AI_METHODS = ("B2", "QWEN21", "FLUX3K", "FLUX2K4")
+                  "simulator.methods.qwen_image", "simulator.methods.flux3_klein",
+                  "simulator.methods.flux2_klein_9b")  # 9B: 2026-11-20
+AI_METHODS = ("B2", "QWEN21", "FLUX3K", "FLUX2K4", "FLUX2K9")  # FLUX2K9: 2026-11-20 (ADR 0008)
 SETTINGS = config.load_settings()
 VCS = config.load_visible_changes()
 METHODS = config.load_methods(visible_changes=VCS)
@@ -141,7 +142,8 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         res = json.loads(out.stdout.strip().splitlines()[-1])
         self.assertEqual(res["loaded"], [])
-        self.assertEqual(res["classes"], ["SdxlInpaint", "Flux2Klein4B", "QwenImage21", "Flux3ImageKlein"])
+        self.assertEqual(res["classes"], ["SdxlInpaint", "Flux2Klein4B", "QwenImage21", "Flux3ImageKlein",
+                                          "Flux2Klein9B"])   # 9B: 2026-11-20
 
     def test_methods_json_runners_find_these_classes(self):
         for mid in AI_METHODS:
@@ -242,7 +244,10 @@ class RegisterTest(unittest.TestCase):
 
     def test_on_disk_entries_are_complete(self):
         on_disk = {k: e for k, e in self.reg.items() if e["status"] == measure.ON_DISK}
-        self.assertEqual(set(on_disk), {"sdxl-inpaint", "flux2-klein-4b-4bit"})
+        # 2026-11-20 소유자 승인: Qwen-Image-2.1, FLUX 3 Klein 도 내려받아 확인됐으므로 on_disk 에 넣는다
+        self.assertEqual(set(on_disk), {"sdxl-inpaint", "flux2-klein-4b-4bit",
+                                        "qwen-image-2.1-4bit", "flux3-image-klein-4bit",
+                                        "flux2-klein-9b-4bit"})   # 9B: 2026-11-20 (ADR 0008)
         for key, e in on_disk.items():
             with self.subTest(model=key):
                 for f in ("source", "revision", "license"):
@@ -260,11 +265,18 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual(on_disk["sdxl-inpaint"]["revision"], "115134f363124c53c7d878647567d04daf26e41e")
 
     def test_awaiting_entries(self):
+        # 2026-11-20 소유자 승인으로 바꿈: 승인 대기 모델은 파일 목록이 비어 있고,
+        # 내려받은(on_disk) 커뮤니티 빌드는 파일 목록과 예외 사유를 모두 가진다
+        for key, e in self.reg.items():
+            with self.subTest(model=key):
+                self.assertTrue(e["source"] and e["license"])
+                if e["status"] == measure.AWAITING_APPROVAL:
+                    self.assertEqual(e["files"], [])
+                else:
+                    self.assertTrue(e["files"])
         for key in ("qwen-image-2.1-4bit", "flux3-image-klein-4bit"):
-            e = self.reg[key]
-            self.assertEqual(e["status"], measure.AWAITING_APPROVAL)
-            self.assertEqual(e["files"], [])
-            self.assertTrue(e["source"] and e["license"])
+            self.assertTrue(self.reg[key]["community_build"])
+            self.assertTrue(self.reg[key]["exception"])
 
     def test_every_ai_method_has_its_register_entry(self):
         for mid in AI_METHODS:

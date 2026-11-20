@@ -1,4 +1,5 @@
-"""방법 QWEN21: Qwen-Image-2.1 편집, 마스크를 모델에 직접 준다 (native mask), mflux 0.24.0, 로컬 폴더에서만.
+"""방법 QWEN21: Qwen-Image-2.1 편집, mflux 0.24.0, 로컬 폴더에서만.
+2026-11-20 (ADR 0007): methods.json 의 native_mask 가 false 라서 마스크를 주지 않고 사진 전체를 편집한다.
 
 mflux 0.24.0 확인 (설치된 소스를 읽음):
 - mflux/models/qwen21/variants/edit/qwen_image_21_edit.py 의 QwenImage21Edit.generate_image 는
@@ -30,7 +31,10 @@ class QwenImage21(MfluxEditMethod):
     def run(self, source_path, mask, prompt, seed, size):
         from PIL import Image
         guidance = float(self.entry["guidance"])
-        mask_img = Image.fromarray((np.asarray(mask) * 255).astype(np.uint8))   # 흰색 = 다시 그림
+        # ADR 0007: native_mask 가 꺼져 있으면 마스크를 주지 않는다 (사진 전체를 편집)
+        mask_img = None
+        if self.entry.get("native_mask"):
+            mask_img = Image.fromarray((np.asarray(mask) * 255).astype(np.uint8))   # 흰색 = 다시 그림
         return self.model.generate_image(
             seed=seed, prompt=prompt, num_inference_steps=int(self.entry["steps"]), height=size, width=size,
             guidance=guidance, negative_prompt="" if guidance > 1 else None, image_paths=[str(source_path)],

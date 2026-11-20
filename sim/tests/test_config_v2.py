@@ -15,7 +15,7 @@ from simulator import config
 
 # T1 바로 전 커밋의 cells.json: 정면 지시문은 이 값과 글자 하나까지 같아야 한다
 PRE_V2_COMMIT = "d10f85d"
-AI_METHODS = ("B2", "QWEN21", "FLUX3K", "FLUX2K4")
+AI_METHODS = ("B2", "QWEN21", "FLUX3K", "FLUX2K4", "FLUX2K9")  # FLUX2K9: 2026-11-20 (ADR 0008)
 BACK_IN = ("P-03.QWEN21", "P-06.QWEN21", "P-07.FLUX2K4", "P-07.QWEN21")
 FORBIDDEN_KO = ("필요", "추천")
 FORBIDDEN_EN = ("need", "recommend")
@@ -236,8 +236,11 @@ class ProfileWarp(RejectHelper):
         now = read("methods.json")["methods"]
         for mid, m in old.items():
             extra = set(now[mid]) - set(m)
-            self.assertTrue(extra <= {"profile_warp", "_profile_warp_note"}, (mid, extra))
+            # whole_photo: ADR 0007 (2026-11-20) 로 AI 방법에 더해짐
+            self.assertTrue(extra <= {"profile_warp", "_profile_warp_note", "whole_photo"}, (mid, extra))
             for k, v in m.items():
+                if (mid, k) == ("QWEN21", "native_mask"):
+                    continue   # ADR 0007: Qwen 에 마스크를 주지 않게 바뀜 (2026-11-20)
                 self.assertEqual(now[mid][k], v, (mid, k))
 
     def test_profile_warp_unknown_change_rejected(self):

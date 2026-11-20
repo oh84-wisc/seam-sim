@@ -238,7 +238,7 @@
         "QWEN21"
       ],
       "model_folder": "qwen-image-2.1-4bit",
-      "status": "awaiting_approval",
+      "status": "on_disk",
       "source": "https://huggingface.co/mflux-community/qwen-image-2-1-mflux-q4",
       "publisher": "mflux-community (MFlux project's conversion account; original: Qwen/Qwen-Image-2.1 by Qwen, Alibaba)",
       "revision": "b6c0fc76350650482d13aea89b316c28cd487f7f",
@@ -248,12 +248,133 @@
       "community_build": true,
       "exception": "Owner exception 2026-11-17: no official 4-bit build exists; mflux-community conversion approved by the owner in chat.",
       "approval": "Owner approved 2026-11-17 (chat): download mflux-community/qwen-image-2-1-mflux-q4 as a community-build exception. Backup also approved: mflux-community/qwen-image-2-1-turbo-mflux-q4 rev 84970354375db04f65d3cd23ee7890ca11956e37 (9.96 GB) into sim/models/qwen-image-2.1-turbo-4bit (not wired to any method).",
-      "retrieved": null,
+      "retrieved": "2026-11-17",
       "format": "MLX safetensors, 4-bit (mflux save format)",
       "size_bytes": 10638927155,
-      "size_note": "Downloaded 2026-11-17: 20 files, 10638927155 bytes; every SHA-256 matches the Hugging Face LFS hash and every safetensors header checks out (sim/models/qwen-image-2.1-4bit/SHA256SUMS and verify.json; .gitattributes not downloaded). Backup qwen-image-2.1-turbo-4bit also downloaded and verified the same way: 20 files, 9963446807 bytes. Status stays awaiting_approval and files stays empty until the owner allows the register test to be updated (sim/tests/test_model_runners.py checks this state); the file list with hashes is ready in verify.json.",
-      "hash_source": null,
-      "files": []
+      "size_note": "Downloaded 2026-11-17: 20 files, 10638927155 bytes; every SHA-256 matches the Hugging Face LFS hash and every safetensors header checks out (sim/models/qwen-image-2.1-4bit/SHA256SUMS and verify.json; .gitattributes not downloaded). Backup qwen-image-2.1-turbo-4bit also downloaded and verified the same way: 20 files, 9963446807 bytes. Owner set status to on_disk on 2026-11-20; files filled from verify.json the same day.",
+      "hash_source": "computed locally 2026-11-17 at download; equals sim/models/qwen-image-2.1-4bit/SHA256SUMS and verify.json (every LFS file matched Hugging Face)",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "99d9ed6d29f8da02895a0257c16db82f957d0addd3ed1891cde794e55057d369",
+          "size": 3011,
+          "weight": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "ecae3d738182cef1cf1df3f33ab366b861fdb066f0ea4aae5f4a10c9a470ceb7",
+          "size": 78,
+          "weight": false
+        },
+        {
+          "path": "model_index.json",
+          "sha256": "cf1ecd104ea090855d60d8cec0895c1e9d6ee41b2f87e231b678beecd1cf7809",
+          "size": 447,
+          "weight": false
+        },
+        {
+          "path": "processor/chat_template.jinja",
+          "sha256": "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4",
+          "size": 5292,
+          "weight": false
+        },
+        {
+          "path": "processor/preprocessor_config.json",
+          "sha256": "29cb956472acf03f6ba6846ddcd8686d82c2a36f11cdfcda17845f95bdbd9a79",
+          "size": 507,
+          "weight": false
+        },
+        {
+          "path": "processor/tokenizer.json",
+          "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+          "size": 11422650,
+          "weight": false
+        },
+        {
+          "path": "processor/tokenizer_config.json",
+          "sha256": "15d9c5ecb9cfd3c63e5be36629d00b7e21f32ce7c54037fc7fdb02033bca1d13",
+          "size": 733,
+          "weight": false
+        },
+        {
+          "path": "scheduler/scheduler_config.json",
+          "sha256": "5895f3a167c14a967fe9ac70c64924ae5acc79799e0679fd12907e594a713cd1",
+          "size": 485,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/0.safetensors",
+          "sha256": "157800b719055bf94b99b6b5c7b72a56da6cdb32708783a2f4dee7ba5b0dff8c",
+          "size": 2138745710,
+          "weight": true
+        },
+        {
+          "path": "text_encoder/1.safetensors",
+          "sha256": "f447fe1944295ca4434ca8a4e7980d3aa63afde641556fd46aa81b99755d493b",
+          "size": 2145597798,
+          "weight": true
+        },
+        {
+          "path": "text_encoder/2.safetensors",
+          "sha256": "2d31383359364be4490f93b0117da43141cd7fb23b9e849a090738782a408b7b",
+          "size": 843423318,
+          "weight": true
+        },
+        {
+          "path": "text_encoder/config.json",
+          "sha256": "369fe497e51469d3fe4e1c71c45fe98ec6853ea0885176f41cf4a224d113b44a",
+          "size": 1516,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/model.safetensors.index.json",
+          "sha256": "f964f350beba02b53d7b70fa75d4d2377e19839e25b0cad4c591a4d092511a2b",
+          "size": 95963,
+          "weight": false
+        },
+        {
+          "path": "transformer/0.safetensors",
+          "sha256": "cea9c4ce14a1b9e4ab23b77c633cccc3d1ee70c1457e378eca32fcc791d9ca6c",
+          "size": 2123573901,
+          "weight": true
+        },
+        {
+          "path": "transformer/1.safetensors",
+          "sha256": "619dd7b02e1287b4cb09c4f44e87d5a8f946a2f6a07a075d4f49c912a6ab2686",
+          "size": 2024999549,
+          "weight": true
+        },
+        {
+          "path": "transformer/config.json",
+          "sha256": "807dc9508f46716e94e96815186b7a1977a6023f382998a86b6eae96f88fa22f",
+          "size": 369,
+          "weight": false
+        },
+        {
+          "path": "transformer/model.safetensors.index.json",
+          "sha256": "0dd12543fbeb5a818484b061ea4e1879a3b41590040fe889c950111f71da2ff2",
+          "size": 48913,
+          "weight": false
+        },
+        {
+          "path": "vae/0.safetensors",
+          "sha256": "c138ef6eb62a39145b60b7778ad1ceaf591f3153d3ffce911a651588eabc8579",
+          "size": 1350988935,
+          "weight": true
+        },
+        {
+          "path": "vae/config.json",
+          "sha256": "fa1ef934cc3bc905c8db73980f161639a0cac48cee4b09ee428d7d52b14412fd",
+          "size": 2078,
+          "weight": false
+        },
+        {
+          "path": "vae/model.safetensors.index.json",
+          "sha256": "fdba991257d9a172e43e35e38ed5a17c443ab45b39e44785f9e6f5f0613fda9a",
+          "size": 15902,
+          "weight": false
+        }
+      ]
     },
     "flux3-image-klein-4bit": {
       "name": "FLUX 3 Image Klein (distilled), MFlux Q4 build",
@@ -261,7 +382,7 @@
         "FLUX3K"
       ],
       "model_folder": "flux3-image-klein-4bit",
-      "status": "awaiting_approval",
+      "status": "on_disk",
       "source": "https://huggingface.co/mflux-community/flux-3-image-klein-mflux-q4",
       "publisher": "mflux-community (MFlux project's conversion account; original: black-forest-labs/flux-3-image-klein by Black Forest Labs)",
       "revision": "79c0034de040c460e9685bf0127f40af042a2abe",
@@ -271,12 +392,187 @@
       "community_build": true,
       "exception": "Owner exception 2026-11-17: no official 4-bit MLX build exists (BFL ships bf16, fp8r and nvfp4 only); mflux-community conversion approved by the owner in chat.",
       "approval": "Owner approved 2026-11-17 (chat): download mflux-community/flux-3-image-klein-mflux-q4 as a community-build exception. Backup also approved: mflux-community/flux-3-image-klein-mflux-q8 rev 7e46237dea3999a9792959f5e000aeb1b9f9e7df (9.92 GB) into sim/models/flux3-image-klein-8bit (not wired to any method).",
-      "retrieved": null,
+      "retrieved": "2026-11-17",
       "format": "MLX safetensors, 4-bit (mflux save format)",
       "size_bytes": 5333802766,
-      "size_note": "Downloaded 2026-11-17: 12 files, 5333802766 bytes; every SHA-256 matches the Hugging Face LFS hash and every safetensors header checks out (sim/models/flux3-image-klein-4bit/SHA256SUMS and verify.json; .gitattributes not downloaded). Backup flux3-image-klein-8bit also downloaded and verified the same way: 14 files, 9918472341 bytes. Status stays awaiting_approval and files stays empty until the owner allows the register test to be updated (sim/tests/test_model_runners.py checks this state); the file list with hashes is ready in verify.json.",
-      "hash_source": null,
-      "files": []
+      "size_note": "Downloaded 2026-11-17: 12 files, 5333802766 bytes; every SHA-256 matches the Hugging Face LFS hash and every safetensors header checks out (sim/models/flux3-image-klein-4bit/SHA256SUMS and verify.json; .gitattributes not downloaded). Backup flux3-image-klein-8bit also downloaded and verified the same way: 14 files, 9918472341 bytes. Owner set status to on_disk on 2026-11-20; files filled from verify.json the same day.",
+      "hash_source": "computed locally 2026-11-17 at download; equals sim/models/flux3-image-klein-4bit/SHA256SUMS and verify.json (every LFS file matched Hugging Face)",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "c79f12619fb85f6b08bab90ab09efb63bd45ff0462b215a82d655833904d7a56",
+          "size": 2956,
+          "weight": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "fe3abd51fdd055b3561350237e059478cb7c46f13415f38ebbd3fba78201277a",
+          "size": 78,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/0.safetensors",
+          "sha256": "d6621c1001e0d81a0bb5a9405610fe78d3aff1658ded8a851ef2d4906c300e84",
+          "size": 2035881396,
+          "weight": true
+        },
+        {
+          "path": "text_encoder/chat_template.jinja",
+          "sha256": "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4",
+          "size": 5292,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/model.safetensors.index.json",
+          "sha256": "b48642ad8a77bc00df01298b9ebf479104fca6bc108525ed5f68e99d693788f8",
+          "size": 45636,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/tokenizer.json",
+          "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+          "size": 11422650,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/tokenizer_config.json",
+          "sha256": "e1125421b81c2eedb6bf0e40a4aea9558d788018fd5bd19a21f2233839edf164",
+          "size": 692,
+          "weight": false
+        },
+        {
+          "path": "transformer/0.safetensors",
+          "sha256": "2960aeb9ae939b9a61e0e500586e649e60b79688ff94f5f8d3387a9dc274bbdf",
+          "size": 2144245413,
+          "weight": true
+        },
+        {
+          "path": "transformer/1.safetensors",
+          "sha256": "82c98e6e30cd3acdfb7d975358db76206a9cee8f3de22ff725f9668bf8833880",
+          "size": 977011458,
+          "weight": true
+        },
+        {
+          "path": "transformer/model.safetensors.index.json",
+          "sha256": "cda2c699ab6f985bb8f385a70cc88afc77b94a7652d491d24e2677cd4b794a32",
+          "size": 61760,
+          "weight": false
+        },
+        {
+          "path": "vae/0.safetensors",
+          "sha256": "9c3376cde5b6f5166fbd4cead9d9e5d84f11702e2865149a2828378a14671b4b",
+          "size": 165107888,
+          "weight": true
+        },
+        {
+          "path": "vae/model.safetensors.index.json",
+          "sha256": "f7db5c6b987249ed9f8e0bead73dcb18155ac742f14cfb7242050923a861bb24",
+          "size": 17547,
+          "weight": false
+        }
+      ]
+    },
+    "flux2-klein-9b-4bit": {
+      "name": "FLUX.2 [klein] 9B (distilled), MFlux Q4 build",
+      "methods": [
+        "FLUX2K9"
+      ],
+      "model_folder": "flux2-klein-9b-4bit",
+      "status": "on_disk",
+      "source": "https://huggingface.co/mflux-community/flux2-klein-9b-mflux-q4",
+      "publisher": "mflux-community (MFlux project's conversion account; original: black-forest-labs/FLUX.2-klein-9B by Black Forest Labs)",
+      "revision": "fcbc7528d6b4193cca919390a2a8b5b59e601f65",
+      "revision_note": "Pinned mflux-community revision (converted 2026-08-03 per its model card; which BFL revision is not stated). Text encoder, transformer and VAE are 4-bit (MLX affine), so no --quantize flag.",
+      "license": "FLUX.2 Non-Commercial License (as stated by the build and by black-forest-labs/FLUX.2-klein-9B)",
+      "license_note": "Read 2026-11-20 from the public model cards only; the full text sits behind the gated official repo. Non-commercial use. As with FLUX3K, the instructor confirmed non-commercial licenses are OK for this course project (2026-11-18). Not legal advice. Chosen by the owner 2026-11-20 over downloading the official weights and quantizing locally (too slow in F0). The lpalbou/flux2-klein-9b-4bit copy was rejected because it labels itself Apache-2.0, which conflicts with BFL's license.",
+      "community_build": true,
+      "exception": "Owner exception 2026-11-20 (chat): ready-made mflux-community 4-bit build instead of the official bf16 weights quantized locally.",
+      "approval": "Owner approved 2026-11-20 (chat): download the ready-made 4-bit FLUX.2 klein 9B (ADR 0008).",
+      "retrieved": "2026-11-20",
+      "format": "MLX safetensors, 4-bit (mflux save format)",
+      "size_bytes": 9541194492,
+      "size_note": "Downloaded 2026-11-20: 13 files (.gitattributes skipped); every SHA-256 matches the Hugging Face LFS hash (sim/models/flux2-klein-9b-4bit/SHA256SUMS and verify.json). Memory test 2026-11-20 after a restart, low-RAM mode: 133.6 s per 1024 image, MLX peak 7.6 GB, swap +0 MB (plain mode: swap +2.7 GB).",
+      "hash_source": "computed locally 2026-11-20 at download; equals sim/models/flux2-klein-9b-4bit/SHA256SUMS and verify.json",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "59d62875a2e5328cfbe552be7054468cc6a7a8e38c0fe0e19eef679bcf44ccc6",
+          "size": 3075,
+          "weight": false
+        },
+        {
+          "path": "text_encoder/0.safetensors",
+          "sha256": "c7dd85611686adf9c565eb2fb87b3102698f9f8c11e5956b75191f94e1d358c4",
+          "size": 2138739438,
+          "weight": true
+        },
+        {
+          "path": "text_encoder/1.safetensors",
+          "sha256": "4d130cd975d9dd15f378ececb383ec7c216ee99be21319f24e0062d946dd0ddc",
+          "size": 2119029287,
+          "weight": true
+        },
+        {
+          "path": "text_encoder/model.safetensors.index.json",
+          "sha256": "aaa0615ec11c7b8d2b025531d27cb2d444c07c065b665ad255b11dd81703d27c",
+          "size": 51332,
+          "weight": false
+        },
+        {
+          "path": "tokenizer/chat_template.jinja",
+          "sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+          "size": 4168,
+          "weight": false
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+          "size": 11422650,
+          "weight": false
+        },
+        {
+          "path": "tokenizer/tokenizer_config.json",
+          "sha256": "779410a34a98fb2c6c925a1be6f24d632f1723473161b037f6676eb6c04886c6",
+          "size": 376,
+          "weight": false
+        },
+        {
+          "path": "transformer/0.safetensors",
+          "sha256": "12989c5af7d739b4de31f4b6fe6698fb7118f66cdd12c8b0d36f89b906c23715",
+          "size": 2143173694,
+          "weight": true
+        },
+        {
+          "path": "transformer/1.safetensors",
+          "sha256": "de24f4597a567c9a331e9bd0e32f335b3fb764b568447d6f8ff8a23e0a89ed45",
+          "size": 2085643520,
+          "weight": true
+        },
+        {
+          "path": "transformer/2.safetensors",
+          "sha256": "debdacc4d89f2addf6cbfe467ea9e6a38516b569cd9e2ddcb80f2a56c19a3e97",
+          "size": 877964193,
+          "weight": true
+        },
+        {
+          "path": "transformer/model.safetensors.index.json",
+          "sha256": "cfb697bc52e2a3b2e00c1536e429c00b5681309d87bd1c9d6a66d89d71aa67a3",
+          "size": 37324,
+          "weight": false
+        },
+        {
+          "path": "vae/0.safetensors",
+          "sha256": "ab26bf1613e6b51a955bfaf05409e2a16138a072ba0bb7f4fc768236fb4a990b",
+          "size": 165107888,
+          "weight": true
+        },
+        {
+          "path": "vae/model.safetensors.index.json",
+          "sha256": "2fa788f469d20113ba7f099285f0f50396dbd53ae0e5d01c95fcf0cd470c66db",
+          "size": 17547,
+          "weight": false
+        }
+      ]
     }
   }
 }

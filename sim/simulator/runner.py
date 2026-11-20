@@ -458,6 +458,10 @@ def _run_view(ctx, pair, runner, view, post_composite):
     h, w = original.shape[:2]
     prompt = cells_mod.prompt_for(cell, view)
     seeds = view_seeds(entry, settings, view)
+    # ADR 0007: 사진 전체를 편집하는 AI 방법은 부위 합성을 하지 않고, 드리프트로 실패하거나 다시 하지 않는다 (한 번만)
+    whole_photo = bool(entry.get("whole_photo"))
+    if whole_photo:
+        seeds = seeds[:1]
 
     def fields(seed, attempts, r=None, dc=None):
         r, dc = r or {}, dc or {}
@@ -492,11 +496,18 @@ def _run_view(ctx, pair, runner, view, post_composite):
             return failed(reason, r.get("detail"), r.get("message"), seed, attempts, r)
         try:
             raw = compose.from_working(np.asarray(r["image"], dtype=np.uint8), original.shape)
-            # 색 맞추기 (colour_match 가 켜진 방법만): 모델이 사진 전체 색을 바꿨으면 그 차이를 없앤 뒤 합성한다
+            # 색 맞추기 (colour_match 가 켜진 방법만): 모델이 사진 전체 색을 바꿨으면 그 차이를 없앤 뒤 합성한다.
+            # 사진 전체 편집 방법은 부위 바깥 전체에서 색 차이를 잰다 (ADR 0007 결정 3)
             if entry.get("colour_match"):
-                raw, colour = compose.match_colour(original, raw, geo, settings.get("colour_ring_frac_of_W"))
+                raw, colour = compose.match_colour(original, raw, geo, settings.get("colour_ring_frac_of_W"),
+                                                   all_outside=whole_photo)
                 r = dict(r, notes=dict(r.get("notes") or {}, colour_match=colour))
-            result = compose.composite(original, raw, geo, entry["feather_frac_of_W"])
+            if whole_photo:
+                # 합성하지 않는다: 모델이 만든 사진 전체를 그대로 쓴다 (윤곽이 부위 경계에서 잘리지 않게)
+                result = raw
+                r = dict(r, notes=dict(r.get("notes") or {}, whole_photo=True))
+            else:
+                result = compose.composite(original, raw, geo, entry["feather_frac_of_W"])
             if post_composite is not None:
                 if getattr(post_composite, "takes_view", False):
                     result = post_composite(result, geo, entry, view=view, seed=seed)
@@ -505,7 +516,8 @@ def _run_view(ctx, pair, runner, view, post_composite):
             dc = compose.drift_check(original, result, geo, settings["drift_tolerance_mean_abs"])
         except ValueError as e:   # 크기 불일치, 바깥 영역 없음 등
             return failed(REASON_ERROR, "composite", str(e)[:300], seed, attempts, r)
-        if dc["status"] == compose.OK:
+        # 사진 전체 편집 방법은 바깥 변화를 기록만 하고 통과시킨다 (판단은 주인의 평가 조건 3)
+        if dc["status"] == compose.OK or whole_photo:
             return {"ok": True, "view": fields(seed, attempts, r, dc), "result": result, "original": original,
                     "lm": lm}
         # 드리프트: 다음 시드가 있으면 이 장면만 한 번 더, 없으면 실패 (이미지는 저장하지 않는다)
