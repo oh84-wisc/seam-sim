@@ -8,6 +8,14 @@ A Korean-first information agent for adults who are thinking about a cosmetic pr
 A Korean adult (19 or older) who is considering a cosmetic treatment and has not yet booked a consultation. The only intended user.
 _Avoid_: patient, customer, client
 
+**Account**:
+A local sign-in for one pre-consult adult, made at signup with an ID, a password and a birth date. Every part of the app, the simulator tab included, needs a signed-in account. It holds their optional health profile and the consult notes they chose to save; chats are not kept for the user.
+_Avoid_: member, login, user (alone)
+
+**Adult check**:
+The signup rule that an account is made only when the birth date shows 만 19 or older. It replaces the old self-check box, and it does not override the safety path: a minor signal in chat still switches to it.
+_Avoid_: age gate, adult self-check
+
 **Owner**:
 The one person building this project, who also rates illustrations.
 _Avoid_: rater (as a separate role), reviewer
@@ -15,28 +23,52 @@ _Avoid_: rater (as a separate role), reviewer
 ## Conversation
 
 **Approved source**:
-A Korean public source (professional society patient pages, MFDS, KDCA health portal) that the owner has read, summarised in their own words, cited and license-checked.
+One public page, found by Claude on a site from the owner-approved allow-list and approved by the owner as part of the source list, saved locally as text with its URL, date and license. Korean public sources come first (professional-society patient pages, MFDS, KDCA health portal); named foreign public or professional bodies (e.g. NHS, ASPS patient pages) are used only where Korean sources do not cover a question. Never a clinic or hospital marketing page.
 _Avoid_: reference, document, data
 
 **Knowledge base**:
-The set of owner-written summaries of approved sources. The only place medical facts may come from.
-_Avoid_: corpus, database, docs
+The set of approved sources, in their original saved text, that the agent reads on every turn. The only place medical facts may come from; the model's own medical knowledge never is, and there are no summaries in between.
+_Avoid_: corpus, database, docs, RAG
+
+**Citation**:
+The exact passage of an approved source attached to one sentence of an agent answer and shown to the user next to it. A medical claim without a citation is not given.
+_Avoid_: reference, footnote, link
+
+**Citation check**:
+The step before an answer is shown, in which every uncited sentence is checked for a medical claim. A flagged answer is written again once; if it is flagged again, it is replaced by "I don't know" and a handoff suggestion.
+_Avoid_: fact check, review, verification
+
+**Health profile**:
+The optional record a pre-consult adult may fill in at signup: past surgeries or treatments, allergies, current or past illnesses, current medicines, smoking, pregnancy or breastfeeding, and a free-text note. The agent only checks it for completeness and consistency and turns its items into questions to raise at a real consultation; it never judges risk, suitability or need. In this project every health profile is fictional demo data.
+_Avoid_: medical record, patient chart, screening, intake
 
 **Consult notes**:
-The take-away the pre-consult adult keeps: sourced points and a list of questions to bring to a real consultation. Names no clinic.
+The take-away the pre-consult adult keeps: cited points and a list of questions to bring to a real consultation, including questions drawn from their health profile. Made only after the user approves, saved to their account and downloadable. Names no clinic.
 _Avoid_: report, recommendation, plan
 
 **Handoff**:
 The announced switch from the agent to a placeholder clinician, with a clear start and end. It starts only when the user confirms, either by pressing the handoff button or by accepting the agent's suggestion.
 _Avoid_: escalation, transfer, referral, 상담사 연결
 
+**Illustration offer**:
+The agent's question, when a chat is about a treatment whose visible change has a chosen method or a placeholder illustration, whether to show it. Never made on the safety path. A yes opens the simulator tab with that visible change already selected.
+_Avoid_: recommendation, suggestion to try, preview
+
+**Handoff summary**:
+The short note the agent writes at the start of a handoff for the placeholder clinician: the user's question, why the agent is handing off, the cited points so far and the health-profile items worth asking about. The user sees it and may edit it before it is passed on.
+_Avoid_: referral letter, case summary, chart
+
 **Placeholder clinician**:
 A clearly labeled fictional stand-in with pre-written replies, shown during a handoff to demonstrate where a real professional would take over.
 _Avoid_: doctor, consultant, counselor (상담사), expert
 
 **Safety path**:
-The supportive response used when the user may be a minor or shows distress about their appearance: no illustration, no procedure talk, a suggestion to talk to someone they trust or a professional.
+The supportive response used when the user may be a minor or shows distress about their appearance: no illustration anywhere in the app (the simulator tab included), no procedure talk, a suggestion to talk to someone they trust or a professional. Every user message is checked for these signals before the agent answers; once switched on, it stays on for the rest of the session.
 _Avoid_: crisis mode, refusal
+
+**Crisis message**:
+The fixed, pre-written text added to the safety path when a message suggests possible self-harm, giving the suicide-prevention line and emergency numbers. Never written by the model.
+_Avoid_: hotline popup, emergency mode
 
 ## Treatments and changes
 
@@ -113,6 +145,10 @@ _Avoid_: combo, test case
 **Chosen method**:
 For one visible change, the method of the frozen cell with the most passing faces in the final round (ties go to the faster one). The pre-consult adult sees only the chosen method's passing illustrations; on the other faces the change fits, it is shown as unavailable.
 _Avoid_: proven cell, best model, winner
+
+**Placeholder illustration**:
+One illustration (front and profile) the owner picked by hand for a visible change that has no chosen method yet, shown with the "개발용 임시 예시" badge on top of the usual label. It has not passed the final round, and it disappears as soon as that change has a chosen method.
+_Avoid_: sample result, temp image, demo image
 
 ## Rating
 

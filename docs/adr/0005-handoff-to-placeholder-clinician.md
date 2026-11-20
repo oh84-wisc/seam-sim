@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Handoff goes to a labeled placeholder clinician, and starts only when the user confirms
@@ -13,3 +13,4 @@ The project has no real clinician, but the rules require a clear handoff with an
 
 ## Consequences
 - The placeholder must never look like a real doctor. It needs a visible "fictional placeholder" label and no real names.
+- (Added 2026-11-20, chat agent grill.) At the start of a handoff the agent writes a handoff summary (the question, why it hands off, cited points so far, health-profile items to ask about), which the user sees and may edit before it is passed on. The placeholder clinician ("가상 의료진 (예시)") answers each user message with one pre-written reply chosen by topic; an end button announces the end and returns to the agent.

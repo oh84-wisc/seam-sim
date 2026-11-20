@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0012
 ---
 
 # The agent loop uses the Anthropic SDK Tool Runner, as an exception to "avoid high-level abstractions"

@@ -62,3 +62,14 @@ Still open:
 - **Mixing methods across views** (e.g. one method for the front and another for the profile). The owner will explain what they mean once front and profile results from the methods differ.
 - **Face builder and own-photo upload** must also produce a profile view (ADR 0002 and 0006); how is for their own grill sessions.
 - **Colour matching on profiles:** the ring just outside a profile region lies partly on the background; whether the fit still works is UNVERIFIED.
+
+## Resolved in the chat-agent grill (2026-11-20)
+Recorded in ADR 0009-0012 and `GLOSSARY.md`.
+- **kb_search method:** gone. Approved source pages go into the prompt with API citations; no search, no RAG (ADR 0009).
+- **CLAUDE.md exception for the Tool Runner:** not needed. Each turn is a hand-written loop (ADR 0012, supersedes ADR 0004).
+- **Adult self-check gate:** replaced by the birth date at signup (ADR 0010).
+- **Test-case outline:** to be rewritten for the new design in the chat-agent spec (ADR 0012).
+
+Still open:
+- What the instructor meant by "개인 건강 프로필에 대한 검증". Our reading (check the profile, never judge it) is in ADR 0010; the owner checks it with the instructor.
+- The crisis numbers (109, 112/119) are re-checked on the official site before they go into the strings file.

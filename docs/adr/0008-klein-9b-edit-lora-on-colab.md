@@ -1,6 +1,12 @@
+---
+status: paused (2026-11-20)
+---
+
 # Improve illustrations with FLUX.2 klein 9B and edit LoRAs on Colab, time-boxed to 5 days
 
 After tuning round 1 (1 yes out of 18 on face-05) the instructor gave three directions (2026-11-19): stop once illustrations are at least not distorted and present the effort; fall back to ChatGPT for image editing if the local results are too weak; or rent a big GPU (Google Colab Pro+) and fine-tune, naming "Qwen3.8-27B with QLoRA" and about 30-40 hours of compute. We decided to rent Colab Pro+ and train edit LoRAs for **FLUX.2 klein 9B**, with a **FLUX.2 klein 4B** LoRA trained on the Mac alongside, within **at most 5 working days**, because it gives real image-model work to present while keeping the agent features on schedule. Model size is tested directly: 4B vs 9B, as-is vs LoRA.
+
+**Paused 2026-11-20** while chat agent v1 is built. The 5-working-day clock has not started, and Colab Pro+ is not bought until work resumes. It resumes once the owner has reviewed the chat agent v1 report. Until then the demo uses placeholder illustrations (ADR 0011).
 
 ## What the instructor's suggestion was taken to mean
 Research on 2026-11-19/20 (sources in `docs/direction-brief-2026-11-19.md` and below) found that Qwen3.8-27B takes text, images and video in but outputs **text only**, so it cannot edit a face; QLoRA is a technique for language models, while image-editing models are tuned with plain LoRA; and an edit LoRA typically needs 50-200 pairs and about 1-4 GPU-hours, not 30-40. The suggestion is read as "fine-tune a bigger image-editing model with LoRA on a cloud GPU". The owner sends the instructor a one-line check, but the work does not wait for the reply.

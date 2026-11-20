@@ -47,3 +47,10 @@ build/
 
 # Local launch settings for the app browser pane
 .claude/launch.json
+
+# Chat agent: accounts database, saved source-page texts, usage log (ADR 0009, 0010, 0012)
+*.db
+*.sqlite
+*.sqlite3
+sources/
+usage*.jsonl
