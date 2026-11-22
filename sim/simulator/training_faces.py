@@ -1,31 +1,33 @@
-"""학습 얼굴 (ADR 0003, 0008): LoRA 학습 쌍을 만들 가상 얼굴 목록과 검사.
+"""학습 얼굴 (ADR 0003, 0008): LoRA 학습 쌍을 만들 가상 얼굴 목록과 파일 검사.
 
 학습 얼굴은 평가하지 않고 사용자에게 보여 주지도 않는다. 그래서 샘플 얼굴 등록부(face_registry.json)와
-따로 sim/training_faces.json 에 둔다. 이 모듈은 검사만 한다 (파일을 쓰지 않는다):
+따로 sim/training_faces.json 에 둔다.
+주인이 내려받기 전에 모든 그림을 직접 확인한다 (2026-11-22): 폴더에 있는 파일은 승인된 것이다.
+그래서 얼굴 찾기(MediaPipe) 는 하지 않고, 파일만 검사한다 (아무것도 쓰지 않는다):
   .venv/bin/python sim/simulator/training_faces.py check
+  - 얼굴마다 6장 (정면, 측면, 그리고 P-01/P-03 의 정면/측면 "후" 그림) 이 있는지
+  - 손대지 않은 PNG 인지, OpenAI 의 C2PA 기록(caBX 청크) 이 남아 있는지
+  - 목록에 적힌 해시와 같은지
 복사 페이지 (프롬프트를 버튼 하나로 복사, git 에 안 들어가는 폴더에 쓴다):
   .venv/bin/python sim/simulator/training_faces.py page
-샘플 얼굴과 같은 길 (가운데 정사각형 -> 얼굴 찾기 -> 장면 검사 -> 부위 면적) 을 쓰되, 부위는 학습할
-보이는 변화(P-01, P-03)만 본다. 학습 얼굴은 일부러 몇 도 돌아가 있을 수 있어서, 정면 기준을 넘으면
-"참고" 로만 알리고 문제로 세지 않는다.
 """
 import json
+import struct
 import sys
-import time
 from pathlib import Path
 
 if __package__ in (None, ""):
     # 스크립트로 직접 실행할 때: sim/ 을 경로에 넣는다
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import numpy as np
-
-from simulator import config, face_input, paths, regions, registry
+from simulator import config, paths, registry
 
 LIST_PATH = paths.SIM_DIR / "training_faces.json"
 TRAINED_CHANGES = ("P-01", "P-03")          # LoRA 를 학습할 보이는 변화
 STATUSES = ("to_make", "made", "rejected")
 VIEWS = config.VIEWS
+AFTER_FOLDER = "after"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class TrainingListError(ValueError):
@@ -55,78 +57,75 @@ def load_list(path=None):
     return doc
 
 
-def trained_changes(visible_changes):
-    """보이는 변화 설정에서 학습할 것만 고른다."""
-    return {k: visible_changes[k] for k in TRAINED_CHANGES}
+def after_file(before_file, vc):
+    """'tf-01-90.png' + 'P-03' -> 'tf-01-90.P-03.png' (after 폴더 안의 이름)."""
+    return before_file[:-len(".png")] + "." + vc + ".png"
 
 
-def check_one(image_path, view, detector, settings, vcs):
-    """그림 한 장 검사. -> {"problem": 문자열|None, "note": 문자열|None, "landmarks": 배열|None, "secs": 초}"""
-    size = int(settings["face_input_size"])
-    t0 = time.perf_counter()
-    sq = face_input.square_image(face_input.read_rgb(image_path), size)
-    found = [np.asarray(a, dtype=np.float64).reshape(-1, 2) for a in (detector(sq) or [])]
-    secs = time.perf_counter() - t0
-    if len(found) != 1:
-        why = face_input.NO_FACE if not found else face_input.MULTIPLE_FACES
-        return {"problem": "%s (%d faces found)" % (why, len(found)), "note": None, "landmarks": None, "secs": secs}
-    chk = face_input.check_landmarks(found[0], view, settings, vcs)
-    off = chk["offset_frac"]
-    if chk["reason"] is not None:
-        if view == registry.FRONT and chk["reason"] == face_input.NOT_FRONTAL:
-            # 학습 얼굴은 몇 도 돌아가도 된다: 부위는 그대로 재고, 참고로만 알린다
-            chk = face_input.check_landmarks(found[0], view, dict(settings, frontal_limit_frac_W=1.0), vcs)
-            note = "turned beyond the sample-face limit (offset %.2f%% of W, limit %.2f%%); fine if only a few " \
-                   "degrees" % (100 * off, 100 * float(settings["frontal_limit_frac_W"]))
-        else:
-            # 측면은 샘플 얼굴과 같은 기준 (진짜 측면, 오른쪽을 봄)
-            return {"problem": "%s (offset %.2f%% of span)" % (chk["reason"], 100 * off), "note": None,
-                    "landmarks": None, "secs": secs}
-    else:
-        note = None
-    bad = [k for k, v in chk["regions"].items() if v["status"] != regions.OK]
-    if bad:
-        return {"problem": "regions out of bounds: " + ", ".join(bad), "note": note, "landmarks": found[0],
-                "secs": secs}
-    return {"problem": None, "note": note, "landmarks": found[0], "secs": secs}
+def png_info(path):
+    """PNG 를 읽기만 한다. -> {"png": bool, "size": (w, h) | None, "c2pa": bool}
+
+    C2PA 기록은 PNG 의 caBX 청크에 있다. 화면 캡처나 다른 형식으로 바꾸면 사라진다.
+    """
+    b = Path(path).read_bytes()
+    if b[:8] != PNG_SIGNATURE:
+        return {"png": False, "size": None, "c2pa": False}
+    w, h = struct.unpack(">II", b[16:24])
+    i, c2pa = 8, False
+    while i + 8 <= len(b):
+        n, t = struct.unpack(">I4s", b[i:i + 8])
+        if t == b"caBX" and b"c2pa" in b[i + 8:i + 8 + n]:
+            c2pa = True
+        i += 12 + n
+        if t == b"IEND":
+            break
+    return {"png": True, "size": (w, h), "c2pa": c2pa}
 
 
-def check_all(doc, folder, detector, settings, visible_changes, say=print):
-    """목록의 모든 학습 얼굴 그림을 검사한다. 없는 파일은 '아직 없음' 으로 센다. -> 문제 수."""
-    vcs = trained_changes(visible_changes)
+def face_files(face):
+    """얼굴 하나의 6개 파일. -> [(이름표, 폴더 기준 상대 경로, 해시를 적는 view 항목 또는 None)]"""
+    out = []
+    for v in VIEWS:
+        ve = face["views"][v]
+        out.append(("%s %s" % (face["id"], v), ve["file"], ve))
+    for vc in TRAINED_CHANGES:
+        for v in VIEWS:
+            out.append(("%s %s %s" % (face["id"], v, vc), AFTER_FOLDER + "/" + after_file(face["views"][v]["file"], vc),
+                        None))
+    return out
+
+
+def check_all(doc, folder, say=print):
+    """모든 학습 얼굴 파일을 검사한다. 만들기 전(to_make) 얼굴의 빈 파일은 문제가 아니다. -> 문제 수."""
     folder = Path(folder)
     problems, checked, missing = 0, 0, 0
     for f in doc["faces"]:
-        for v in VIEWS:
-            ve = f["views"][v]
-            label = f["id"] if v == registry.FRONT else "%s (profile)" % f["id"]
-            fp = folder / ve["file"]
+        if f["status"] == "rejected":
+            continue
+        for label, rel, ve in face_files(f):
+            fp = folder / rel
             if not fp.is_file():
                 missing += 1
                 if f["status"] == "made":
                     problems += 1
-                    say("%-16s MISSING  status is made but %s is not in %s" % (label, ve["file"], folder))
+                    say("%-24s MISSING  %s" % (label, rel))
                 continue
             checked += 1
-            sha = registry.sha256_of_file(fp)
-            if ve["image_sha256"] is None:
-                sha_text = "hash not recorded"
-            elif ve["image_sha256"] == sha:
-                sha_text = "hash matches"
-            else:
+            info = png_info(fp)
+            bad = []
+            if not info["png"]:
+                bad.append("not a PNG")
+            elif not info["c2pa"]:
+                bad.append("no C2PA record (screenshot or converted?)")
+            if ve is not None and ve["image_sha256"] is not None and ve["image_sha256"] != registry.sha256_of_file(fp):
+                bad.append("HASH DIFFERS from list")
+            if bad:
                 problems += 1
-                sha_text = "HASH DIFFERS from list"
-            r = check_one(fp, v, detector, settings, vcs)
-            head = "%-16s %s, %.1f s" % (label, sha_text, r["secs"])
-            if r["problem"]:
-                problems += 1
-                say("%s: %s" % (head, r["problem"]))
+                say("%-24s %s" % (label, "; ".join(bad)))
             else:
-                say("%s: one face, %s and %s in bounds" % (head, v, " and ".join(TRAINED_CHANGES)))
-            if r["note"]:
-                say("%-16s note: %s" % ("", r["note"]))
+                say("%-24s ok, %dx%d, C2PA" % (label, info["size"][0], info["size"][1]))
     say("")
-    say("checked %d image(s), %d not made yet, %d problem(s)" % (checked, missing, problems))
+    say("checked %d file(s), %d not made yet, %d problem(s)" % (checked, missing, problems))
     return problems
 
 
@@ -170,7 +169,7 @@ h1{font-size:18px;margin:0 0 4px}.sub{color:var(--mute);font-size:13px}
 main{max-width:980px;margin:0 auto;padding:16px}
 .face{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
 .face.done{opacity:.55}.top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.id{font-weight:700;font-size:16px}.person{color:var(--mute)}
+.id{font-weight:700;font-size:16px}.all{font-weight:600;color:var(--ok)}.person{color:var(--mute)}
 .picks{font-size:13px;color:var(--mute);margin:4px 0 10px}
 .view{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -269,19 +268,38 @@ function afterBlock(face){
   ].concat(rows));
 }
 
+function faceIds(face){
+  const ids = [face.id + ":front", face.id + ":profile"];
+  Object.keys(AFTER).forEach(function(vc){ ["front", "profile"].forEach(function(v){
+    ids.push(face.id + ":after:" + vc + ":" + v); }); });
+  return ids;
+}
+
+// 얼굴 카드 위쪽의 "6장 모두 저장" 체크: 한 번에 6개를 켜거나 끈다
+function allBox(face){
+  const ids = faceIds(face);
+  const box = el("input", {type: "checkbox"});
+  box.checked = ids.every(function(id){ return done[id]; });
+  box.addEventListener("change", function(){
+    ids.forEach(function(id){ done[id] = box.checked; }); saveDone(done); render();
+  });
+  return el("label", {class: "all"}, [box, el("span", {text: "all " + ids.length + " saved"})]);
+}
+
 function render(){
   const list = document.getElementById("list"); list.textContent = "";
   const hide = document.getElementById("hide").checked;
   let n = 0, a = 0;
   DATA.faces.forEach(function(f){
-    const finished = done[f.id + ":front"] && done[f.id + ":profile"];
+    const finished = faceIds(f).every(function(id){ return done[id]; });
     if (done[f.id + ":front"]) n++; if (done[f.id + ":profile"]) n++;
     Object.keys(AFTER).forEach(function(vc){ ["front", "profile"].forEach(function(v){
       if (done[f.id + ":after:" + vc + ":" + v]) a++; }); });
     if (hide && finished) return;
     const p = f.picks;
     const card = el("section", {class: "face" + (finished ? " done" : ""), id: f.id}, [
-      el("div", {class: "top"}, [el("span", {class: "id", text: f.id}), el("span", {class: "person", text: f.person})]),
+      el("div", {class: "top"}, [el("span", {class: "id", text: f.id}), allBox(f),
+        el("span", {class: "person", text: f.person})]),
       el("div", {class: "picks", text: "Scene: " + p.scene}),
       viewBlock(f, "front"), viewBlock(f, "profile"), afterBlock(f),
     ]);
@@ -310,11 +328,11 @@ def build_page(doc):
     return PAGE_HTML.replace("__DATA__", js(data)).replace("__FIXES__", js(FIXES)).replace("__AFTER__", js(AFTER_PROMPTS))
 
 
-def main(argv=None, detector=None, say=print):
+def main(argv=None, say=print):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] not in (["check"], ["page"]):
         say("usage: training_faces.py check | page\n"
-            "  check: checks sim/data/training-faces against sim/training_faces.json (writes nothing)\n"
+            "  check: checks the files in sim/data/training-faces against sim/training_faces.json (writes nothing)\n"
             "  page:  writes the copy page to sim/data/training-faces/" + PAGE_FILE)
         return 2
     doc = load_list()
@@ -324,12 +342,7 @@ def main(argv=None, detector=None, say=print):
         out.write_text(build_page(doc), encoding="utf-8")
         say("wrote %s" % out)
         return 0
-    settings = config.load_settings(config.config_path("settings"))
-    vcs = config.load_visible_changes(config.config_path("visible_changes"))
-    if detector is None:
-        detector = face_input.make_mediapipe_detector(settings)
-    folder = paths.REPO_ROOT / doc["folder"]
-    return 1 if check_all(doc, folder, detector, settings, vcs, say) else 0
+    return 1 if check_all(doc, paths.REPO_ROOT / doc["folder"], say) else 0
 
 
 if __name__ == "__main__":

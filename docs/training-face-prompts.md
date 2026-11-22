@@ -76,7 +76,7 @@ Use the same steps as "How to generate" in `docs/face-prompt-template.md`, with 
 
   `.venv/bin/python sim/simulator/training_faces.py check`
 
-  It runs the sample-face detection and view check, and checks only the P-01 and P-03 regions. A front view turned past the sample-face limit is reported as a note, not a problem.
+  It checks files only: each made face has all 6 images (front, profile and the 4 after edits), each is an untouched PNG with OpenAI's C2PA record, and the hashes match the list. There is no face detection (owner's decision, 2026-11-22): the owner checks every image before downloading it, and the images are only training data. MediaPipe also missed 2 of the first 3 real-looking profiles.
 
 **Copy page:** `.venv/bin/python sim/simulator/training_faces.py page` writes `sim/data/training-faces/copy-page.html` (git-ignored). Open it in a browser. It has:
 - one copy button per before-face prompt, with the file name to save as (the after-edit rows show the prompt to type, the image to upload and the file name, without a button);
@@ -103,14 +103,14 @@ A training pair is a training face (before) and a ChatGPT edit of that same imag
 
 The agent pointed out the risk first: a LoRA learns every difference inside a pair, so systematic extra changes (light, crop, identity) could show up in its output and cost "yes" ratings. **ADR 0003 still says "no drift in light, framing or pose" inside a pair; that line needs updating in the next `/grill-with-docs` session.**
 
-**Pair check (owner, yes or no):**
+**Pair check (owner, before downloading).** The owner checks each image in ChatGPT and downloads only the ones that pass, so **every file in the training folders is owner-approved**; there is no separate rating step (owner's decision, 2026-11-22). What the owner looks for:
 - **Yes:** the change is visible at 1x, in the right place, it looks natural, it looks like a real photo, and it's still the same person.
 - **Fine:** small differences in light, tone or skin texture.
 - **No:** a different face, a surgery look (swelling, stitches, bandages), a collage or side-by-side image, a different view.
 
-Rejected pairs are dropped, not fixed by hand.
+A failing edit is regenerated or skipped, never fixed by hand.
 
-**Measured, not used to reject:** before training, the agent measures how much each after image changed outside the region and reports it. If many pairs shifted or were cropped, we look again together.
+**Measured, not used to reject:** the agent measured the first 12 pairs (tf-01 to tf-03, 2026-11-22). None moved (under half a pixel). The change was strongest in the target area (about 10-16 out of 255 inside the region), with fine re-drawn detail elsewhere (about 4-7: hair strands, edges, background lights, slight skin tone). No crease leaked into a P-03 edit.
 
 **Save as** `sim/data/training-faces/after/tf-NN.P-01.png`, `tf-NN-90.P-01.png`, `tf-NN.P-03.png` or `tf-NN-90.P-03.png`. Record the date and any follow-up, as for the faces.
 

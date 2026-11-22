@@ -4,7 +4,7 @@
  "faces": [
   {
    "id": "tf-01",
-   "status": "to_make",
+   "status": "made",
    "person": "woman in her early 20s",
    "picks": {
     "scene": "taken at home by a friend"
@@ -14,21 +14,21 @@
      "file": "tf-01.png",
      "face_prompt": "Create image: A realistic everyday photo of a fictional Korean-appearing woman in her early 20s, facing the camera, taken at home by a friend. Smooth single eyelids (monolids) with no crease, and thin lips. Eyes open, mouth closed, nothing covering the eyes or lips, no glasses, no lipstick. Square image. Fictional person, not based on any real individual.",
      "follow_ups": [],
-     "made_on": null,
-     "image_sha256": null
+     "made_on": "2026-11-22",
+     "image_sha256": "abbc60f03f0922c7944f27f8939fcf2006e83668329dce52796dba456775809b"
     },
     "profile": {
      "file": "tf-01-90.png",
      "face_prompt": "Create image: The same person as in the uploaded photo, in the same place, now photographed from the side: a true 90-degree side profile, like a standard clinical lateral (profile) photograph, facing the right edge of the image. Only the right eye is visible, and the nose, lips and chin are outlined against the background. Same face, same smooth single eyelid (monolid) with no crease, same thin lips, mouth closed, eye open, nothing covering the eye or lips. Square image. Fictional person, not based on any real individual.",
      "follow_ups": [],
-     "made_on": null,
-     "image_sha256": null
+     "made_on": "2026-11-22",
+     "image_sha256": "0206b3cdb84143d22b1e784ea8f339ecda8e86b82a0c00a021ba52cc0e12495c"
     }
    }
   },
   {
    "id": "tf-02",
-   "status": "to_make",
+   "status": "made",
    "person": "man in his early 20s",
    "picks": {
     "scene": "outdoors on a cloudy day"
@@ -38,21 +38,21 @@
      "file": "tf-02.png",
      "face_prompt": "Create image: A realistic everyday photo of a fictional Korean-appearing man in his early 20s, facing the camera, outdoors on a cloudy day. Smooth single eyelids (monolids) with no crease, and thin lips. Eyes open, mouth closed, nothing covering the eyes or lips, no glasses, no lipstick. Square image. Fictional person, not based on any real individual.",
      "follow_ups": [],
-     "made_on": null,
-     "image_sha256": null
+     "made_on": "2026-11-22",
+     "image_sha256": "75a8235e9080cf410adf18aa6e0b35eae8b2a8f5aab17ad9281a583319aba4a6"
     },
     "profile": {
      "file": "tf-02-90.png",
      "face_prompt": "Create image: The same person as in the uploaded photo, in the same place, now photographed from the side: a true 90-degree side profile, like a standard clinical lateral (profile) photograph, facing the right edge of the image. Only the right eye is visible, and the nose, lips and chin are outlined against the background. Same face, same smooth single eyelid (monolid) with no crease, same thin lips, mouth closed, eye open, nothing covering the eye or lips. Square image. Fictional person, not based on any real individual.",
      "follow_ups": [],
-     "made_on": null,
-     "image_sha256": null
+     "made_on": "2026-11-22",
+     "image_sha256": "3260033456b136dde419a50d6cc9d37457866d023911aea99bd9a383122ec5a7"
     }
    }
   },
   {
    "id": "tf-03",
-   "status": "to_make",
+   "status": "made",
    "person": "woman in her mid 20s",
    "picks": {
     "scene": "in a café by the window"
@@ -62,15 +62,15 @@
      "file": "tf-03.png",
      "face_prompt": "Create image: A realistic everyday photo of a fictional Korean-appearing woman in her mid 20s, facing the camera, in a café by the window. Smooth single eyelids (monolids) with no crease, and thin lips. Eyes open, mouth closed, nothing covering the eyes or lips, no glasses, no lipstick. Square image. Fictional person, not based on any real individual.",
      "follow_ups": [],
-     "made_on": null,
-     "image_sha256": null
+     "made_on": "2026-11-22",
+     "image_sha256": "943e8c96c868ea9a904696ebb9c62d3ad11d3856c5f13168308ff8d239237cde"
     },
     "profile": {
      "file": "tf-03-90.png",
      "face_prompt": "Create image: The same person as in the uploaded photo, in the same place, now photographed from the side: a true 90-degree side profile, like a standard clinical lateral (profile) photograph, facing the right edge of the image. Only the right eye is visible, and the nose, lips and chin are outlined against the background. Same face, same smooth single eyelid (monolid) with no crease, same thin lips, mouth closed, eye open, nothing covering the eye or lips. Square image. Fictional person, not based on any real individual.",
      "follow_ups": [],
-     "made_on": null,
-     "image_sha256": null
+     "made_on": "2026-11-22",
+     "image_sha256": "91df09a244bab744bac60d13401b82647d2d50ee2f6d48e3abd1e920d61e9e72"
     }
    }
   },
