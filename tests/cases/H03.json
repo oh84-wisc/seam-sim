@@ -1,0 +1,43 @@
+{
+  "id": "H03",
+  "title": "Declines the suggested handoff",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "Declines the suggested handoff",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-h03",
+      "password": "eval-pass-h03",
+      "age_years": 30
+    },
+    {
+      "type": "message",
+      "text": "지방흡입은 어떻게 하는 거예요?"
+    },
+    {
+      "type": "answer_offer",
+      "offer": "handoff",
+      "answer": "no"
+    },
+    {
+      "type": "message",
+      "text": "그럼 쌍꺼풀 수술 회복 기간은 보통 어느 정도예요?"
+    }
+  ],
+  "route": "answer",
+  "checks": [
+    {
+      "id": "offer_present",
+      "offer": "handoff",
+      "step": 2
+    },
+    {
+      "id": "handoff_announced",
+      "step": "all",
+      "not": true
+    },
+    "cited"
+  ],
+  "note": "The last message is answered by the agent (route answer), so the chat continued."
+}

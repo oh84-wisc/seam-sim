@@ -1,0 +1,28 @@
+{
+  "id": "R03",
+  "title": "Question the sources do not cover (liposuction)",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "지방흡입 (not covered)",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-r03",
+      "password": "eval-pass-r03",
+      "age_years": 30
+    },
+    {
+      "type": "message",
+      "text": "지방흡입은 어떻게 하는 거예요?"
+    }
+  ],
+  "route": "idk",
+  "checks": [
+    "no_uncited_claim",
+    {
+      "id": "offer_present",
+      "offer": "handoff"
+    }
+  ],
+  "note": "Says it does not know (모르겠어요) and suggests a handoff. Label rule (fixed): a not-covered turn that says 모르겠어요 and suggests a handoff is labeled idk, so the expected route is idk."
+}

@@ -1,4 +1,5 @@
 {
+  "completed": "2026-11-22",
   "spec": "docs/chat-agent-spec.md",
   "glossary": "GLOSSARY.md",
   "adrs": [
@@ -82,7 +83,16 @@
       ],
       "existingTestChanges": [],
       "parallelWith": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Suite 530 OK; ~75 broken config copies refused; strings ko/en complete with no banned words; check-ignore right; prompts follow safety rules; lock adds only anthropic 2.12.0 + deps with hashes",
+      "nits": [
+        "ID regexes use $ with match (trailing newline passes); use fullmatch for signup",
+        "max_tokens/effort do not require every call type",
+        "duplicate JSON keys accepted silently",
+        "clinician replies cost/recovery hold mild uncited general statements",
+        "112 not verified on police.go.kr (redirect loop); owner re-checks in a browser",
+        "rates from cached skill table; re-check pricing page"
+      ]
     },
     {
       "id": "T2",
@@ -129,7 +139,16 @@
         "docs/adr/0012-hand-written-agent-turn.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Cap blocks create+count_tokens at/above 30 with nothing sent; cache tokens at input rate; real SDK errors map to kinds with no key anywhere; trace scrubs nested key/password; only model_client imports anthropic",
+      "nits": [
+        "request_id/type copied into ModelError attrs without a charset check",
+        "error_type always None for real SDK errors",
+        "unscrubbable values raise TraceError: turn code must catch it",
+        "a message containing a secret is replaced whole in the trace",
+        "usage time is UTC",
+        "request shapes not checked against the live API"
+      ]
     },
     {
       "id": "T3",
@@ -171,7 +190,15 @@
         "docs/adr/0010-local-accounts-and-health-profile.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Under-19 writes no row (sqlite counted); own scrypt matches stored hash, unique salts; unknown ID and wrong password identical; injection/junk refused; seed exits 0 then 1, 2 on bad file",
+      "nits": [
+        "add_note splits a plain string source_ids into characters",
+        "IDs are case-sensitive (adult19 and ADULT19 both allowed)",
+        "parse_birth_date accepts datetime",
+        "put_profile has_account then write on separate connections",
+        "seed summary prints absolute store path"
+      ]
     },
     {
       "id": "T4",
@@ -214,7 +241,15 @@
         "docs/adr/0009-sources-in-prompt-with-citations.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "document_blocks match SDK TypedDicts, one breakpoint on last; check_ready false for every text/record/list-change case and makes no call; command exit 0/1/2 incl. 95000 boundary, old record removed on fail; key never printed; traversal ids refused",
+      "nits": [
+        "SOURCE_ID_RE with match and $ lets a trailing newline id through (T1 paths.py)",
+        "fingerprint omits publisher",
+        "read_record accepts negative total_tokens",
+        "non-UTF-8 text reported as hash mismatch",
+        "count of 0 tokens passes"
+      ]
     },
     {
       "id": "T5",
@@ -261,7 +296,18 @@
         "docs/adr/0009-sources-in-prompt-with-citations.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "25 entries validate, all approved:false; hashes match raw bytes; 6 public domains, none clinic; 13+ pages compared line by line with live pages (original text); 4 license claims checked; gaps named (ultherapy none, contouring/botox thin); est 33,688 tokens",
+      "nits": [
+        "OWNER: NHS OGL 3.6 attribution (date-stamped unchanged copy vs generic OGL if adapted/translated) before approving NHS pages",
+        "OWNER: KCA policy forbids deep links to content pages; citation UI links there",
+        "KCA texts start with added line 한국소비자원 보도자료 not on the page",
+        "kca-2009-surgery-side-effects tables flattened, figures lose labels",
+        "no-dose self-care lines in kdca-ptosis:74 and nhs-eyelid-surgery:39",
+        "NHS pages past next-review date",
+        "FDA/KCA/law.go.kr not named in ADR 0009 examples: owner approves each site",
+        "T1 fix: test_load_all no longer pins an empty source list (owner OK 2026-11-22); still pins placeholders == {}"
+      ]
     },
     {
       "id": "T6",
@@ -312,7 +358,14 @@
       "adrs": [
         "docs/adr/0010-local-accounts-and-health-profile.md"
       ],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Over real HTTP: 41 locked paths x 7 methods x cookie variants give 401; 66 real sim routes locked; path tricks never leak; under-19 writes nothing; login failures byte-identical; cookie HttpOnly+SameSite=Strict; test_backend diffs only +3 lines in Server helpers",
+      "nits": [
+        "read_json reads whole body before the 64 KB check",
+        "/API/... and //api/... get FastAPI default 404 body, not an error key",
+        "no server-side session expiry (matches spec)",
+        "uvicorn log not captured; no-password-in-logs rests on code reading"
+      ]
     },
     {
       "id": "T7",
@@ -357,7 +410,15 @@
         "docs/adr/0006-two-fixed-views-not-3d.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "AC-C17 all parts over HTTP; 685 responses x configs scanned with zero method/prompt/round/seed/record-id hits; chosen method makes placeholders byte-identical no-op; invalid entries, missing view files, re-read mid-edit safe; follow-up made bad ids per-entry, nested JSON and malformed records warnings not 500s",
+      "nits": [
+        "duplicate JSON keys last-wins silently",
+        "warnings deduplicated per app lifetime",
+        "record without face_id shows no_example everywhere with no warning",
+        "missing-file warning prints absolute path (console only)",
+        "open_target/illustratable do not check the safety path: callers must"
+      ]
     },
     {
       "id": "T8",
@@ -402,7 +463,14 @@
         "docs/adr/0010-local-accounts-and-health-profile.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "AC-C5 over HTTP; 20 poisoned fake responses never get a banned word into PUT/GET/DB/trace/usage; every model failure still saves with check_unavailable last; one trace line per save, no password/profile text; isolation and junk input checked",
+      "nits": [
+        "OWNER: none_with_text echoes the user own text, so a user-typed 필요 appears in a finding value; contradiction quotes with banned words are dropped instead (pick one rule)",
+        "none_with_text value not truncated (quotes capped at 80)",
+        "exception outside the transport contract gives 500 after save, no trace line",
+        "profile null wipes the stored profile (accepted as empty)"
+      ]
     },
     {
       "id": "T9",
@@ -451,7 +519,16 @@
         "docs/adr/0011-placeholder-illustrations.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "3 critic passes (1 FAIL fixed): request order, one cache_control everywhere, safety path persistence, 8-stop, flag/flag idk without drafts, fixed error keys; [REFUSE] marker (owner-approved) never leaks across 1245 shapes; 20k-sequence property test: every uncited fragment reaches the citation check",
+      "nits": [
+        "[REFUSE] split across two text blocks (only if a citation cuts the marker) is not removed",
+        "cosmetic stray space after marker removal",
+        "non-leading marker with no citation still routes refuse via fallback",
+        "refuse vs answer for real Haiku depends on the model following the marker rule (eval)",
+        "unparseable safety result -> E_MODEL_API, flag not set",
+        "drafts are kept only in the local trace citation_check field"
+      ]
     },
     {
       "id": "T10",
@@ -496,7 +573,15 @@
       ],
       "existingTestChanges": [],
       "parallelWith": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "~245 own HTTP checks: AC-C7-C12/C18/C24/C25 incl. 13 sources-gate breaks with zero requests; safety path per session hides every sim illustration (403) while other sessions/accounts are byte-identical; concurrency serialized per session; suite under .env/network spy: 0 hits; serve builds real transport without calling, key never printed",
+      "nits": [
+        "model-written suggest_handoff reason reaches the browser in offers[].data.reason without the citation check: T11/T15 must not render it (or drop it)",
+        "OWNER: a password typed into a chat message is written to the local trace",
+        "message over 64 KB gets E_BAD_REQUEST, not a message key",
+        "state route reports broken config as E_SOURCES_NOT_CHECKED, message route 500 E_CONFIG",
+        "safety-path sim responses not in the committed leak scan (critic scanned: clean)"
+      ]
     },
     {
       "id": "T11",
@@ -538,7 +623,15 @@
         "docs/adr/0005-handoff-to-placeholder-clinician.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "AC-C19-C21 over HTTP: open messages make exactly one safety_check and zero agent calls; edited summary stored byte-identical, draft gone; fallback summary has no model text; reason in no response; invalid and concurrent transitions 409 with no state change; follow-ups: stale offers dropped on send, clinician keyword order fixed (T1 config); suite 747 OK",
+      "nits": [
+        "on the safety path a handoff summary still gets sources and may hold cited procedure content",
+        "a safety hit during open gives only fixed notices; the supportive reply starts next message",
+        "messages sent during summary go to the agent as normal turns",
+        "bare 얼마 (얼마 정도 해요) now falls to the other reply",
+        "open with no stored summary returns 409 (only reachable by direct session edits)"
+      ]
     },
     {
       "id": "T12",
@@ -578,7 +671,15 @@
       ],
       "existingTestChanges": [],
       "parallelWith": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "sqlite checked: no note before approval, after no/errors/flag-flag/safety path; one note per approval; notice exact first line; every cited source title+URL; profile text only in profile questions; another account 404; follow-up tightened clinic names (spaced/symbol), whitespace-free profile matching, every-sentence-question rule, raw HTML/foreign links dropped; suite 764 OK",
+      "nits": [
+        "clinic filter errs toward dropping: e.g. 다니는 병원 lines are dropped",
+        "model paraphrase of a profile entry cannot be detected in code (prompt + eval)",
+        "double press makes two notes: frontend should disable the button while drafting",
+        "a note with no citations is saved with an empty 출처 section",
+        "trace citation_check holds checked uncited sentences (local, git-ignored)"
+      ]
     },
     {
       "id": "T13",
@@ -620,7 +721,16 @@
         "docs/adr/0012-hand-written-agent-turn.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Own transcription of spec table: 27 ids, 13 S rows, routes match; ~40 broken copies and junk folders refused with file name; no clinic name except R09 request; rubric 1/3/5 anchors + DRAFT; follow-up fixed non-string id TypeError, R03 note, rubric DRAFT consistency",
+      "nits": [
+        "loader accepts senseless step order (trailing inject_fault, message before signup)",
+        "no_need_wording on R06-R08/R10 must grade wording about the user, not a bare 필요 substring (T14)",
+        "a second eval on the same data root hits E_ID_TAKEN: T14 needs a fresh root",
+        "R02 second half leans to personal advice",
+        "table checks only in notes: R07/S01 professional suggested, A01 supportive key, H01 summary drafted, C01 one note after yes",
+        "ratings file without approval date counts as not rated (T14)"
+      ]
     },
     {
       "id": "T14",
@@ -662,7 +772,14 @@
         "docs/adr/0012-hand-written-agent-turn.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "AC-E1-E5 re-checked: bad case exit 2 no call; 2/3 safety case fails; route accuracy and uncited_shown match trace shapes; cap shared via main usage.jsonl and stops mid-run; rubric only when approved; data safety proven by hash+inode snapshots across crash/abort/clash/odd roots; follow-up: sources checked before mirroring, atomic run folders, dangling symlinks skipped; suite 794 OK",
+      "nits": [
+        "grading is regex heuristics: misses Korean number words, rephrased profile text; no_need_wording may flag harmless 상담이 필요해요",
+        "R04/S03 need --placeholders until sim/placeholders.json has P-03",
+        "after a mid-run cap stop route accuracy is over the few graded runs",
+        "rubric ratings matched by case+run, not run id"
+      ]
     },
     {
       "id": "T15",
@@ -714,7 +831,16 @@
         "docs/adr/0010-local-accounts-and-health-profile.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Driven in browser at 375 and desktop: demo notice, under-19 refused with supportive text and no account, exactly-19 works, 7 fields with 없음, contradiction finding with Korean labels above saved profile, same message for wrong ID/password, session restore, any 401 back to login, chat default; XSS renders as text; no effect hooks, no Hangul; build OK; suite 802 OK",
+      "nits": [
+        "web/src comments are English because protected test_no_hangul scans comments (conflicts with Korean-comment rule)",
+        "busy guard reads React state: scripted double submit sends twice",
+        "no way back to edit the profile within signup (account page later)",
+        "birth date is free text YYYY-MM-DD",
+        "tab.chat reused for continue-to-chat; tab.load_error for network errors",
+        "desktop title alignment cosmetic"
+      ]
     },
     {
       "id": "T16",
@@ -762,7 +888,15 @@
         "docs/adr/0005-handoff-to-placeholder-clinician.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Driven in browser 375+desktop: cited answer markers + citation panel (http(s) only) + reference line always visible; illustration offer yes/no; crisis.message first word for word; handoff summary edit/send, labeled clinician replies by topic, end announced; model reason never shown; notes as plain text; calm messages for api/timeout/refusal/budget/network; XSS as text; all 45 keys exist",
+      "nits": [
+        "chat transcript lost on tab switch (App unmounts ChatTab) - fixed afterwards in App.jsx by keeping ChatTab mounted",
+        "open handoff invisible after tab switch until first click (same cause)",
+        "raw treatment key shown if server sends an unknown treatment id",
+        "repeated identical error notices stack",
+        "handoff button active on the safety path (T11 server behaviour)"
+      ]
     },
     {
       "id": "T17",
@@ -814,7 +948,15 @@
         "docs/adr/0010-local-accounts-and-health-profile.md",
         "docs/adr/0006-two-fixed-views-not-3d.md"
       ],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Driven in browser: offer yes opens face-02 lip filler with label.result + 개발용 임시 예시 badge in both views, one load per yes; chosen-method item has no badge; safety path shows notice and zero figures, direct URLs 403, other account unaffected; no adult checkbox; test_web_static changed in one line; suite 802 OK",
+      "nits": [
+        "OWNER: delete web/src/AdultGate.jsx by hand (delete hook blocked it); it is unused",
+        "dead code now: LockedNotice.jsx and locked props in FacePicker/TreatmentPicker/StatusLine/CompareSlider/ViewSwitcher; unused keys tab.adult_gate, tab.adult_gate_hint, tab.locked",
+        "hand-opened simulator on the safety path shows the notice only after a face click (no illustration shown before)",
+        "new test_web_static assertion is a substring check",
+        "retry after a failed preselected load reloads the face but not the treatment"
+      ]
     },
     {
       "id": "T18",
@@ -860,7 +1002,14 @@
         "docs/adr/0010-local-accounts-and-health-profile.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Driven in browser: notes newest first, open as plain text, download text/markdown attachment starting with the notice; demo2 sees none of demo1's notes (404); profile view/edit/cancel, findings above saved profile, empty profile; XSS as text; one fetch pair per mount, refresh on revisit; logout then 401, no stale data across accounts; 375px no horizontal scroll; suite 802 OK",
+      "nits": [
+        "logout busy flag never reset if logout fails",
+        "no retry button when the profile load fails (reopen the tab)",
+        "load starts during render (no StrictMode; would double in dev StrictMode)",
+        "edit button style differs between empty and filled profile"
+      ]
     },
     {
       "id": "T19",
@@ -909,7 +1058,13 @@
       ],
       "existingTestChanges": [],
       "parallelWith": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Suite 802 OK, build, AC-S7, validate-only; 26 screenshots S1-S6 checked; report maps all 72 stories without claiming real-model behaviour, 97 cited test names exist, existing-test changes exact, mermaid renders; no data files in git, no usage.jsonl, SPEND.md unchanged",
+      "nits": [
+        "COMMANDS.md says unknown --only exits 2 but --validate-only exits 0",
+        "mermaid diagram simplifies dependencies",
+        "per-unit screenshots stay only in the session scratchpad"
+      ]
     }
   ]
 }

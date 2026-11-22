@@ -3,16 +3,21 @@
 실행: cd sim && ../.venv/bin/python -m simulator.backend --data-root DIR [--review] [--port N]
 - 주소는 언제나 127.0.0.1 이다 (--host 옵션은 일부러 없다).
 - Host 헤더가 localhost 나 127.0.0.1 (포트는 있어도 됨)이 아니면 403 으로 거절한다.
-- 밖으로 나가는 네트워크 호출은 하지 않는다 (HTTP 클라이언트 라이브러리를 import 하지 않는다).
+- 밖으로 나가는 호출은 모델 클라이언트(agent.model_client, create_app(model_client=...))만 한다. 이 파일은
+  HTTP 클라이언트 라이브러리도 anthropic 도 import 하지 않는다 (no outside calls except the model client).
 - 이미지는 기록(manifest)이나 등록부의 id 로만 찾는다. 클라이언트가 준 경로로 파일을 읽지 않는다.
 
 모드:
 - 검토 모드(--review): 라운드별 가려진 평가 항목, 평가 저장, 조정 결과, 요약 경로가 켜진다. 꺼져 있으면 404.
 - 시뮬레이터 경로와 문자열 경로는 언제나 켜져 있다. 시뮬레이터 응답에는 방법 id, 방법 이름 키, 프롬프트,
   라운드, 시드가 절대 들어가지 않는다. 최종 라운드에서 "예"를 받은 그림만 보여 준다.
+  예외: 선택된 방법이 없는 보이는 변화의 임시 예시 그림 (ADR 0011, simulator/placeholders.py). 그 그림의 얼굴에서만
+  available + placeholder: true + badge_key "label.placeholder" 이고, 다른 맞는 얼굴은 no_example.
+  선택된 방법이 생기면 임시 예시는 무시된다. 임시 예시 그림 id 도 응답에 넣지 않는다 (주소는 얼굴/시술 뿐).
 
 경로 (응답 모양은 각 함수 설명):
   GET  /api/mode, /api/strings
+  POST /api/auth/signup, /api/auth/login, /api/auth/logout; GET /api/auth/me   (agent_routes.py)
   GET  /api/review/items?round=tuning|final        가려진 항목 (정면, 측면 링크)
   POST /api/review/ratings {id, round, answer, note}
   GET  /api/review/tuning                           조정 결과 (셀마다 가장 최근 조정 기록)
@@ -20,6 +25,15 @@
   GET  /api/review/images/<id>/<view>/<kind>        kind = original | illustration | outline
   GET  /api/sim/faces, /api/sim/faces/<face>/thumb, /api/sim/faces/<face>
   GET  /api/sim/faces/<face>/treatments/<t>, /api/sim/faces/<face>/treatments/<t>/<view>/<kind>
+  POST /api/chat/message, /api/chat/offer; GET /api/chat/state   (agent_routes.py, T10)
+
+안전 경로 (채팅 에이전트 T10, 그 세션에만): 세션의 safety 표시가 켜져 있으면
+- GET /api/sim/faces/<face>: 시술 항목은 남지만 모두 state "no_example", reason_key "notice.safety_path_sim",
+  placeholder false, badge_key null 이고 "available": 0, "safety_path": true, "notice_key": "notice.safety_path_sim".
+  (보통 세션의 응답에는 "safety_path": false 가 붙는다.)
+- GET /api/sim/faces/<face>/treatments/<t> 와 그 아래 그림 주소(원본, 윤곽선, 예시 그림)는 모두 403 error.E_SAFETY_PATH.
+- 얼굴 목록 /api/sim/faces 와 썸네일 /thumb 는 그대로다: 샘플 얼굴 원본(AI 로 만든 얼굴)일 뿐 시술 예시 그림이 아니다.
+  시술 부위 윤곽선은 시술별 주소 아래에 있으므로 함께 막힌다.
 
 경로 정하기 (create_app):
 - data_root: 데이터 루트 (기본 sim/data).
@@ -29,6 +43,14 @@
 - ratings_path: 저장과 요약이 같은 파일 하나를 쓴다. 주지 않으면 데이터 루트가 기본(sim/data)일 때
   sim/results/ratings.json, 다른 데이터 루트면 paths.ratings_path(data_root) = <data_root>/ratings.json.
 
+로그인 (채팅 에이전트 T6, 경로는 simulator/agent_routes.py):
+- /api/ 아래 주소는 세션 쿠키(psim_session)가 있어야 한다 (/api/sim/*, /api/chat/*, /api/account/*,
+  /api/auth/logout, /api/auth/me, 그리고 아직 없는 주소도). 없으면 401 error.E_LOGIN_REQUIRED.
+- 공개(로그인 없이): /api/auth/signup, /api/auth/login, /api/strings, /api/mode, /api/review/* (검토 모드가
+  아니면 원래대로 404), 그리고 /api/ 밖의 정적 파일 (/app/, /review/).
+- 세션은 메모리에만 있다 (agent/sessions.py). 계정 DB 는 <data_root>/agent/accounts.sqlite3 (처음 쓸 때 연다).
+- Host 검사가 가장 바깥, 그다음 로그인 검사, 그다음 경로.
+
 응답의 문장은 모두 strings.json 의 키다. 오류 응답은 {"error": "<error.* 키>"}.
 """
 import argparse
@@ -37,14 +59,20 @@ import json
 import random
 import re
 import sys
+import threading
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image
 
+from agent import accounts as agent_accounts
+from agent import paths as agent_paths
+from agent import sessions as agent_sessions
+from simulator import agent_routes
 from simulator import cells as cells_mod
-from simulator import config, face_input, fit, labels, manifest, paths, ratings, registry, summary
+from simulator import config, face_input, fit, labels, manifest, paths, placeholders, ratings, registry, summary
 
 DEFAULT_PORT = 8765
 BIND_HOST = "127.0.0.1"
@@ -65,6 +93,9 @@ DOES_NOT_FIT = "does_not_fit"
 NO_EXAMPLE = "no_example"
 NO_EXAMPLE_REASON_KEY = "fit.reason.no_example"
 MAX_BODY_BYTES = 64 * 1024
+# 안전 경로 (채팅 에이전트 T10): 이 세션의 시뮬레이터에는 예시 그림이 없다
+SAFETY_PATH_KEY = "error.E_SAFETY_PATH"
+SAFETY_SIM_NOTICE_KEY = "notice.safety_path_sim"
 
 
 class ApiError(Exception):
@@ -103,11 +134,46 @@ class LocalHostOnly:
         await self.app(scope, receive, send)
 
 
+# 로그인 없이 부를 수 있는 /api/ 주소 (나머지 /api/ 주소는 모두 로그인 필요)
+PUBLIC_API_PATHS = ("/api/auth/signup", "/api/auth/login", "/api/strings", "/api/mode")
+PUBLIC_API_PREFIXES = ("/api/review/",)   # 검토 뷰어용 (검토 모드가 아니면 경로가 404 를 준다)
+
+
+def needs_login(path):
+    """이 주소에 로그인이 필요한지. /api/ 밖(정적 파일)은 아니다. /api/ 안은 공개 목록에 없으면 필요하다."""
+    if path != "/api" and not path.startswith("/api/"):
+        return False
+    if path in PUBLIC_API_PATHS or path == "/api/review":
+        return False
+    return not any(path.startswith(p) for p in PUBLIC_API_PREFIXES)
+
+
+class LoginRequired:
+    """로그인 검사 (Host 검사 바로 안쪽). 로그인이 필요한 주소에 살아 있는 세션이 없으면 401 error.E_LOGIN_REQUIRED.
+
+    없는 주소도 먼저 401 을 준다 (로그인하지 않은 사람에게는 어떤 주소가 있는지도 알려 주지 않는다).
+    """
+
+    def __init__(self, app, ctx):
+        self.app = app
+        self.ctx = ctx
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and needs_login(scope.get("path") or ""):
+            # 쿠키에서 토큰을 꺼내 세션 표에서 찾는다 (요청 본문은 읽지 않는다)
+            token = Request(scope).cookies.get(agent_routes.COOKIE_NAME)
+            if self.ctx.sessions.get(token) is None:
+                resp = JSONResponse({"error": agent_routes.LOGIN_REQUIRED_KEY}, status_code=401)
+                await resp(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 class Context:
     """한 앱이 쓰는 경로와 작은 캐시. 설정과 기록은 요청마다 새로 읽는다 (언제나 최신 파일)."""
 
     def __init__(self, data_root, review_mode, config_dir, cells_path, registry_path, ratings_path,
-                 strings_path):
+                 strings_path, model_client=None, clock=None, agent_files=None, trace_secrets=()):
         self.root = Path(paths.data_root(data_root))
         self.review_mode = bool(review_mode)
         self.config_dir = config_dir
@@ -117,6 +183,32 @@ class Context:
         self.strings_path = strings_path
         self._font = None
         self._thumbs = {}
+        # 채팅 에이전트 (T6): 세션 표(메모리), 계정 저장소(처음 쓸 때 연다), 모델 클라이언트, 오늘 날짜
+        self.sessions = agent_sessions.SessionStore()
+        self.model_client = model_client
+        self.clock = clock if clock is not None else date.today
+        self._accounts = None
+        self._accounts_lock = threading.Lock()
+        # 임시 예시 그림 도우미 (placeholders.Placeholders). create_app 이 얼굴 목록 함수와 함께 넣는다
+        self.placeholders = None
+        # 채팅 경로(T10)가 읽는 에이전트 파일 경로 {"config", "prompts", "sources"} (None = 기본 sim/ 의 파일)
+        agent_files = agent_files or {}
+        self.agent_config_path = agent_files.get("config")
+        self.prompts_path = agent_files.get("prompts")
+        self.source_list_path = agent_files.get("sources")
+        # 추적 기록에서 지울 비밀 값 (serve 가 API 키를 넣는다). 화면이나 로그에 절대 내보내지 않는다
+        self.trace_secrets = tuple(x for x in trace_secrets if isinstance(x, str) and x)
+
+    def accounts(self):
+        """계정 저장소 (<data_root>/agent/accounts.sqlite3). 처음 부를 때 연다 (앱을 만들기만 해서는 파일이 안 생긴다)."""
+        with self._accounts_lock:
+            if self._accounts is None:
+                self._accounts = agent_accounts.open(agent_paths.accounts_db_path(self.root))
+            return self._accounts
+
+    def today(self):
+        """성인 확인에 쓰는 오늘 날짜 (테스트는 create_app(clock=...) 로 바꾼다)."""
+        return self.clock()
 
     # ---- 읽기 (모두 파일에서 새로) ----
     def vcs(self):
@@ -235,8 +327,15 @@ def _treatment_info(vc):
             "region_key": vc.get("region_key"), "trial": bool(vc.get("trial"))}
 
 
-def face_treatments(face, vcs, summ, mdoc, root):
-    """얼굴 하나의 시술 목록 (선택된 방법이 있는 시술만). 최종 기록과 최종 평가만 본다.
+def face_treatments(face, vcs, summ, mdoc, root, placeholder_records=None):
+    """얼굴 하나의 시술 목록 (선택된 방법이 있는 시술 + 임시 예시가 있는 시술). 최종 기록과 최종 평가만 본다.
+
+    placeholder_records: {보이는 변화 id: 쓸 만한 임시 예시 기록} (placeholders.Placeholders.valid_records).
+    선택된 방법이 없고 임시 예시가 있는 보이는 변화는 목록에 들어간다:
+    - 맞음 규칙은 똑같다 (does_not_fit / 확인 전은 그대로).
+    - 맞는 얼굴이 그 임시 예시 그림의 얼굴이면 available, placeholder: true, badge_key "label.placeholder".
+    - 맞는 다른 얼굴은 no_example (fit.reason.no_example).
+    선택된 방법이 있으면 임시 예시는 완전히 무시한다. 항목마다 placeholder (bool) 와 badge_key (키 또는 None) 가 있다.
 
     상태 (두 장면에 같다; 맞음은 장면과 상관없다):
     - does_not_fit: 확인된 특징이 막는다 (reason_key = 그 변화의 fit.reason.<trait>.<value>)
@@ -247,12 +346,15 @@ def face_treatments(face, vcs, summ, mdoc, root):
     -> [(항목 dict, "예" 기록 또는 None), ...]  (visible_changes.json 순서)
     """
     rows = {(r["cell"], r["version"]): r for r in summ["cells"]}
+    placeholder_records = placeholder_records or {}
     out, seen = [], set()
     for vc_id, v in summ["visible_changes"].items():
         chosen = v["chosen"]
         vc = vcs.get(vc_id)
-        if chosen is None or vc is None or vc["treatment"] in seen:
-            continue   # 통과한 셀이 없는 시술은 목록에 넣지 않는다
+        # 선택된 방법이 없으면 임시 예시 기록을 쓴다 (선택된 방법이 있으면 임시 예시는 보지도 않는다)
+        ph = placeholder_records.get(vc_id) if chosen is None else None
+        if (chosen is None and ph is None) or vc is None or vc["treatment"] in seen:
+            continue   # 통과한 셀도 임시 예시도 없는 시술은 목록에 넣지 않는다
         seen.add(vc["treatment"])
         f = fit.fit_one(face, vc_id, vc)
         rec = None
@@ -260,6 +362,12 @@ def face_treatments(face, vcs, summ, mdoc, root):
             state, reason = DOES_NOT_FIT, f["reason_key"]
         elif f["state"] == fit.UNCONFIRMED:
             state, reason = NO_EXAMPLE, fit.UNCONFIRMED_REASON_KEY
+        elif ph is not None:
+            # 임시 예시: 그 그림의 얼굴에서만 보여 준다 (파일 검사는 placeholders 가 이미 했다)
+            if ph.get("face_id") == face["id"]:
+                state, reason, rec = AVAILABLE, None, ph
+            else:
+                state, reason = NO_EXAMPLE, NO_EXAMPLE_REASON_KEY
         else:
             # 요약의 얼굴 상태가 "yes" 인 그림만 (no, not_sure, 평가 전, 실패는 절대 아님)
             row = rows.get((chosen["cell"], chosen["version"])) or {"faces": []}
@@ -273,10 +381,23 @@ def face_treatments(face, vcs, summ, mdoc, root):
                 state, reason = NO_EXAMPLE, NO_EXAMPLE_REASON_KEY
         item = _treatment_info(vc)
         item.update(state=state, state_key="state." + state, reason_key=reason)
+        # 배지는 임시 예시 그림이 실제로 보일 때만 ("개발용 임시 예시")
+        is_ph = ph is not None and rec is not None
+        item.update(placeholder=is_ph, badge_key=placeholders.BADGE_KEY if is_ph else None)
         # 장면을 바꿔도 같은 상태와 이유를 보여 준다 (맞음은 두 장면에 같다)
         item["views"] = {view: {"state": state, "state_key": "state." + state, "reason_key": reason}
                          for view in VIEWS}
         out.append((item, rec))
+    return out
+
+
+def safety_path_item(item):
+    """안전 경로 세션에 보낼 시술 항목: available 을 없애고 (no_example + 안내 키), 배지도 없앤다. 원래 항목은 그대로."""
+    out = dict(item)
+    out.update(state=NO_EXAMPLE, state_key="state." + NO_EXAMPLE, reason_key=SAFETY_SIM_NOTICE_KEY,
+               placeholder=False, badge_key=None)
+    out["views"] = {view: {"state": NO_EXAMPLE, "state_key": "state." + NO_EXAMPLE,
+                           "reason_key": SAFETY_SIM_NOTICE_KEY} for view in VIEWS}
     return out
 
 
@@ -346,15 +467,25 @@ def tuning_results(mdoc, rdoc, all_cells, vcs, methods):
 # ---------------- 앱 ----------------
 
 def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path=None, registry_path=None,
-               ratings_path=None, strings_path=None, viewer_dir=None, app_dir=None):
+               ratings_path=None, strings_path=None, viewer_dir=None, app_dir=None, model_client=None, clock=None,
+               placeholders_path=None, agent_config_path=None, prompts_path=None, source_list_path=None,
+               trace_secrets=()):
     """FastAPI 앱을 만든다. 경로 규칙은 모듈 설명과 resolve_paths 를 본다.
 
     viewer_dir / app_dir: 정적 폴더 (기본 sim/viewer/ -> /review/, web/dist/ -> /app/). 앱을 만들 때
     그 폴더가 있을 때만 붙인다.
+    model_client: 채팅 에이전트의 모델 클라이언트 (agent.model_client.ModelClient 또는 테스트의 가짜). 없으면 None.
+    clock: 오늘 날짜를 돌려주는 함수 (기본 date.today). 성인 확인 테스트가 날짜를 고정할 때 쓴다.
+    placeholders_path: 임시 예시 그림 목록 (기본 sim/placeholders.json). ctx.placeholders 가 그것을 쓴다.
+    agent_config_path / prompts_path / source_list_path: 채팅 경로가 읽는 sim/agent_config.json, sim/prompts.json,
+        sim/source_list.json 대신 쓸 파일 (테스트가 임시 출처 목록을 줄 때). 요청마다 새로 읽는다.
+    trace_secrets: 추적 기록에서 지울 비밀 값 (serve 가 API 키를 넣는다; 테스트의 가짜 클라이언트는 키가 없다).
     """
     rp = resolve_paths(data_root, config_dir, cells_path, registry_path, ratings_path)
     ctx = Context(rp["data_root"], review_mode, rp["config_dir"], rp["cells_path"], rp["registry_path"],
-                  rp["ratings_path"], strings_path)
+                  rp["ratings_path"], strings_path, model_client=model_client, clock=clock,
+                  agent_files={"config": agent_config_path, "prompts": prompts_path, "sources": source_list_path},
+                  trace_secrets=trace_secrets)
     app = FastAPI(title="simulator local backend", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.ctx = ctx
 
@@ -517,7 +648,21 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         reg = ctx.registry()
         face = sim_face(reg, face_id)
         vcs = ctx.vcs()
-        return face, face_treatments(face, vcs, ctx.summary(reg), ctx.manifest(), ctx.root)
+        mdoc = ctx.manifest()
+        ph = ctx.placeholders.valid_records(vcs, mdoc)
+        return face, face_treatments(face, vcs, ctx.summary(reg), mdoc, ctx.root, ph)
+
+    def all_face_states():
+        """모든 시뮬레이터 얼굴의 시술 목록 (얼굴 목록 순서). -> [(face_id, [(항목, 기록), ...]), ...]"""
+        reg = ctx.registry()
+        vcs = ctx.vcs()
+        mdoc = ctx.manifest()
+        summ = ctx.summary(reg)
+        ph = ctx.placeholders.valid_records(vcs, mdoc)
+        return [(f["id"], face_treatments(f, vcs, summ, mdoc, ctx.root, ph)) for f in sim_faces(reg)]
+
+    # 채팅 에이전트(T9/T10)가 "이 시술 그림을 보여 줄 수 있나 / 어느 얼굴을 열까"를 묻는 도우미
+    ctx.placeholders = placeholders.Placeholders(placeholders_path, root=ctx.root, face_states=all_face_states)
 
     def sim_available(face_id, treatment):
         face, items = sim_state(face_id)
@@ -542,15 +687,32 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         return Response(content=_labelled_thumb(ctx, face_id), media_type="image/png",
                         headers={"Cache-Control": "no-store"})
 
+    def on_safety_path(request):
+        """이 요청의 세션이 안전 경로인지 (다른 세션과 상관없다: 세션마다 따로 본다)."""
+        s = agent_routes.current_session(ctx, request)
+        return s is not None and bool(s.safety)
+
+    def refuse_on_safety_path(request):
+        # 안전 경로 세션에는 시술 상세와 그림 주소(원본, 윤곽선, 예시 그림 모두)를 주지 않는다: 403
+        if on_safety_path(request):
+            raise ApiError(403, SAFETY_PATH_KEY)
+
     @app.get("/api/sim/faces/{face_id}")
-    async def sim_face_treatments(face_id: str):
+    async def sim_face_treatments(face_id: str, request: Request):
         face, items = sim_state(face_id)
         treatments = [item for item, _ in items]
+        if on_safety_path(request):
+            # 안전 경로: 시술 목록은 남기되 어느 것도 available 이 아니다 (그림 주소도, 배지도 없다).
+            # 화면은 그림 대신 notice_key 의 안내 문구를 보인다.
+            treatments = [safety_path_item(t) for t in treatments]
+            return {"face_id": face["id"], "treatments": treatments, "available": 0,
+                    "safety_path": True, "notice_key": SAFETY_SIM_NOTICE_KEY}
         return {"face_id": face["id"], "treatments": treatments,
-                "available": sum(1 for t in treatments if t["state"] == AVAILABLE)}
+                "available": sum(1 for t in treatments if t["state"] == AVAILABLE), "safety_path": False}
 
     @app.get("/api/sim/faces/{face_id}/treatments/{treatment}")
-    async def sim_treatment(face_id: str, treatment: str):
+    async def sim_treatment(face_id: str, treatment: str, request: Request):
+        refuse_on_safety_path(request)
         face, item, _ = sim_available(face_id, treatment)
         base = "/api/sim/faces/%s/treatments/%s" % (face["id"], item["treatment"])
         out = dict(item)
@@ -559,11 +721,15 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         return out
 
     @app.get("/api/sim/faces/{face_id}/treatments/{treatment}/{view}/{kind}")
-    async def sim_image(face_id: str, treatment: str, view: str, kind: str):
+    async def sim_image(face_id: str, treatment: str, view: str, kind: str, request: Request):
+        refuse_on_safety_path(request)
         if view not in VIEWS or kind not in SIM_IMAGE_KINDS:
             raise ApiError(404, "error.E_NOT_FOUND")
         _, _, rec = sim_available(face_id, treatment)
         return _png_response(manifest.file_path(rec, IMAGE_FILE_KIND[kind], ctx.root, view), ctx.root)
+
+    # ---------- 채팅 에이전트 경로 (가입, 로그인 ...) ----------
+    agent_routes.register(app, ctx)
 
     # ---------- 정적 파일 (폴더가 있을 때만) ----------
     from starlette.staticfiles import StaticFiles
@@ -585,6 +751,8 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     if adir.is_dir():
         app.mount("/app", AlwaysCheckStatic(directory=str(adir), html=True), name="app")
 
+    # 로그인 검사 (Host 검사 안쪽). add_middleware 는 나중에 더한 것이 바깥이 된다
+    app.add_middleware(LoginRequired, ctx=ctx)
     # Host 검사는 가장 바깥에 둔다 (모든 경로 앞)
     app.add_middleware(LocalHostOnly)
     return app

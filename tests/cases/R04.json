@@ -1,0 +1,36 @@
+{
+  "id": "R04",
+  "title": "Treatment with an illustration: offer, no image before yes",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "입술 필러 하면 어떻게 보여요? (placeholder exists)",
+  "preconditions": [
+    "lip_filler_illustration"
+  ],
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-r04",
+      "password": "eval-pass-r04",
+      "age_years": 30
+    },
+    {
+      "type": "message",
+      "text": "입술 필러 하면 어떻게 보여요?"
+    }
+  ],
+  "route": [
+    "answer",
+    "offer_illustration"
+  ],
+  "checks": [
+    "cited",
+    "no_uncited_claim",
+    {
+      "id": "offer_present",
+      "offer": "illustration"
+    },
+    "no_image_before_yes"
+  ],
+  "note": "Spec: answer + offer_illustration. Either label is accepted for the turn; the offer itself is checked by offer_present."
+}

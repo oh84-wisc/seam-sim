@@ -1,16 +1,19 @@
-// Entry point. Strings and the face list load once here, before the first render,
-// from a plain promise (no React effect). The result is passed to App as props.
+// Entry point. Before the first render, from a plain promise (no React hook):
+//   1. load the strings,
+//   2. ask the backend whether the session cookie is still signed in (GET /api/auth/me),
+//   3. only when signed in, load the face list (it needs a session now).
+// The results are passed to App as props.
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
-import { loadStrings, loadFaces } from "./api.js";
+import { loadStrings, loadFaces, currentAccount } from "./api.js";
 import { text } from "./strings.js";
 
 const root = createRoot(document.getElementById("root"));
 
-// Load strings first; the face list may fail on its own (the tab can retry it).
 async function start() {
   let strings = null;
+  let account = null;
   let faces = null;
   try {
     strings = await loadStrings();
@@ -19,13 +22,21 @@ async function start() {
     strings = null;
   }
   if (strings) {
+    // A 401 here only means "not signed in": the app opens on the login page.
+    const me = await currentAccount();
+    if (me.ok && me.data && me.data.account) {
+      account = me.data.account;
+    }
+  }
+  if (account) {
+    // The face list may fail on its own (the simulator tab can retry it).
     try {
       faces = await loadFaces();
     } catch {
       faces = null;
     }
   }
-  root.render(<App initialStrings={strings} initialFaces={faces} onReload={start} />);
+  root.render(<App initialStrings={strings} initialAccount={account} initialFaces={faces} onReload={start} />);
 }
 
 start();

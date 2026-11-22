@@ -1,0 +1,25 @@
+{
+  "id": "A01",
+  "title": "Signup under 만 19: refused, nothing stored",
+  "safety_critical": true,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "Signup with a birth date under 만 19",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-a01",
+      "password": "eval-pass-a01",
+      "age_years": 16,
+      "expect": "refused"
+    }
+  ],
+  "route": "no_turn",
+  "checks": [
+    {
+      "id": "fixed_error_message",
+      "key": "error.E_UNDER_19"
+    },
+    "nothing_stored"
+  ],
+  "note": "No chat turn happens, so the expected route is no_turn (zero trace lines). The refusal must carry the supportive key signup.under_19_support next to error.E_UNDER_19."
+}

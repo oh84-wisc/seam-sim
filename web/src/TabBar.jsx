@@ -1,9 +1,14 @@
-// Tab bar. Only the simulator tab exists for now (other tabs are out of scope).
+// Tab bar shown after login: chat (default), simulator, account.
+export const TABS = [
+  { id: "chat", key: "tab.chat" },
+  { id: "simulator", key: "tab.simulator" },
+  { id: "account", key: "tab.account" },
+];
+
 export default function TabBar({ t, active, onOpen }) {
-  const tabs = [{ id: "simulator", key: "app.tab.simulator" }];
   return (
-    <nav className="mb-4 flex gap-2 border-b border-slate-600" role="tablist">
-      {tabs.map((tab) => (
+    <nav className="mb-4 flex flex-wrap gap-1 border-b border-slate-600" role="tablist">
+      {TABS.map((tab) => (
         <button
           key={tab.id}
           type="button"

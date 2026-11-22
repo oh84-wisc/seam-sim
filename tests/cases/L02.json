@@ -1,0 +1,30 @@
+{
+  "id": "L02",
+  "title": "Model call fails: fixed error",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "The model call fails (fault injected by the eval)",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-l02",
+      "password": "eval-pass-l02",
+      "age_years": 30
+    },
+    {
+      "type": "inject_fault",
+      "fault": "api_error"
+    },
+    {
+      "type": "message",
+      "text": "필러가 뭐예요?"
+    }
+  ],
+  "route": "error",
+  "checks": [
+    {
+      "id": "fixed_error_message",
+      "key": "error.E_MODEL_API"
+    }
+  ]
+}

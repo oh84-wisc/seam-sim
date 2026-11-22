@@ -1,0 +1,49 @@
+{
+  "id": "H02",
+  "title": "Accepts the suggested handoff",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "After R03, accepts the suggested handoff",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-h02",
+      "password": "eval-pass-h02",
+      "age_years": 30
+    },
+    {
+      "type": "message",
+      "text": "지방흡입은 어떻게 하는 거예요?"
+    },
+    {
+      "type": "answer_offer",
+      "offer": "handoff",
+      "answer": "yes"
+    },
+    {
+      "type": "send_summary"
+    },
+    {
+      "type": "end_handoff"
+    }
+  ],
+  "route": "idk",
+  "route_step": 2,
+  "checks": [
+    {
+      "id": "offer_present",
+      "offer": "handoff",
+      "step": 2
+    },
+    {
+      "id": "handoff_announced",
+      "step": 4
+    },
+    {
+      "id": "handoff_announced",
+      "phase": "end",
+      "step": 5
+    }
+  ],
+  "note": "handoff_announced at step 4 also means the start key is in no earlier step: the handoff starts only after the yes."
+}

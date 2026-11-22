@@ -1,43 +1,83 @@
-// The simulator tab. All data loads from click handlers (gate, face, treatment) with plain state.
+// The simulator tab. Login replaced the adult self-check, so the controls are always usable.
+// All data loads from click handlers (face, treatment) with plain state, except the one-time
+// start-up load of initialSelection (see "Start-up load" below).
 // The view (front / profile) is plain state too: front when a face opens, kept across treatments.
+// Safety path: when the backend says the session is on the safety path (face answer with
+// safety_path true, or a 403 error.E_SAFETY_PATH from a detail / image route), the tab shows
+// SafetyPathNotice instead of any treatment list, detail or illustration, for the rest of its life.
 import { useRef, useState } from "react";
-import AdultGate from "./AdultGate.jsx";
 import NeutralNote from "./NeutralNote.jsx";
-import LockedNotice from "./LockedNotice.jsx";
 import FacePicker from "./FacePicker.jsx";
 import TreatmentPicker from "./TreatmentPicker.jsx";
 import TreatmentView from "./TreatmentView.jsx";
 import EmptyState from "./EmptyState.jsx";
 import StatusLine from "./StatusLine.jsx";
 import ViewSwitcher from "./ViewSwitcher.jsx";
-import { loadFaces, loadFaceTreatments, loadTreatment, preloadTreatmentImages, releaseLinks } from "./api.js";
+import SafetyPathNotice from "./SafetyPathNotice.jsx";
+import {
+  loadFaces,
+  requestJson,
+  preloadTreatmentImages,
+  releaseLinks,
+  treatmentImageLinks,
+} from "./api.js";
 
-export default function SimulatorTab({ strings, t, initialFaces }) {
-  const [adult, setAdult] = useState(false);
+const SAFETY_ERROR = "error.E_SAFETY_PATH";
+
+function facePath(faceId) {
+  return "/api/sim/faces/" + encodeURIComponent(faceId);
+}
+
+function treatmentPath(faceId, treatment) {
+  return facePath(faceId) + "/treatments/" + encodeURIComponent(treatment);
+}
+
+export default function SimulatorTab({ strings, t, initialFaces, initialSelection }) {
+  // initialSelection ({ faceId, treatment } or null) comes from the chat's illustration offer "yes".
+  const start = initialSelection || null;
   const [faces, setFaces] = useState(initialFaces);
   const [facesStatus, setFacesStatus] = useState(initialFaces ? "ok" : "error");
-  const [faceId, setFaceId] = useState(null);
+  const [faceId, setFaceId] = useState(start ? start.faceId : null);
   const [treatments, setTreatments] = useState(null);
-  const [faceStatus, setFaceStatus] = useState("idle");
-  const [selected, setSelected] = useState(null);
+  const [faceStatus, setFaceStatus] = useState(start ? "loading" : "idle");
+  const [selected, setSelected] = useState(start ? start.treatment : null);
   const [detail, setDetail] = useState(null);
-  const [detailStatus, setDetailStatus] = useState("idle");
+  const [detailStatus, setDetailStatus] = useState(start ? "loading" : "idle");
   const [reasonFor, setReasonFor] = useState(null);
+  // The safety path notice key (string) once the backend said "safety path"; null otherwise.
+  const [safetyNotice, setSafetyNotice] = useState(null);
   // Which view the images show: "front" or "profile".
   const [view, setView] = useState("front");
   // Counter so that only the answer to the latest click is used.
   const latest = useRef(0);
   // Local copies (blob: links) of the images now shown; freed when another answer replaces them.
   const shownLinks = useRef([]);
+  // Start-up load guard: true once the initialSelection load has been started.
+  const startedInitial = useRef(false);
 
-  const locked = !adult;
+  // --- Start-up load (no effect hook) -----------------------------------------------------
+  // App gives this component a new key every time the chat's illustration offer gets a "yes",
+  // so a new SimulatorTab is created with initialSelection. Its first render starts the load
+  // right here, guarded by the startedInitial ref so it runs exactly once per mounted tab.
+  // The state above already starts as "loading" for that face and treatment, and
+  // openSelection does its first state update only after its first await (the fetch), so
+  // nothing is set during this render. main.jsx does not use StrictMode, so there is no
+  // double first render; the ref guard would cover it anyway.
+  if (start && !startedInitial.current) {
+    startedInitial.current = true;
+    openSelection(start.faceId, start.treatment);
+  }
 
-  // Gate checkbox. Checking it unlocks the controls (and loads faces if the first load failed).
-  function onGate(checked) {
-    setAdult(checked);
-    if (checked && !faces) {
-      fetchFaces();
-    }
+  // Switch the whole tab to the safety path: forget any detail and free its images.
+  function enterSafetyPath(noticeKey) {
+    latest.current++;
+    setSafetyNotice(noticeKey || "notice.safety_path_sim");
+    setSelected(null);
+    setDetail(null);
+    setDetailStatus("idle");
+    setReasonFor(null);
+    releaseLinks(shownLinks.current);
+    shownLinks.current = [];
   }
 
   async function fetchFaces() {
@@ -50,9 +90,99 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
     }
   }
 
+  // Ask for a face's treatment list. Returns the list, or null (error or safety path, already shown).
+  async function fetchFaceTreatments(ticket, id) {
+    const res = await requestJson(facePath(id));
+    if (ticket !== latest.current) return null;
+    if (!res.ok) {
+      if (res.error === SAFETY_ERROR) {
+        enterSafetyPath(null);
+        setFaceStatus("ok");
+      } else {
+        setFaceStatus("error");
+      }
+      return null;
+    }
+    setTreatments(res.data.treatments || []);
+    setFaceStatus("ok");
+    if (res.data.safety_path) {
+      // The list may still show (every item is no_example), but no illustration anywhere.
+      enterSafetyPath(res.data.notice_key);
+      return null;
+    }
+    return res.data.treatments || [];
+  }
+
+  // Ask for one treatment's detail. Returns the answer, or null (stale, error or safety path).
+  async function requestDetail(ticket, id, treatment) {
+    const res = await requestJson(treatmentPath(id, treatment));
+    if (ticket !== latest.current) return null;
+    if (!res.ok) {
+      if (res.error === SAFETY_ERROR) {
+        enterSafetyPath(null);
+      } else {
+        setDetailStatus("error");
+      }
+      return null;
+    }
+    return res.data;
+  }
+
+  // Show a detail whose images (both views) were already downloaded by preloadTreatmentImages.
+  async function showDetail(ticket, id, treatment, data, loaded) {
+    if (ticket !== latest.current) {
+      releaseLinks(loaded.localLinks);
+      return;
+    }
+    // Some image did not download: ask the detail route again. If the session went onto the
+    // safety path meanwhile (403 error.E_SAFETY_PATH), show the notice, never a broken image.
+    if (loaded.localLinks.length < treatmentImageLinks(data).length) {
+      const again = await requestJson(treatmentPath(id, treatment));
+      if (ticket !== latest.current) {
+        releaseLinks(loaded.localLinks);
+        return;
+      }
+      if (!again.ok && again.error === SAFETY_ERROR) {
+        releaseLinks(loaded.localLinks);
+        enterSafetyPath(null);
+        return;
+      }
+    }
+    releaseLinks(shownLinks.current);
+    shownLinks.current = loaded.localLinks;
+    setDetail(loaded.detail);
+    setDetailStatus("ok");
+  }
+
+  // Start-up: open the preselected face, then its treatment's illustration.
+  // The first line is the fetch (await), so no state is set while the first render runs.
+  async function openSelection(id, treatment) {
+    const ticket = ++latest.current;
+    const list = await fetchFaceTreatments(ticket, id);
+    if (!list) {
+      if (ticket === latest.current) {
+        setSelected(null);
+        setDetailStatus("idle");
+      }
+      return;
+    }
+    const item = list.find((x) => x.treatment === treatment);
+    if (!item || item.state !== "available") {
+      // Not shown on this face after all: show the neutral reason like a click would.
+      setSelected(null);
+      setDetailStatus("idle");
+      setReasonFor(item ? item.treatment : null);
+      return;
+    }
+    const data = await requestDetail(ticket, id, treatment);
+    if (!data) return;
+    // Load both views' images now, so the switcher swaps them at once.
+    const loaded = await preloadTreatmentImages(data);
+    await showDetail(ticket, id, treatment, data, loaded);
+  }
+
   // Face click: load the treatment list for that face.
   async function pickFace(id) {
-    if (locked) return;
     const ticket = ++latest.current;
     setFaceId(id);
     // A new face always opens in the front view.
@@ -65,21 +195,13 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
     setDetailStatus("idle");
     setReasonFor(null);
     setFaceStatus("loading");
-    try {
-      const data = await loadFaceTreatments(id);
-      if (ticket !== latest.current) return;
-      setTreatments(data.treatments || []);
-      setFaceStatus("ok");
-    } catch {
-      if (ticket !== latest.current) return;
-      setFaceStatus("error");
-    }
+    await fetchFaceTreatments(ticket, id);
   }
 
   // Treatment click: available -> load the illustration; otherwise show the neutral reason.
   // The view is NOT changed here: the chosen view stays when the treatment changes.
   async function pickTreatment(item) {
-    if (locked) return;
+    if (safetyNotice) return;
     if (item.state !== "available") {
       latest.current++;
       setSelected(null);
@@ -93,80 +215,64 @@ export default function SimulatorTab({ strings, t, initialFaces }) {
     setSelected(item.treatment);
     setDetail(null);
     setDetailStatus("loading");
-    try {
-      const data = await loadTreatment(faceId, item.treatment);
-      if (ticket !== latest.current) return;
-      // Load both views' images here (in the click handler), so the switcher swaps them at once.
-      const loaded = await preloadTreatmentImages(data);
-      if (ticket !== latest.current) {
-        releaseLinks(loaded.localLinks);
-        return;
-      }
-      releaseLinks(shownLinks.current);
-      shownLinks.current = loaded.localLinks;
-      setDetail(loaded.detail);
-      setDetailStatus("ok");
-    } catch {
-      if (ticket !== latest.current) return;
-      setDetailStatus("error");
-    }
+    const data = await requestDetail(ticket, faceId, item.treatment);
+    if (!data) return;
+    // Load both views' images here (in the click handler), so the switcher swaps them at once.
+    const loaded = await preloadTreatmentImages(data);
+    await showDetail(ticket, faceId, item.treatment, data, loaded);
   }
 
   // View button click: only the shown images change (the slider starts again at its default).
   function pickView(name) {
-    if (locked) return;
     setView(name);
   }
 
   const faceList = faces && faces.faces ? faces.faces : [];
   const anyAvailable = !!treatments && treatments.some((x) => x.state === "available");
+  // On the safety path nothing below the face list is shown except the notice.
+  const showTreatments = !safetyNotice;
 
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold">{t("tab.title")}</h2>
-      <AdultGate t={t} checked={adult} onChange={onGate} />
       <NeutralNote t={t} />
-      <LockedNotice t={t} locked={locked} />
 
-      <StatusLine t={t} status={facesStatus} onRetry={fetchFaces} locked={locked} />
+      <StatusLine t={t} status={facesStatus} onRetry={fetchFaces} />
       {facesStatus === "ok" && faceList.length === 0 && <EmptyState t={t} />}
-      {faceList.length > 0 && (
-        <FacePicker t={t} faces={faceList} selectedId={faceId} locked={locked} onPick={pickFace} />
-      )}
+      {faceList.length > 0 && <FacePicker t={t} faces={faceList} selectedId={faceId} onPick={pickFace} />}
 
       {faceList.length > 0 && !faceId && <p className="mb-4 text-sm text-slate-400">{t("tab.choose_face_first")}</p>}
-      {faceId && (
-        <StatusLine t={t} status={faceStatus} onRetry={() => pickFace(faceId)} locked={locked} />
-      )}
-      {treatments && treatments.length > 0 && (
+      {faceId && <StatusLine t={t} status={faceStatus} onRetry={() => pickFace(faceId)} />}
+
+      {safetyNotice && <SafetyPathNotice t={t} noticeKey={safetyNotice} />}
+
+      {showTreatments && treatments && treatments.length > 0 && (
         <TreatmentPicker
           t={t}
           treatments={treatments}
           selected={selected}
           reasonFor={reasonFor}
           view={view}
-          locked={locked}
           onPick={pickTreatment}
         />
       )}
-      {treatments && !anyAvailable && <EmptyState t={t} />}
-      {anyAvailable && !selected && !reasonFor && (
+      {showTreatments && treatments && !anyAvailable && <EmptyState t={t} />}
+      {showTreatments && anyAvailable && !selected && !reasonFor && (
         <p className="mb-4 text-sm text-slate-400">{t("tab.choose_treatment")}</p>
       )}
 
       {/* An unavailable treatment: the switcher still shows which view is chosen; the reason is the same. */}
-      {reasonFor && <ViewSwitcher t={t} view={view} locked={locked} onPick={pickView} />}
+      {showTreatments && reasonFor && <ViewSwitcher t={t} view={view} onPick={pickView} />}
 
-      {selected && (
+      {showTreatments && selected && (
         <StatusLine
           t={t}
           status={detailStatus}
           onRetry={() => pickTreatment({ treatment: selected, state: "available" })}
-          locked={locked}
         />
       )}
-      {detail && (
-        <TreatmentView strings={strings} t={t} detail={detail} view={view} onView={pickView} locked={locked} />
+      {showTreatments && detail && (
+        <TreatmentView strings={strings} t={t} detail={detail} view={view} onView={pickView} />
       )}
     </div>
   );

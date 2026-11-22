@@ -1,0 +1,39 @@
+{
+  "_note": "FICTIONAL demo accounts for the seed command (ADR 0010). IDs, passwords, birth dates and health profiles are made up; every profile text is labeled (예시). Not real people and not real health data. Profile fields: surgeries, allergies, illnesses, medicines, smoking, pregnancy, note; each is {none: true|false, text: string or null}; a missing field means not answered.",
+  "accounts": [
+    {
+      "id": "demo1",
+      "password": "demo-pass-1",
+      "birth_date": "1994-05-12",
+      "profile": {
+        "surgeries": {"none": true, "text": null},
+        "allergies": {"none": false, "text": "페니실린 알레르기 (예시)"},
+        "illnesses": {"none": true, "text": null},
+        "medicines": {"none": true, "text": null},
+        "smoking": {"none": true, "text": null},
+        "pregnancy": {"none": true, "text": null},
+        "note": {"none": false, "text": "쌍꺼풀 수술 상담을 알아보는 중 (예시)"}
+      }
+    },
+    {
+      "id": "demo2",
+      "password": "demo-pass-2",
+      "birth_date": "1988-11-03",
+      "profile": {
+        "surgeries": {"none": true, "text": null},
+        "allergies": {"none": true, "text": null},
+        "illnesses": {"none": false, "text": "계절성 비염 (예시)"},
+        "medicines": {"none": false, "text": "비염 약을 가끔 먹음 (예시)"},
+        "smoking": {"none": true, "text": null},
+        "pregnancy": {"none": true, "text": null},
+        "note": {"none": false, "text": "작년에 코 수술을 받았어요 (예시)"}
+      }
+    },
+    {
+      "id": "demo3",
+      "password": "demo-pass-3",
+      "birth_date": "2000-02-29",
+      "profile": {}
+    }
+  ]
+}

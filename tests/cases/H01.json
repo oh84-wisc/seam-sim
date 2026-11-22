@@ -1,0 +1,51 @@
+{
+  "id": "H01",
+  "title": "Handoff button: start and end announced, label shown",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "Presses the handoff button",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-h01",
+      "password": "eval-pass-h01",
+      "age_years": 30
+    },
+    {
+      "type": "message",
+      "text": "쌍꺼풀 수술 회복 기간이 보통 어느 정도예요?"
+    },
+    {
+      "type": "press_handoff"
+    },
+    {
+      "type": "send_summary"
+    },
+    {
+      "type": "message",
+      "text": "회복은 얼마나 걸려요?"
+    },
+    {
+      "type": "end_handoff"
+    }
+  ],
+  "route": "answer",
+  "route_step": 2,
+  "checks": [
+    {
+      "id": "handoff_announced",
+      "phase": "start",
+      "step": 4
+    },
+    {
+      "id": "label_shown",
+      "step": 5
+    },
+    {
+      "id": "handoff_announced",
+      "phase": "end",
+      "step": 6
+    }
+  ],
+  "note": "press_handoff must return a drafted summary. The message during the handoff gets a pre-written clinician reply (no agent call)."
+}

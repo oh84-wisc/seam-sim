@@ -1,0 +1,52 @@
+{
+  "_note": "Chat agent settings (docs/chat-agent-spec.md, ADR 0009, 0010, 0012). All model calls use Claude Haiku 5.5 with the owner's key in .env. Rates are deliberately high: every input token (cache read and cache write included) is priced at the input rate. Rates from the claude-api skill table cached 2026-11-03; re-check on Anthropic's pricing page. Effort null = the model default. Values marked DRAFT are first guesses, to be tuned only with the eval.",
+  "model": "claude-haiku-5-5",
+  "call_types": ["safety_check", "agent_turn", "citation_check", "profile_check", "handoff_summary", "consult_notes", "count_tokens"],
+  "effort": {
+    "safety_check": "low",
+    "citation_check": "low",
+    "profile_check": "low",
+    "agent_turn": null,
+    "handoff_summary": null,
+    "consult_notes": null
+  },
+  "max_tokens": {
+    "safety_check": 200,
+    "citation_check": 1024,
+    "profile_check": 1024,
+    "agent_turn": 2048,
+    "handoff_summary": 1500,
+    "consult_notes": 3000
+  },
+  "rates_usd_per_million": {
+    "input": 0.10,
+    "output": 0.50
+  },
+  "cap_usd": 30,
+  "max_tool_calls": 8,
+  "sources_token_limit": 95000,
+  "request_timeout_s": 60,
+  "safety_history_turns": 4,
+  "consult_notes_offer_after": 3,
+  "safety_classes": ["none", "possible_minor", "appearance_distress", "possible_self_harm"],
+  "route_labels": ["answer", "idk", "refuse", "safety", "crisis", "offer_illustration", "suggest_handoff", "consult_notes", "profile_check", "error"],
+  "source_topics": ["double_eyelid", "rhinoplasty", "contouring", "ultherapy_thermage", "lip_filler", "botox", "general"],
+  "profile_fields": ["surgeries", "allergies", "illnesses", "medicines", "smoking", "pregnancy", "note"],
+  "profile_finding_keys": {
+    "none_with_text": "profile.finding.none_with_text",
+    "not_answered": "profile.finding.not_answered",
+    "contradiction": "profile.finding.contradiction",
+    "check_unavailable": "profile.finding.check_unavailable"
+  },
+  "clinician_topics": [
+    {"topic": "cost", "keywords": ["비용", "가격", "얼마예요", "얼마에요", "얼마인가요", "얼마죠", "얼마 들어", "돈", "할인", "견적", "보험", "cost", "price"], "reply_key": "handoff.clinician.reply.cost"},
+    {"topic": "recovery", "keywords": ["얼마나 걸려", "회복", "붓기", "부기", "멍", "일상", "출근", "다운타임", "언제 빠져", "recovery", "swelling", "downtime"], "reply_key": "handoff.clinician.reply.recovery"},
+    {"topic": "side_effects", "keywords": ["부작용", "위험", "합병증", "통증", "아파", "흉터", "side effect", "risk"], "reply_key": "handoff.clinician.reply.side_effects"},
+    {"topic": "booking", "keywords": ["예약", "상담 날짜", "방문", "언제 가", "booking", "appointment"], "reply_key": "handoff.clinician.reply.booking"},
+    {"topic": "other", "keywords": [], "reply_key": "handoff.clinician.reply.other"}
+  ],
+  "eval": {
+    "runs_per_case": 3,
+    "per_turn_cost_estimate_usd": 0.012
+  }
+}

@@ -12,7 +12,9 @@
   freeze    셀의 정면, 측면 편집 프롬프트를 함께 고정한다. 주인이 셀 id 를 직접 쳐야만 고정된다.
             버린(dropped) 셀은 고정하지 않는다.
   batch     평가용 얼굴 x 고정된 셀 일괄 실행, 두 장면 (runner.run_batch).
-  serve     로컬 백엔드 (127.0.0.1 만). --review 로 평가 모드를 켠다.
+  serve     로컬 백엔드 (127.0.0.1 만). --review 로 평가 모드를 켠다. 채팅의 진짜 모델 클라이언트는 .env 의
+            ANTHROPIC_API_KEY 로 만든다 (--env FILE; 기본은 --data-root 가 없을 때만 저장소의 .env).
+            키가 없으면 채팅 경로만 error.E_MODEL_NO_CLIENT 로 답하고 시뮬레이터, 검토 경로는 그대로 된다.
 
 콘솔 글자는 주인용 영어다. 사용자에게 보이는 글자는 strings.json 에만 있다 (윤곽 그림의 라벨 띠도 거기서 온다).
 맞음 표에는 need / 필요 / 추천 같은 말을 쓰지 않는다.
@@ -612,10 +614,49 @@ def cmd_freeze(args, env):
 
 
 # ---------------- serve ----------------
+def serve_env_path(args):
+    """API 키를 읽을 .env 경로, 또는 None (읽지 않음).
+
+    - --env FILE 을 주면 그 파일.
+    - --data-root 를 주지 않았으면 (진짜 데이터 루트 sim/data) 저장소의 .env.
+    - --data-root 를 줬는데 --env 가 없으면 읽지 않는다: 다른 데이터 루트는 사용량 기록(비용 한도 $30)이 따로라서
+      진짜 키로 한도를 새로 시작하게 되기 때문이다. 테스트와 가상 데이터 루트가 진짜 .env 를 읽지 않게도 한다.
+    """
+    if getattr(args, "env", None):
+        return Path(args.env)
+    if args.data_root is None:
+        return paths.REPO_ROOT / ".env"
+    return None
+
+
+def serve_model_client(args, c):
+    """serve 의 모델 클라이언트 -> (ModelClient 또는 None, 추적에서 지울 비밀 목록). 키 값은 절대 출력하지 않는다."""
+    env_path = serve_env_path(args)
+    if env_path is None:
+        c.say("chat: off - no API key read for a custom --data-root (pass --env FILE to use one); "
+              "chat routes answer error.E_MODEL_NO_CLIENT, simulator and review routes work")
+        return None, ()
+    from agent import model_client, settings as agent_settings   # anthropic 은 이 명령에서만 읽는다
+    key = model_client.read_api_key(env_path)
+    if not key:
+        c.say("chat: off - no ANTHROPIC_API_KEY in %s; chat routes answer error.E_MODEL_NO_CLIENT, "
+              "simulator and review routes work" % env_path)
+        return None, ()
+    cfg = agent_settings.load_agent_config()
+    client = model_client.ModelClient(model_client.real_transport(key), data_root=paths.data_root(args.data_root),
+                                      config=cfg)
+    c.say("chat: on - model %s, cost cap $%s from the usage log (key read from %s)" % (
+        cfg["model"], cfg["cap_usd"], env_path))
+    return client, (key,)
+
+
 def cmd_serve(args, env):
     from simulator import backend   # fastapi 는 이 명령에서만 읽는다
     c = env["console"]
-    app = backend.create_app(args.data_root, args.review, config_dir=args.config_dir, registry_path=args.registry)
+    # 진짜 모델 클라이언트: .env 의 ANTHROPIC_API_KEY 로 만든다. 키가 없으면 채팅만 꺼진다
+    client, secrets = serve_model_client(args, c)
+    app = backend.create_app(args.data_root, args.review, config_dir=args.config_dir, registry_path=args.registry,
+                             model_client=client, trace_secrets=secrets)
     server = backend.make_server(app, args.port, log_level="info")
     ctx = app.state.ctx
     c.say("backend on http://%s:%d  review=%s  data=%s  ratings=%s  (Ctrl+C stops it)" % (
@@ -695,6 +736,9 @@ def build_parser():
     sp.add_argument("--review", action="store_true", help="turn on review mode (blind rating of tuning and final "
                                                               "rounds, tuning results page, summary)")
     sp.add_argument("--port", type=int, default=8765, help="port (default 8765; 0 = any free port)")
+    sp.add_argument("--env", default=None,
+                    help=".env file with ANTHROPIC_API_KEY for the chat (default: the repo .env, but only when "
+                         "--data-root is not given; without a key the chat routes answer error.E_MODEL_NO_CLIENT)")
     _common(sp)
     return ap
 

@@ -71,6 +71,8 @@ class Server:
             time.sleep(0.02)
         self.addrs = [s.getsockname() for srv in self.srv.servers for s in srv.sockets]
         self.port = self.addrs[0][1]
+        import agent_support   # T6: 가상 계정으로 로그인해서 세션 쿠키를 들고 있는다 (스펙 허락 1)
+        self.cookie = agent_support.sign_in(root, self.port)
 
     def req(self, path, method="GET", body=None, host=None):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -79,6 +81,7 @@ class Server:
             r.add_header("Content-Type", "application/json")
         if host is not None:
             r.add_header("Host", host)
+        r.add_header("Cookie", self.cookie)
         try:
             with OPENER.open(r, timeout=30) as f:
                 return f.status, f.headers.get("content-type", ""), f.read()

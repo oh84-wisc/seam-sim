@@ -4,3 +4,4 @@ mflux==0.24.0
 psutil==7.2.2
 fastapi==0.163.1
 uvicorn==0.54.0
+anthropic==2.12.0

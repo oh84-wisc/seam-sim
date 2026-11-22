@@ -1,13 +1,106 @@
 // Small helpers for talking to the local backend.
 // Every call is a plain fetch to a relative /api path (same machine, no outside network).
+// The session cookie is sent with every call (credentials "same-origin").
+
+// --- "Signed out" hook -------------------------------------------------------
+// The app registers one function here. Any 401 answer (session gone) calls it,
+// so the app can go back to the login page. Login and the start-up session check
+// pass quiet401 because a 401 there is a normal answer, not a lost session.
+let onUnauthorized = null;
+
+export function setUnauthorizedHandler(fn) {
+  onUnauthorized = fn;
+}
+
+function reportUnauthorized() {
+  if (onUnauthorized) {
+    onUnauthorized();
+  }
+}
 
 // Fetch JSON; throw when the server answers with an error status.
+// Used by the simulator tab. A 401 also calls the signed-out hook.
 export async function getJson(path) {
-  const res = await fetch(path, { headers: { Accept: "application/json" } });
+  const res = await fetch(path, { headers: { Accept: "application/json" }, credentials: "same-origin" });
   if (!res.ok) {
+    if (res.status === 401) {
+      reportUnauthorized();
+    }
     throw new Error("http " + res.status);
   }
   return res.json();
+}
+
+// Send one JSON request and never throw. The answer is always one plain object:
+//   success: { ok: true, status, data }
+//   failure: { ok: false, status, error, field, support_key }
+//            error is the server's string key (for example "error.E_LOGIN_FAILED"),
+//            or null when the server could not be reached (status 0) or sent no key.
+export async function requestJson(path, { method = "GET", body, quiet401 = false } = {}) {
+  const options = { method, headers: { Accept: "application/json" }, credentials: "same-origin" };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  let res;
+  try {
+    res = await fetch(path, options);
+  } catch {
+    return { ok: false, status: 0, error: null, field: null, support_key: null };
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (res.ok) {
+    return { ok: true, status: res.status, data };
+  }
+  if (res.status === 401 && !quiet401) {
+    reportUnauthorized();
+  }
+  const info = data && typeof data === "object" ? data : {};
+  return {
+    ok: false,
+    status: res.status,
+    error: typeof info.error === "string" ? info.error : null,
+    field: info.field || null,
+    support_key: info.support_key || null,
+  };
+}
+
+// --- Auth ---------------------------------------------------------------------
+// signup / login / me answer data = { account: { id, birth_date } }.
+
+export function signup(id, password, birthDate) {
+  return requestJson("/api/auth/signup", { method: "POST", body: { id, password, birth_date: birthDate } });
+}
+
+export function login(id, password) {
+  // A wrong ID or password is a 401 with "error.E_LOGIN_FAILED": not a lost session.
+  return requestJson("/api/auth/login", { method: "POST", body: { id, password }, quiet401: true });
+}
+
+export function logout() {
+  return requestJson("/api/auth/logout", { method: "POST", body: {}, quiet401: true });
+}
+
+export function currentAccount() {
+  // Start-up check: a 401 just means "not signed in yet".
+  return requestJson("/api/auth/me", { quiet401: true });
+}
+
+// --- Health profile ---------------------------------------------------------
+// Profile shape: { <field>: { none: bool, text: string|null } }; a missing field = not answered.
+// loadProfile -> data = { profile }; saveProfile -> data = { profile, findings }.
+
+export function loadProfile() {
+  return requestJson("/api/account/profile");
+}
+
+export function saveProfile(profile) {
+  return requestJson("/api/account/profile", { method: "PUT", body: { profile } });
 }
 
 export function loadStrings() {

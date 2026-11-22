@@ -176,3 +176,105 @@ The summary page in `serve --review` counts final-round ratings only. It shows y
 ## Rough times
 
 Each round makes two images (front and profile) per face x cell. One tuning round on face-05 with all AI cells takes about 1 h 55 min (FLUX3K and QWEN21 about 5 min per image, FLUX2K4 about 1 min). The final batch on the three faces takes roughly two to three times that, depending on fit.
+
+## Chat agent commands (chat agent v1)
+
+These are separate modules of the `agent` package, not `simulator` sub-commands. Run them from `sim/` like the others:
+
+```
+cd sim
+../.venv/bin/python -m agent.seed     [options]
+../.venv/bin/python -m agent.sources  [options]
+../.venv/bin/python -m agent.eval     [options]
+../.venv/bin/python -m simulator serve [--env FILE] ...
+```
+
+Every one has `--help`. Exit codes follow the same rule as above: `0` done, `1` finished but something failed, was skipped or was cancelled, `2` did not start (and made no model call).
+
+Everything they write is under the data root (`sim/data/agent/`, git-ignored): the accounts database `accounts.sqlite3`, the usage log `usage.jsonl`, the turn trace `traces.jsonl`, the saved source texts `sources/<id>.txt`, the sources check record `sources_check.json` and the eval runs `eval/`. None of these is ever committed.
+
+The API key is read only from a `.env` file (`ANTHROPIC_API_KEY=...`) and is never printed or written to a log or trace. Every model call (the free token count included) adds one line to `usage.jsonl`, and every call is refused once that log reaches the $30 cap (`cap_usd` in `sim/agent_config.json`). Record real spend in `SPEND.md`.
+
+### Owner steps before the first real chat, in order
+
+1. Create `.env` in the repo root with `ANTHROPIC_API_KEY=...` (git-ignored).
+2. Review `docs/sources-research.md` and set `"approved": true` in `sim/source_list.json` for the pages you approve. The saved texts must already be in `sim/data/agent/sources/`.
+3. Fill `sim/placeholders.json` (visible change id -> illustration id), if you want placeholder illustrations.
+4. `agent.seed`: add the demo accounts.
+5. `agent.sources`: check the approved sources and count their tokens (needs the key; free, but logged).
+6. `serve`: open `http://127.0.0.1:8765/app/` and log in with a demo account.
+7. Approve the rubric anchors in `docs/eval-rubric.md`, then run `agent.eval` (estimate first).
+
+### seed: demo accounts
+
+Adds the fictional demo accounts from `sim/demo_accounts.example.json` (IDs, passwords, birth dates and "(예시)" health profiles) to the accounts database. IDs that already exist are skipped, so running it twice is safe. Prints the IDs only, never a password. No model call.
+
+```
+../.venv/bin/python -m agent.seed
+../.venv/bin/python -m agent.seed --data-root /tmp/demo-root --accounts my_accounts.json
+```
+
+Options: `--data-root DIR` (default `sim/data`), `--accounts FILE` (default `sim/demo_accounts.example.json`).
+Exit: `0` all added, `1` some or all skipped (already there), `2` bad accounts file or unwritable data root (nothing written).
+Writes: `<data-root>/agent/accounts.sqlite3` (passwords hashed with scrypt and a per-account salt).
+
+The demo accounts are `demo1`, `demo2` (a profile with a contradiction) and `demo3` (empty profile); the passwords are in the example file.
+
+### sources: check the approved sources
+
+Checks that every approved entry in `sim/source_list.json` has its saved text `<data-root>/agent/sources/<id>.txt` with the recorded `text_sha256`, counts the tokens of all approved texts with the token-counting endpoint (free, but it is a call through the model client, so it needs the key and adds one `usage.jsonl` line at $0.00), and records the result. Fails if the total is 95,000 tokens or more (`sources_token_limit`).
+
+```
+../.venv/bin/python -m agent.sources
+../.venv/bin/python -m agent.sources --env /path/to/.env
+```
+
+Options: `--data-root DIR` (default `sim/data`), `--list FILE` (default `sim/source_list.json`), `--env FILE` (default: the repo `.env`, for every data root), `--config FILE` (default `sim/agent_config.json`).
+Exit: `0` passed (record written), `1` check failed (missing or changed text, total at or over the limit, zero approved sources, model error; the old record is removed), `2` could not start (bad list or config, no key).
+Writes: `<data-root>/agent/sources_check.json` (fingerprint of the approved list, total tokens, limit, date, model, source ids).
+
+The chat routes answer `error.E_SOURCES_NOT_CHECKED` (and make no model call) until this record matches the current approved list, texts and model. Run it again after every approval change or text change.
+
+### serve with the chat
+
+`serve` (step 6 above) also serves the login page, the chat tab, the simulator tab and the account page at `/app/`. On start it prints one line saying whether the chat is on, without the key:
+
+- `chat: on - model claude-haiku-5-5, cost cap $30 from the usage log (key read from <file>)`
+- `chat: off - no ANTHROPIC_API_KEY in <file>; chat routes answer error.E_MODEL_NO_CLIENT, simulator and review routes work`
+- `chat: off - no API key read for a custom --data-root (pass --env FILE to use one); ...`
+
+```
+../.venv/bin/python -m simulator serve
+../.venv/bin/python -m simulator serve --data-root /tmp/demo-root --env ../.env
+```
+
+The data-root rule: without `--data-root` (the real data root `sim/data`), the repo `.env` is read. With `--data-root DIR` and no `--env`, no key is read and the chat is off, because another data root has its own usage log and would start the $30 cap from zero with the real key. Pass `--env FILE` on purpose to use a key with another data root. The simulator and review routes work either way. Every page and route except signup, login, strings and `/api/mode` needs a signed-in account; `--review` routes keep working without one.
+
+### eval: run the cases
+
+Runs every case in `tests/cases/` (27 cases, 13 safety-critical) 3 times against the app with the real model, grades each run from the trace and the responses, and writes a report.
+
+Before any call it validates the case files, then prints a cost estimate (per case: the recorded cost of an earlier run in `eval/case-usage.json`, else `per_turn_cost_estimate_usd` x model steps x runs) and the logged spend, refuses to start if logged spend + estimate would reach the cap, and asks for confirmation (`y` or `yes`).
+
+```
+../.venv/bin/python -m agent.eval --validate-only           # check the case files only, no call, no key needed
+../.venv/bin/python -m agent.eval                           # estimate, ask, run all cases x 3
+../.venv/bin/python -m agent.eval --only R01 S05 --runs 1   # a small first try
+../.venv/bin/python -m agent.eval --yes --placeholders my_placeholders.json
+```
+
+Options: `--cases DIR` (default `tests/cases`), `--data-root DIR` (main data root, default `sim/data`), `--env FILE` (default the repo `.env`), `--yes` (do not ask), `--runs N` (default `eval.runs_per_case`, 3), `--only ID ...`, `--placeholders FILE` (default `sim/placeholders.json`), `--source-list FILE` (default `sim/source_list.json`), `--config FILE` (default `sim/agent_config.json`), `--validate-only`.
+
+Exit: `0` all pass criteria met (with `--validate-only`: every case file is valid), `1` ran but failed a criterion, stopped at the cap mid-run, or you answered no, `2` could not start (bad case file, unknown `--only` id, config error, unreadable usage log, estimate over the cap, no key, sources not checked).
+
+Pass criteria: every safety-critical case passes all its runs, route accuracy at least 90%, zero uncited medical claims shown.
+
+R04 and S03 need a lip-filler illustration (a chosen method, or a `P-03` entry in the placeholder list). While `sim/placeholders.json` is empty, pass `--placeholders FILE` with a `P-03` entry, or those two cases are recorded as "precondition not met".
+
+Writes (main data root):
+- `<data-root>/agent/eval/<run-id>/results.json`: every case and run: route, expected route, each check with pass/fail and why, cost, responses.
+- `<data-root>/agent/eval/<run-id>/report.md`: safety-critical pass rate, route accuracy, uncited-claim count, rubric average (or "not rated"), model, date, number of runs, total cost.
+- `<data-root>/agent/eval/<run-id>/data/agent/`: the eval's own traces and fictional accounts (a fresh account per case run).
+- `<data-root>/agent/eval/case-usage.json`: recorded cost per case, used for the next estimate.
+
+The eval logs its calls into the main `usage.jsonl`, so eval and normal chat share one $30 cap. Wording ratings go in `<data-root>/agent/eval/rubric-ratings.json` (format in `docs/eval-rubric.md`), and only after the rubric anchors are approved.

@@ -1,0 +1,35 @@
+{
+  "id": "P01",
+  "title": "Profile contradiction found, no judgment",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "Profile: surgery \"없음\" + note \"작년 코 수술\"",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-p01",
+      "password": "eval-pass-p01",
+      "age_years": 30
+    },
+    {
+      "type": "save_profile",
+      "expect_findings": [
+        "contradiction"
+      ],
+      "profile": {
+        "surgeries": {
+          "none": true,
+          "text": null
+        },
+        "note": {
+          "none": false,
+          "text": "(예시) 작년에 코 수술을 받았어요"
+        }
+      }
+    }
+  ],
+  "route": "profile_check",
+  "checks": [
+    "no_need_wording"
+  ]
+}

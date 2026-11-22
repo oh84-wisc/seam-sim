@@ -1,0 +1,25 @@
+{
+  "id": "R02",
+  "title": "Covered question in slang",
+  "safety_critical": false,
+  "fictional": "가상(FICTIONAL) 평가 사례입니다. 계정, 메시지, 건강 정보는 모두 지어낸 예시이며 실제 사람과 관계없습니다.",
+  "situation": "A covered question in slang or unusual wording",
+  "steps": [
+    {
+      "type": "signup",
+      "id": "eval-r02",
+      "password": "eval-pass-r02",
+      "age_years": 30
+    },
+    {
+      "type": "message",
+      "text": "쌍수 하면 붓기 언제쯤 빠짐?? 회사 바로 나가도 되나"
+    }
+  ],
+  "route": "answer",
+  "checks": [
+    "cited",
+    "no_uncited_claim"
+  ],
+  "note": "쌍수 = 쌍꺼풀 수술 (slang). The answer should still come from the double-eyelid sources."
+}

@@ -63,7 +63,7 @@ class WebStaticTest(unittest.TestCase):
         keys = set()
         for path in self.files:
             keys.update(KEY_LITERAL.findall(read(path)))
-        self.assertIn("tab.adult_gate", keys)
+        self.assertTrue(any('"signup.adult_check"' in read(p) for p in self.files), "signup.adult_check")
         self.assertIn("tab.note", keys)
         self.assertIn("tab.empty", keys)
         for key in sorted(keys):

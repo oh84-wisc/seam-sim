@@ -1,0 +1,368 @@
+{
+  "_note": "Committed list of approved source pages (ADR 0009). Claude finds candidate pages on allow-listed sites and saves their text to <data root>/agent/sources/<id>.txt (git-ignored); the owner approves by setting approved to true. Never clinic or hospital pages. Entry fields: id (lowercase letters, digits, '-' or '_'), title, publisher, url (https), date_read (YYYY-MM-DD), license (e.g. KOGL type), topics (list, from agent_config.json source_topics), text_sha256 (64 hex of the saved text), token_count (integer, or null until counted), approved (true/false). ESTIMATE: token_count here is a characters-based estimate (Hangul syllables x1 + other characters / 3.5, rounded up), not a real count; the owner's `agent.sources` run gives the real total. See docs/sources-research.md.",
+  "entries": [
+    {
+      "id": "mfds-filler-guide",
+      "title": "성형용 필러 안전사용을 위한 안내서",
+      "publisher": "식품의약품안전처",
+      "url": "https://www.mfds.go.kr/brd/m_465/view.do?seq=27164",
+      "date_read": "2026-11-22",
+      "license": "저작권법 제24조의2 공공저작물 자유이용 (국가기관 저작물, 제37조 출처 명시). 페이지에 공공누리 표시 없음; 식약처 저작권정책은 공공누리 미표시 자료는 담당부서와 사전 협의를 요청함 - 소유자 확인 필요",
+      "topics": [
+        "lip_filler"
+      ],
+      "text_sha256": "b0bda5f5f9f93021630759e9a751333752f2662212d3891894f101df711fe969",
+      "token_count": 447,
+      "approved": false
+    },
+    {
+      "id": "mfds-filler-safety-letter",
+      "title": "\"성형용 필러\" 의료기기 안전성정보 홍보 (의료기기 안전성서한)",
+      "publisher": "식품의약품안전처",
+      "url": "https://www.mfds.go.kr/brd/m_550/view.do?seq=200",
+      "date_read": "2026-11-22",
+      "license": "저작권법 제24조의2 공공저작물 자유이용 (국가기관 저작물, 제37조 출처 명시). 페이지에 공공누리 표시 없음; 식약처 저작권정책은 공공누리 미표시 자료는 담당부서와 사전 협의를 요청함 - 소유자 확인 필요",
+      "topics": [
+        "lip_filler"
+      ],
+      "text_sha256": "fa84d0734b2bca8037da1953e261c638fc95977de8dc84dbc4d738c4d340c74e",
+      "token_count": 395,
+      "approved": false
+    },
+    {
+      "id": "mfds-device-consumer-safety",
+      "title": "의료기기 소비자 안전사용",
+      "publisher": "식품의약품안전처",
+      "url": "https://www.mfds.go.kr/wpge/m_529/de050901l001.do",
+      "date_read": "2026-11-22",
+      "license": "저작권법 제24조의2 공공저작물 자유이용 (국가기관 저작물, 제37조 출처 명시). 페이지에 공공누리 표시 없음; 식약처 저작권정책은 공공누리 미표시 자료는 담당부서와 사전 협의를 요청함 - 소유자 확인 필요",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "5e63deb6509f89887de4803560d69fa168bed213225838d767e8de8e0da6c904",
+      "token_count": 336,
+      "approved": false
+    },
+    {
+      "id": "kdca-ptosis",
+      "title": "눈꺼풀처짐(안검하수)",
+      "publisher": "질병관리청 국가건강정보포털",
+      "url": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=5845",
+      "date_read": "2026-11-22",
+      "license": "공공누리 제4유형 (출처표시+상업적 이용금지+변경금지)",
+      "topics": [
+        "double_eyelid"
+      ],
+      "text_sha256": "39d2cd18db33a72ea6f61fb8597284bedebb208eb596f70857118c18c6a8b6de",
+      "token_count": 5553,
+      "approved": false
+    },
+    {
+      "id": "kca-2015-eye-nose-asymmetry",
+      "title": "눈·코 성형수술,‘비대칭’부작용 많아 (보도자료 2015-02-03)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1001624993",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "double_eyelid",
+        "rhinoplasty",
+        "contouring",
+        "general"
+      ],
+      "text_sha256": "78f3107796966b2c5b2071668ad24f961efc73b7ba3dda31351df1d49f2cc0a5",
+      "token_count": 956,
+      "approved": false
+    },
+    {
+      "id": "kca-2014-surgery-dissatisfaction",
+      "title": "소비자 3명 중 1명 성형수술 후 불만족 경험 (보도자료 2014-12-01)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1001606278",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "general",
+        "double_eyelid",
+        "rhinoplasty"
+      ],
+      "text_sha256": "96d5b92da40e602ac727910f99d2d52e9ddf607bbf0c184903a9240c6912e18b",
+      "token_count": 1745,
+      "approved": false
+    },
+    {
+      "id": "kca-2016-petit-injections",
+      "title": "쁘띠 성형시술 후 염증·눈꺼풀 처짐 등 부작용 호소 많아 (보도자료 2016-01-31)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1001805660",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "botox",
+        "lip_filler",
+        "general"
+      ],
+      "text_sha256": "74cb8375cd63b119118ef9dd2bd01f634387fcfe0a65427d16354cf907bc93de",
+      "token_count": 959,
+      "approved": false
+    },
+    {
+      "id": "kca-2014-skin-procedures",
+      "title": "피부 미용시술, 피부과 전문의 설명 충분히 듣고 계약하세요! (보도자료 2014-08-13)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1001564128",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "fcd55711eb0c75307b5be3e45ebb881e023b296f679a1ade9e1c2aaab84776b3",
+      "token_count": 1005,
+      "approved": false
+    },
+    {
+      "id": "kca-2019-prepaid-fees",
+      "title": "미용시술·성형수술 선납진료비 환급 불만 많아 (보도자료 2019-05-28)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1002804740",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "46491a15ed3057c6644eacb8321d6caef7588a120bca7a9331c483a0d543a8f6",
+      "token_count": 1492,
+      "approved": false
+    },
+    {
+      "id": "kca-2015-dispute-mediation",
+      "title": "의료분쟁 조정결정 10건 중 7건 ‘조정성립’ (보도자료 2015-01-15)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1001619729",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "d7c9c1d1e240de7e49e8cf2cf0c11ff1482e3b12516ac89b82b32dc41472b732",
+      "token_count": 958,
+      "approved": false
+    },
+    {
+      "id": "kca-2009-surgery-side-effects",
+      "title": "성형 수술 부작용 피해 주의 (보도자료 2009-08-03)",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4002&mode=view&no=1000898117",
+      "date_read": "2026-11-22",
+      "license": "공공누리 '제0유형(공공저작물의 자유이용)' 표시 - 게시물에 자유 이용 가능 명시, 출처 표시 (KCA 저작권정책)",
+      "topics": [
+        "double_eyelid",
+        "rhinoplasty",
+        "contouring",
+        "general"
+      ],
+      "text_sha256": "db6ba8912ffa4a590f4437805872c25c0bcd56f8a9f1908fdbf510425b54327f",
+      "token_count": 2527,
+      "approved": false
+    },
+    {
+      "id": "law-medical-act-5-license",
+      "title": "의료법 제5조(의사ㆍ치과의사 및 한의사 면허)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료법/제5조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "1daadcaf7b03830439322c5bb3fec09ce16dd428fa48dd751295a7b794295b4b",
+      "token_count": 657,
+      "approved": false
+    },
+    {
+      "id": "law-medical-act-21-records",
+      "title": "의료법 제21조(기록 열람 등)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료법/제21조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "d527cb01dc525738b761e485b5c9416e651300c39820ec430db8636111baa4e1",
+      "token_count": 3109,
+      "approved": false
+    },
+    {
+      "id": "law-medical-act-24-2-explanation",
+      "title": "의료법 제24조의2(의료행위에 관한 설명)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료법/제24조의2",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "48c3a53ec55d5b911f7a0e1c75004e2fc94516df4d37f71b41b4c2bcfdb7a2e7",
+      "token_count": 657,
+      "approved": false
+    },
+    {
+      "id": "law-medical-act-27-unlicensed",
+      "title": "의료법 제27조(무면허 의료행위 등 금지)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료법/제27조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "7bcb00146c2690b09791b330f01b1cbff1cb06dc9afcd1c7a7d7b01e86561cfb",
+      "token_count": 778,
+      "approved": false
+    },
+    {
+      "id": "law-medical-act-45-fees",
+      "title": "의료법 제45조(비급여 진료비용 등의 고지)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료법/제45조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "012f4192c50a3ae44a288d8ec37caf4a66f25b3602c483afff3b66b9b90a5180",
+      "token_count": 305,
+      "approved": false
+    },
+    {
+      "id": "law-medical-act-77-specialist",
+      "title": "의료법 제77조(전문의)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료법/제77조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "58d71f66af17c304fc477902c85c51cae168518308ec4d2d5e7211dfcf1c403c",
+      "token_count": 452,
+      "approved": false
+    },
+    {
+      "id": "law-dispute-act-27-mediation",
+      "title": "의료사고 피해구제 및 의료분쟁 조정 등에 관한 법률 제27조(조정의 신청)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/의료사고피해구제및의료분쟁조정등에관한법률/제27조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "e83fff36fa6a8ec8fceb584c7582db13b57584e6c3b765a333b6c486c7a68fd3",
+      "token_count": 1837,
+      "approved": false
+    },
+    {
+      "id": "law-consumer-act-55-relief",
+      "title": "소비자기본법 제55조(피해구제의 신청 등)",
+      "publisher": "법제처 국가법령정보센터",
+      "url": "https://www.law.go.kr/법령/소비자기본법/제55조",
+      "date_read": "2026-11-22",
+      "license": "대한민국 법령 본문 - 저작권법 제7조 제1호에 따라 보호받지 못하는 저작물 (자유 이용)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "7e80cc3a7332e65b22e1287ab6a307c59139cd8cf789b13d2db07d33e68583cc",
+      "token_count": 428,
+      "approved": false
+    },
+    {
+      "id": "nhs-eyelid-surgery",
+      "title": "Eyelid surgery",
+      "publisher": "NHS (nhs.uk)",
+      "url": "https://www.nhs.uk/tests-and-treatments/cosmetic-procedures/cosmetic-surgery/eyelid-surgery/",
+      "date_read": "2026-11-22",
+      "license": "Open Government Licence v3.0 (NHS website terms s.3: attribution required; terms ask reused copies to be refreshed at least every 7 days)",
+      "topics": [
+        "double_eyelid"
+      ],
+      "text_sha256": "e09eedea4a5c012073a49124d5ea82b1d5f7d4a124f79cc42012dddca85eedef",
+      "token_count": 1659,
+      "approved": false
+    },
+    {
+      "id": "nhs-nose-reshaping-rhinoplasty",
+      "title": "Nose reshaping (rhinoplasty)",
+      "publisher": "NHS (nhs.uk)",
+      "url": "https://www.nhs.uk/tests-and-treatments/cosmetic-procedures/cosmetic-surgery/nose-reshaping-rhinoplasty/",
+      "date_read": "2026-11-22",
+      "license": "Open Government Licence v3.0 (NHS website terms s.3: attribution required; terms ask reused copies to be refreshed at least every 7 days)",
+      "topics": [
+        "rhinoplasty"
+      ],
+      "text_sha256": "2fc902899b854df7e99127908b77efa55e02e093e27488f67859ab9b1708ba17",
+      "token_count": 1757,
+      "approved": false
+    },
+    {
+      "id": "nhs-before-you-have-a-cosmetic-procedure",
+      "title": "Before you have a cosmetic procedure",
+      "publisher": "NHS (nhs.uk)",
+      "url": "https://www.nhs.uk/tests-and-treatments/cosmetic-procedures/advice/before-you-have-a-cosmetic-procedure/",
+      "date_read": "2026-11-22",
+      "license": "Open Government Licence v3.0 (NHS website terms s.3: attribution required; terms ask reused copies to be refreshed at least every 7 days)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "f6b03fe69d1dd7e5e4ee2b7eaeec2b1b1ad230049ef55a3a5c64aaaf71dd41c6",
+      "token_count": 715,
+      "approved": false
+    },
+    {
+      "id": "nhs-choosing-who-will-do-your-procedure",
+      "title": "Choosing who will do your cosmetic procedure",
+      "publisher": "NHS (nhs.uk)",
+      "url": "https://www.nhs.uk/tests-and-treatments/cosmetic-procedures/advice/choosing-who-will-do-your-procedure/",
+      "date_read": "2026-11-22",
+      "license": "Open Government Licence v3.0 (NHS website terms s.3: attribution required; terms ask reused copies to be refreshed at least every 7 days)",
+      "topics": [
+        "general",
+        "lip_filler",
+        "botox"
+      ],
+      "text_sha256": "a5ce0756eed93bfe9ae9808f971ef4f527d10112d200f3c7979ace2e52f2871a",
+      "token_count": 1638,
+      "approved": false
+    },
+    {
+      "id": "nhs-cosmetic-procedure-right-for-me",
+      "title": "Is a cosmetic procedure right for me?",
+      "publisher": "NHS (nhs.uk)",
+      "url": "https://www.nhs.uk/tests-and-treatments/cosmetic-procedures/advice/cosmetic-procedure-right-for-me/",
+      "date_read": "2026-11-22",
+      "license": "Open Government Licence v3.0 (NHS website terms s.3: attribution required; terms ask reused copies to be refreshed at least every 7 days)",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "9c4079299a2aebeae9c751205a5b85ed047a0b6394fa74bb2a7a4c55c3a07524",
+      "token_count": 1005,
+      "approved": false
+    },
+    {
+      "id": "fda-dermal-filler-dos-donts",
+      "title": "Dermal Filler Do's and Don'ts for Wrinkles, Lips and More",
+      "publisher": "U.S. Food and Drug Administration (FDA)",
+      "url": "https://www.fda.gov/consumers/consumer-updates/dermal-filler-dos-and-donts-wrinkles-lips-and-more",
+      "date_read": "2026-11-22",
+      "license": "Public domain (FDA Website Policies: contents not copyrighted unless otherwise noted; credit appreciated)",
+      "topics": [
+        "lip_filler",
+        "botox"
+      ],
+      "text_sha256": "ef8074d3824024b46f7e13bbba638e52eca21ae497edd5e902a7c5581293fdac",
+      "token_count": 2318,
+      "approved": false
+    }
+  ]
+}
