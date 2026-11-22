@@ -1,0 +1,510 @@
+{
+  "spec": "docs/lora-training-spec.md",
+  "glossary": "GLOSSARY.md",
+  "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+    "docs/adr/0007-ai-methods-edit-whole-photo.md",
+    "docs/adr/0008-klein-9b-edit-lora-on-colab.md",
+    "docs/adr/0011-placeholder-illustrations.md"
+  ],
+  "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests",
+  "notes": [
+    "OWNER APPROVED 2026-11-22 (in chat, 'Yes, approve them'): adding the two LoRA methods and four LoRA cells to the committed config necessarily breaks these pinned existing tests. T8 may change exactly these lines and nothing else: sim/tests/test_config_strings.py:12 (EXPECTED_METHODS += FLUX2K4L, FLUX2K9L) and :59-60 (cell count 28 -> 32, comment updated); sim/tests/test_config_v2.py:18 (AI_METHODS += FLUX2K4L, FLUX2K9L); sim/tests/test_colour_match.py:98 and sim/tests/test_whole_photo.py:136 (sorted lists += FLUX2K4L, FLUX2K9L); sim/tests/test_runner.py:273 and sim/tests/test_summary_ratings.py:489 (28 -> 32). Anything else that fails means stop and report.",
+    "Plan decision (owner confirms on reading): method ids FLUX2K4L (klein 4B + edit LoRA) and FLUX2K9L (klein 9B + edit LoRA); cell ids P-01.FLUX2K4L, P-03.FLUX2K4L, P-01.FLUX2K9L, P-03.FLUX2K9L. A LoRA cell's new fields are lora_checkpoint ({\"folder\", \"file\"} or null) and lora_strength (number or null).",
+    "Plan decision: edit LoRAs and the Colab-only klein-base models go into two NEW top-level sections of sim/model_register.json (edit_loras, colab_only), not into models. measure.validate_register only reads models, so test_model_runners.py RegisterTest (on_disk set, awaiting entries must have files) stays unchanged.",
+    "Possible ADR mismatch to flag: ADR 0008 Consequences says 'Four new methods become new cells'; the spec (and glossary 'Method') make it two methods (4B + LoRA, 9B + LoRA) with four cells, the LoRA being chosen per cell. The plan follows the spec. The owner may want to align ADR 0008's wording in a /grill-with-docs session; no unit edits it.",
+    "Only T1 edits sim/strings.json, and only by adding keys (chat agent v1 shares the file). A later unit that needs a missing key stops and reports it.",
+    "sim/simulator/runner.py is edited in order T8 -> T9. cells.py and config.py only by T6. training_faces.py only by T2. model_register.json only by T3.",
+    "sim/simulator/backend.py and sim/simulator/commands.py currently carry uncommitted chat-agent v1 changes. T9 (commands.py) and T10 (backend.py) edit them additively and must not revert or reformat those changes. Chat-agent units T16-T19 do not list either file.",
+    "Pipeline-check gate: no unit runs Colab. The notebook (T5) refuses a full config until the owner sets PIPELINE_CHECK_REVIEWED, and the training record (T4) refuses a full run entry before a pipeline-check entry marked reviewed. The real Colab runs, registering real LoRAs, tuning, freezing and the final round are the owner's steps after T11.",
+    "No unit makes a paid call, subscribes to anything or edits SPEND.md (story 23 is an owner step, listed in the T11 report). Units T1 and T3 may read public web pages (Black Forest Labs' klein LoRA guide, ai-toolkit's repo, the klein-base model cards and the Hugging Face API for revisions) but never download weights.",
+    "Every value a worker cannot confirm from its source stays marked UNVERIFIED in the committed file, with the URL it should be checked at."
+  ],
+  "parallelReasons": {
+    "T1 | T6": "T1 adds sim/lora_config.json, lora_config.py and strings keys; T6 edits config.py and cells.py only; neither's tests need the other's code.",
+    "T2 | T3 | T4": "pack (training_faces.py, lora_pack.py), register (model_register.json, lora_register.py) and training record (lora_runs.py, lora_training_runs.json) share no file and each needs only T1's config.",
+    "T5 | T7": "the notebook (sim/colab/) and the LoRA method runner (sim/simulator/methods/, worker.py) share no file; T5 needs T2's pack layout, T7 needs T3 + T6.",
+    "T9 | T10": "tune sweep edits commands.py + runner.py; review/summary edits summary.py, backend.py and sim/viewer/; T10's tests build their own fictional manifest records, so they do not need T9's code."
+  },
+  "units": [
+    {
+      "id": "T1",
+      "title": "Edit-LoRA training config, captions and strings",
+      "goal": "One committed config holds, per visible change (P-01, P-03) and view, the training caption, and the shared training settings for both klein-base models; a loader validates it; every new user-visible text key exists in Korean and English.",
+      "method": "New sim/lora_config.json (with a _note saying FICTIONAL training faces, ADR 0003/0008): captions {P-01: {front, profile}, P-03: {front, profile}} set to the spec's draft captions (owner approves on reading the spec/plan); models {4B, 9B}: base repo id and a pinned 40-hex revision for klein-base 4B and 9B on Hugging Face (look up via the public HF API, no weight download), and the Mac base method each LoRA attaches to (FLUX2K4 / FLUX2K9); settings shared by both models: rank, learning rate, steps, checkpoint interval, resolution, batch size, pipeline_check_steps, each with a settings_source (Black Forest Labs' klein LoRA guide / ai-toolkit's klein edit example URL) and UNVERIFIED where the worker could not read it; ai_toolkit_commit (40-hex, pinned); unit_cap 400 and max_retrains_per_lora 1. New sim/simulator/lora_config.py: load_lora_config(path=None) validating shape, hex revisions, positive numbers, both views per change, and the LoRA ids (P-01x4B, P-01x9B, P-03x4B, P-03x9B) it derives; caption_for(vc, view). sim/strings.json: add ko+en keys for method.FLUX2K4L.name, method.FLUX2K9L.name, the LoRA error messages (checkpoint not registered / missing / hash differs / wrong visible change), the summary comparison heading and the 'not frozen' label. Korean comments in simple words.",
+      "verification": [
+        "New test file sim/tests/test_lora_config.py: the committed config loads; it has exactly P-01 and P-03, each with a non-empty front and profile caption; profile captions mention the side view; both models share every setting (one settings block); revisions and ai_toolkit_commit are 40-hex; unit_cap is 400 and max_retrains_per_lora is 1.",
+        "Captions contain no surgery or procedure name (ADR 0007 point 5; e.g. no 수술, 필러, 쌍꺼풀, surgery, filler).",
+        "Validation rejects a missing view, a non-hex revision and a non-positive setting (temp copies only).",
+        "AC-2.11: every new strings key exists in ko and en and none contains 'need', '필요' or '추천'.",
+        "Every setting not read at its source is marked UNVERIFIED with the URL to check.",
+        "Baseline passes with every existing test unchanged."
+      ],
+      "files": [
+        "sim/lora_config.json",
+        "sim/simulator/lora_config.py",
+        "sim/strings.json (add keys only)",
+        "sim/tests/test_lora_config.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "docs/lora-training-spec.md",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/methods.json",
+        "sim/cells.json",
+        "sim/model_register.json",
+        "sim/data/, sim/models/ (no reads of real images or weights)"
+      ],
+      "dependsOn": [],
+      "parallelWith": ["T6"],
+      "adrs": [
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0007-ai-methods-edit-whole-photo.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Training pack: `training_faces.py pack`",
+      "goal": "One command checks the training faces and, only if every file passes, writes one archive under the data root with a P-01 and a P-03 dataset (control, target and caption per training pair, matched by base name), four ai-toolkit training configs, one pipeline-check config and a manifest of SHA-256 hashes.",
+      "method": "sim/simulator/training_faces.py: add a `pack` subcommand next to check/page (usage text updated); it runs check_all first and writes nothing and returns non-zero if any problem is reported. New sim/simulator/lora_pack.py holds the logic: reads only the training list (never face_registry.json) and lora_config; for each made face and each view builds pair base name '<tf-id>-<view>' and stores <change>/control/<base>.png (before), <change>/target/<base>.png (after), <change>/target/<base>.txt (caption = caption_for(change, view)); writes configs/<change>-<model>.<ext> for the four LoRAs (differing only in model repo + revision, dataset folder and output name) and configs/pipeline-check.<ext> (9B, P-01, pipeline_check_steps); writes manifest.json listing every file with size and SHA-256. Config format: ai-toolkit's edit-LoRA layout as read in its klein edit example at the pinned commit (folder names, control path key); prefer JSON if ai-toolkit's config loader accepts it, otherwise a minimal YAML writer with no new dependency (record which in the module docstring, UNVERIFIED if not read). Output: <data root>/lora-pack/lora-pack.zip via stdlib zipfile (data root defaults to sim/data, overridable for tests). A guard refuses any id that is in the face registry (face-02, face-05, face-06 and every registry id). Korean comments.",
+      "verification": [
+        "New test file sim/tests/test_training_pack.py using synthetic PNGs labeled fictional with fake C2PA chunks, as in test_training_faces.py, in temp folders only.",
+        "AC-1.1: with all 6 files per made face, the archive has a P-01 and a P-03 dataset, each with 2 pairs per made face, each pair with control, target and caption matched by base name.",
+        "AC-1.2: front captions equal the committed front caption of their change; profile captions equal the profile caption.",
+        "AC-1.3: a missing file, a hash mismatch or a missing C2PA record each make `pack` write nothing, exit non-zero and name the problem.",
+        "AC-1.4: the manifest lists every archive file with a SHA-256 that matches it.",
+        "AC-1.5: exactly four training configs plus one pipeline-check config; the four differ only in model repo/revision, dataset and output name; the pipeline-check config has the committed short step count.",
+        "AC-1.6: no rated sample face id (from the real face_registry.json, read only) appears anywhere in the archive, names or contents.",
+        "AC-1.7: nothing is written outside the given data root.",
+        "test_training_faces.py still passes unchanged; baseline passes."
+      ],
+      "files": [
+        "sim/simulator/training_faces.py",
+        "sim/simulator/lora_pack.py (new)",
+        "sim/tests/test_training_pack.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/training_faces.json",
+        "sim/face_registry.json",
+        "sim/lora_config.json",
+        "sim/strings.json",
+        "sim/data/ (tests never touch the real data root; the worker does not run pack on real images)"
+      ],
+      "dependsOn": ["T1"],
+      "parallelWith": ["T3", "T4"],
+      "adrs": [
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Model register: edit-LoRA entries and Colab-only klein-base",
+      "goal": "The model register records klein-base 4B and 9B as Colab-only models with source, revision and license, and has an edit-LoRA entry kind whose checkpoints are checked for missing files and wrong hashes; an owner-run step hashes a downloaded LoRA folder and writes its entry.",
+      "method": "sim/model_register.json: add top-level colab_only (klein-base 4B and 9B: name, source URL, revision equal to lora_config's, license and license_note read from each model card, status 'colab_only', files []) and edit_loras ({} for now). New sim/simulator/lora_register.py: validate_edit_loras(doc) - each entry keyed by its folder under sim/models/ needs kind 'edit_lora', base_model_folder (a key of models), base_method, visible_change (P-01 or P-03), source 'trained by the owner on Colab', license (follows the base model), run_summary file name, checkpoints [{file, size, sha256}] (at least one); check_lora(register, folder, file, models_root=None) -> problems (not registered, missing, size differs, hash differs); find_checkpoint(register, vc, base_method, folder, file); validate_colab_only(doc). An owner-run command `python -m simulator.lora_register add <folder> --change P-01 --base FLUX2K9` hashes the *.safetensors files in that folder and writes the entry (atomic write, never run by a worker on the real file). The register check (a `check` subcommand) covers edit_loras and reports problems. measure.py is not changed. If a model card is gated or unreadable, the license is recorded as UNVERIFIED with the URL and the owner reads it (story 24).",
+      "verification": [
+        "New test file sim/tests/test_lora_register.py, temp folders and fictional checkpoint files only.",
+        "AC-3.1: a fictional LoRA entry with matching files passes; a missing checkpoint file and a wrong hash are each reported by name.",
+        "AC-3.2: an entry without base model folder, visible change, license, or a checkpoint with size and hash is rejected.",
+        "AC-3.4: register entries contain no image data and no path outside the models folder ('..' and absolute paths rejected).",
+        "The committed register: measure.load_register() still loads; colab_only lists both klein-base models with 40-hex revisions equal to sim/lora_config.json's and a non-empty license; edit_loras is empty and valid.",
+        "`add` on a temp folder writes an entry whose hashes match the files; it refuses an unknown base method or visible change.",
+        "test_model_runners.py RegisterTest passes unchanged; baseline passes."
+      ],
+      "files": [
+        "sim/model_register.json (add colab_only and edit_loras sections only)",
+        "sim/simulator/lora_register.py (new)",
+        "sim/tests/test_lora_register.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/simulator/measure.py",
+        "the existing models section of sim/model_register.json",
+        "sim/models/ (read nothing, write nothing)",
+        "sim/strings.json"
+      ],
+      "dependsOn": ["T1"],
+      "parallelWith": ["T2", "T4"],
+      "adrs": [
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Training record and unit cap",
+      "goal": "A committed record holds one entry per Colab run with no images, and a small command adds runs, prints units used against the 400-unit cap, refuses a second retrain of the same LoRA and refuses a full run before a reviewed pipeline check.",
+      "method": "New sim/lora_training_runs.json ({_note, runs: []}). New sim/simulator/lora_runs.py: validate(doc) - each run has id, lora (one of lora_config's LoRA ids, or 'pipeline-check'), kind (pipeline_check | full | retrain), config_sha256, ai_toolkit_commit, base_revision, gpu, started, ended, units_before, units_after (numbers typed by the owner from Colab's page; UNVERIFIED that no API exists), checkpoints [{file, sha256}], and for pipeline_check a reviewed flag and an owner note. Commands: `add` (reads a run summary JSON downloaded from the notebook plus --units-before/--units-after typed by the owner; atomic write), `review-check` (marks the pipeline check reviewed with a note), `status` (units used = sum of after-before, shown as 'N / 400 units', per-LoRA list of runs and checkpoints). add refuses a second retrain for the same LoRA (max_retrains_per_lora), a full or retrain run before a pipeline_check run marked reviewed, and units_after < units_before. Paths overridable for tests. Korean comments.",
+      "verification": [
+        "New test file sim/tests/test_lora_runs.py, temp copies only; the committed record is read, never written.",
+        "AC-3.3: status sums units used and shows them against the 400-unit cap; a second retrain for the same LoRA is refused and the file is unchanged.",
+        "A full run before a reviewed pipeline check is refused; after review-check it is accepted.",
+        "AC-3.4: the record holds no image data (no base64, no .png paths) and no checkpoint path outside the LoRA folder name.",
+        "The committed sim/lora_training_runs.json validates with zero runs.",
+        "Baseline passes with every existing test unchanged."
+      ],
+      "files": [
+        "sim/lora_training_runs.json (new)",
+        "sim/simulator/lora_runs.py (new)",
+        "sim/tests/test_lora_runs.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/lora_config.json",
+        "sim/strings.json"
+      ],
+      "dependsOn": ["T1"],
+      "parallelWith": ["T2", "T3"],
+      "adrs": ["docs/adr/0008-klein-9b-edit-lora-on-colab.md"],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Colab training notebook",
+      "goal": "A committed notebook, saved without outputs, runs one chosen ai-toolkit config on Colab in a fixed order (GPU check, pinned install, pack check, pinned klein-base download, train, run summary) and contacts nothing but Colab, Drive, Hugging Face (model download) and the ai-toolkit/pip sources.",
+      "method": "New sim/colab/train_lora.ipynb (nbformat 4, written by a small script or by hand; every code cell outputs [] and execution_count null). Cells in order, each with Korean comments in simple words: (1) GPU check via nvidia-smi: stop with a clear message if none; print the GPU name and the fallback order A100, H100, L4; (2) reminder markdown + input to note compute units before the run; (3) install ai-toolkit at the pinned commit from lora_config (git clone + checkout) and its requirements; (4) mount Drive or upload lora-pack.zip, unzip, verify every file against manifest.json, stop on any mismatch; (5) choose CONFIG_NAME from the pack's configs; PIPELINE_CHECK_REVIEWED = False must be set True by the owner before any config other than pipeline-check runs; (6) Hugging Face token read from Colab's secret box (google.colab.userdata), never written into the notebook; download klein-base at the pinned revision; (7) run ai-toolkit on the config, saving checkpoints at the committed interval plus the final one, to Drive; (8) write run_summary.json (config name, config sha256, ai-toolkit commit, base repo + revision, steps, GPU, start/end, checkpoint files and SHA-256) next to the checkpoints; (9) reminder to note units after the run and to download the folder. Never push_to_hub, never upload elsewhere. New static test reads the notebook as JSON.",
+      "verification": [
+        "New test file sim/tests/test_colab_notebook.py (static, no Colab):",
+        "Every code cell has outputs == [] and execution_count null.",
+        "The GPU check cell comes before the install cell, which comes before training; the manifest check comes before training.",
+        "The ai-toolkit commit and both klein-base revisions in the notebook equal sim/lora_config.json's.",
+        "No literal Hugging Face token (hf_[A-Za-z0-9]{20,}), no push_to_hub, no hub upload call, no URL host outside an allow-list (colab/googleapis/drive, huggingface.co, github.com/ostris, pypi.org/files.pythonhosted.org).",
+        "PIPELINE_CHECK_REVIEWED gate exists and the train cell refuses a non-pipeline-check config while it is False.",
+        "The run summary cell writes every field listed in story 15; the notebook has Korean comments.",
+        "Baseline passes with every existing test unchanged. The real run is checked by hand by the owner (spec: not unit-tested)."
+      ],
+      "files": [
+        "sim/colab/train_lora.ipynb (new)",
+        "sim/tests/test_colab_notebook.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/lora_config.json",
+        "sim/simulator/",
+        "sim/strings.json"
+      ],
+      "dependsOn": ["T1", "T2"],
+      "parallelWith": ["T7"],
+      "adrs": [
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "Config validation and cell rules for edit-LoRA cells",
+      "goal": "config.py knows a method flag for edit LoRAs and the two LoRA cell fields, and cells.py treats a LoRA cell's checkpoint and strength like its two edit prompts: changed in place while unfrozen, fixed by freeze, a new version when changed after freezing, and freeze refused while either is null.",
+      "method": "sim/simulator/config.py: validate_methods accepts optional edit_lora (bool) and, when true, base_method (an existing method id whose model_folder, working_size, steps, guidance, quantization, colour_match and whole_photo it must equal). validate_cells: on a cell whose method has edit_lora true, lora_checkpoint must be present and null or {folder, file} (one folder name, a .safetensors file name) and lora_strength present and null or a positive number; frozen cells need both non-null; on any other cell both fields are forbidden. sim/simulator/cells.py: add LORA_FIELDS, change_lora(cell_id, checkpoint=..., strength=..., path=...) mirroring change_prompt (in place while unfrozen; version n+1 with prompts and the other field carried over when frozen; no-op when equal); freeze refuses a LoRA cell with a null checkpoint or strength with a clear error (new LoraNotSetError with error_key from strings). Docstrings updated in Korean. No committed config is changed in this unit; tests use temp configs.",
+      "verification": [
+        "New test file sim/tests/test_lora_cells.py with temp copies of the config.",
+        "AC-2.3: validation rejects a LoRA-method cell without the LoRA fields, a non-LoRA cell with them, and a strength that is not a positive number (0, -1, 'x', true).",
+        "A LoRA method whose steps, guidance, working size, whole_photo or colour_match differ from its base_method is rejected.",
+        "AC-2.4: freeze refuses a LoRA cell whose checkpoint or strength is null; freezing fixes both; changing either on a frozen cell adds version n+1 with the old entry byte-for-byte unchanged; changing while unfrozen edits in place.",
+        "Story 34: change_lora on an unfrozen cell keeps the version number.",
+        "The committed sim/cells.json and sim/methods.json still validate unchanged; baseline passes with every existing test unchanged."
+      ],
+      "files": [
+        "sim/simulator/config.py",
+        "sim/simulator/cells.py",
+        "sim/tests/test_lora_cells.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/methods.json",
+        "sim/cells.json",
+        "sim/strings.json"
+      ],
+      "dependsOn": [],
+      "parallelWith": ["T1"],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0007-ai-methods-edit-whole-photo.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T7",
+      "title": "LoRA method runners (klein 4B + edit LoRA, klein 9B + edit LoRA)",
+      "goal": "Two runner modules extend the klein runners: at prepare they check the LoRA checkpoint against the register (registered for this change and base, file present, hash matches) and pass its path and strength to mflux's klein edit class; asked for another visible change they refuse; the worker can be started with a LoRA setting.",
+      "method": "New sim/simulator/methods/flux2_klein_lora.py (Flux2Klein4BLora(Flux2Klein4B)) and flux2_klein_9b_lora.py (Flux2Klein9BLora(Flux2Klein9B), low_ram stays True). The method reads entry['lora'] = {folder, file, strength, visible_change} injected by the caller; prepare() first calls lora_register.check_lora / find_checkpoint (register for that visible change and base method) and raises MethodError with the strings-file message on not registered / missing / hash differs, then the normal model-folder check, then load() passes mflux's LoRA arguments (lora_paths=[abs path], lora_scales=[strength]; read the exact names in mflux 0.24.0's Flux2KleinEdit signature in .venv, UNVERIFIED until read) via extra_init_args. generate() raises the usual not-supported error when visible_change_id differs from the LoRA's; last_notes gains lora_folder, lora_file, lora_strength. mflux/mlx still imported only inside load(). sim/simulator/worker.py: WorkerClient accepts an optional lora option, passed on the command line (--lora-folder, --lora-file, --lora-strength, --lora-change) and merged into the method entry before prepare; a prepare failure is reported as prepare_failed as today. Korean comments.",
+      "verification": [
+        "New test file sim/tests/test_lora_method.py with a faked mflux module and a fictional registered checkpoint in temp folders (models_root / register_path overridden).",
+        "AC-2.5: prepare then generate passes exactly the registered file's absolute path and the strength to the klein edit class; the 9B LoRA method keeps low-RAM mode on (MemorySaver attached).",
+        "AC-2.6: prepare fails with a clear message and the worker reports prepare_failed when the checkpoint is not registered, the file is missing, or its hash differs.",
+        "AC-2.7: a P-01 LoRA method asked for P-03 raises 'not supported'.",
+        "Story 33: last_notes include the checkpoint and strength.",
+        "AC-2.10: importing both new runner modules imports no mflux, mlx or torch.",
+        "Baseline passes with every existing test unchanged (test_methods_worker.py, test_model_runners.py included)."
+      ],
+      "files": [
+        "sim/simulator/methods/flux2_klein_lora.py (new)",
+        "sim/simulator/methods/flux2_klein_9b_lora.py (new)",
+        "sim/simulator/worker.py",
+        "sim/tests/test_lora_method.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/methods.json",
+        "sim/cells.json",
+        "sim/model_register.json",
+        "sim/simulator/methods/flux2_klein.py",
+        "sim/simulator/methods/flux2_klein_9b.py",
+        "sim/models/ (no model load)",
+        "sim/strings.json"
+      ],
+      "dependsOn": ["T3", "T6"],
+      "parallelWith": ["T5"],
+      "adrs": [
+        "docs/adr/0007-ai-methods-edit-whole-photo.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T8",
+      "title": "LoRA methods and cells go live (methods.json, cells.json, runner, measure)",
+      "goal": "The committed config has the two LoRA methods and four unfrozen LoRA cells whose prompts equal the training captions; tune, batch and measure run a LoRA cell with its own checkpoint and strength; each record notes that a LoRA was used, which checkpoint and at what strength.",
+      "method": "Requires the owner's OK on the pinned-test changes (see notes). sim/methods.json: FLUX2K4L and FLUX2K9L copied from FLUX2K4 / FLUX2K9 (same model_folder, working_size, steps, guidance, quantization, feather, colour_match, whole_photo, seeded), runner = the T7 modules, name_key from T1, edit_lora true, base_method, run_locally null, settings_source citing ADR 0008. sim/cells.json: P-01.FLUX2K4L, P-03.FLUX2K4L, P-01.FLUX2K9L, P-03.FLUX2K9L, version 1, unfrozen, not dropped, edit_prompt / profile_edit_prompt = lora_config captions, prompt sources 'training caption (lora_config.json)', lora_checkpoint null, lora_strength null. sim/simulator/runner.py: for a LoRA cell, refuse to run (skip with a clear reason) while checkpoint or strength is null; otherwise start the worker with the cell's lora option, keeping one worker per (method, checkpoint, strength) and closing the previous one when the setting changes; add lora_folder/lora_file/lora_strength to the record notes. sim/simulator/measure.py: measure on a LoRA method takes the checkpoint and strength from the cell it already picks (_pick_cell) and refuses with a clear message while either is null; no new command-line options (commands.py belongs to T9). Make the pinned-test edits listed in the notes, nothing else.",
+      "verification": [
+        "AC-2.1: a new test checks both LoRA methods have the same steps, guidance, working size, whole-photo and colour-match settings as their base methods.",
+        "AC-2.2: exactly four LoRA cells (P-01, P-03 x each LoRA method), unfrozen, with front and profile prompts equal to sim/lora_config.json's captions (story 28).",
+        "Story 41: with a faked runner and a frozen fictional LoRA cell in temp config, run_batch runs it on every rated face it fits, both views, and its records carry the checkpoint and strength in notes.",
+        "A LoRA cell with a null checkpoint is skipped by tune/batch with a clear reason, not run.",
+        "Story 32: measure on a LoRA method with a faked worker starts it with the cell's LoRA setting.",
+        "Only the pinned-test lines named in the notes changed (git diff of sim/tests/ shows nothing else); baseline passes.",
+        "New tests in sim/tests/test_lora_live.py (new)."
+      ],
+      "files": [
+        "sim/methods.json",
+        "sim/cells.json",
+        "sim/simulator/runner.py",
+        "sim/simulator/measure.py",
+        "sim/tests/test_lora_live.py (new)",
+        "sim/tests/test_config_strings.py (lines 12, 59-60 only)",
+        "sim/tests/test_config_v2.py (line 18 only)",
+        "sim/tests/test_colour_match.py (line 98 only)",
+        "sim/tests/test_whole_photo.py (line 136 only)",
+        "sim/tests/test_runner.py (line 273 only)",
+        "sim/tests/test_summary_ratings.py (line 489 only)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files beyond the lines listed",
+        "tests/cases/",
+        "sim/simulator/commands.py",
+        "sim/simulator/config.py",
+        "sim/simulator/cells.py",
+        "sim/model_register.json",
+        "sim/strings.json",
+        "sim/data/, sim/models/"
+      ],
+      "dependsOn": ["T1", "T3", "T6", "T7"],
+      "parallelWith": [],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0007-ai-methods-edit-whole-photo.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [
+        "sim/tests/test_config_strings.py:12 EXPECTED_METHODS += {FLUX2K4L, FLUX2K9L}",
+        "sim/tests/test_config_strings.py:59-60 cell count 5*5+3 -> 5*5+3+4, comment updated",
+        "sim/tests/test_config_v2.py:18 AI_METHODS += (FLUX2K4L, FLUX2K9L)",
+        "sim/tests/test_colour_match.py:98 expected list += FLUX2K4L, FLUX2K9L (sorted)",
+        "sim/tests/test_whole_photo.py:136 expected list += FLUX2K4L, FLUX2K9L (sorted)",
+        "sim/tests/test_runner.py:273 28 -> 32",
+        "sim/tests/test_summary_ratings.py:489 28 -> 32"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T9",
+      "title": "`tune` sweeps strengths and checkpoints for one LoRA cell",
+      "goal": "`tune` accepts several strengths and checkpoints for one named LoRA cell; each combination becomes its own tuning item with both views, and its record stores the checkpoint and strength used; without the options the cell's current setting is used.",
+      "method": "sim/simulator/commands.py: tune gets --lora-strength (repeatable number) and --lora-checkpoint (repeatable FOLDER/FILE); allowed only with exactly one named LoRA cell, otherwise a clear error. sim/simulator/runner.py: run_tune(..., lora_sweep=[(checkpoint, strength), ...]) makes one tuning item per combination (cartesian product), each a separate record for the same cell version with the setting in notes; the existing 'already done' skip compares the setting too, so different settings never skip each other; seeds follow view_seeds (same seed per view across combinations, so only the setting differs). Registry checks happen in the method's prepare (T7). Korean comments; COMMANDS.md left to T11.",
+      "verification": [
+        "New test file sim/tests/test_lora_tune.py with a faked runner and temp config.",
+        "AC-2.8: tune with two strengths and two checkpoints on one LoRA cell makes four tuning items with both views; each record stores its checkpoint and strength.",
+        "Story 35: the four items use the same per-view seeds.",
+        "Sweep options with no cell, two cells or a non-LoRA cell are refused with a clear message and nothing is written.",
+        "Without sweep options a LoRA cell's tune uses its current setting.",
+        "Baseline passes with every existing test unchanged (test_commands.py, test_commands_v2.py, test_runner*.py included)."
+      ],
+      "files": [
+        "sim/simulator/commands.py",
+        "sim/simulator/runner.py",
+        "sim/tests/test_lora_tune.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/methods.json",
+        "sim/cells.json",
+        "sim/strings.json",
+        "the uncommitted chat-agent parts of commands.py (serve, env handling): do not revert or reformat"
+      ],
+      "dependsOn": ["T8"],
+      "parallelWith": ["T10"],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T10",
+      "title": "Blind review and summary for LoRA cells",
+      "goal": "Blind review items of LoRA cells show no checkpoint, strength, LoRA file name or method; the summary shows passing faces per cell for P-01 and P-03 across klein 4B as-is, 9B as-is, 4B + edit LoRA and 9B + edit LoRA, lists LoRA cells that missed the freeze as not frozen with their tuning results, and the chosen-method and placeholder rules are unchanged.",
+      "method": "sim/simulator/backend.py: make sure review items (and the tuning list in review mode) drop record notes' lora_* fields and method names exactly as for seed and version; change only if a test shows a leak. sim/simulator/summary.py: add a comparison block for P-01 and P-03 with rows for FLUX2K4, FLUX2K9, FLUX2K4L, FLUX2K9L (method names via strings keys from T1), passing faces as 'yes/tried', frozen or 'not frozen', and the frozen setting (checkpoint + strength) for frozen LoRA cells only (summary is not blind). pick_chosen untouched. sim/viewer/summary.html / viewer.js / viewer.css: render the block (strings from the strings file, no text in code). Korean comments. Screenshots of the review viewer during a fictional LoRA tuning round and of the summary, saved for the owner under a git-ignored folder (e.g. sim/results/screenshots/).",
+      "verification": [
+        "New test file sim/tests/test_lora_review.py with fictional manifest records and ratings in temp folders.",
+        "AC-2.9: blind review items for LoRA cells (tuning and final) contain no checkpoint, strength, LoRA file name or method id/name anywhere in the JSON.",
+        "Story 42: the summary has the P-01/P-03 comparison across the four methods with passing faces per cell.",
+        "Story 43: with ratings that tie, pick_chosen still prefers the faster cell and a LoRA cell wins only with more passing faces.",
+        "Story 44: a P-01 placeholder illustration stays until P-01 has a chosen method (existing placeholder tests unchanged and passing).",
+        "Story 45: an unfrozen LoRA cell with tuning records appears in the summary marked not frozen.",
+        "Story 47: LoRA illustrations carry the same label (existing label tests unchanged).",
+        "Screenshots: review viewer (no setting names visible) and summary comparison, saved locally and shown to the owner.",
+        "Baseline passes with every existing test unchanged (test_backend*.py, test_summary*.py, test_viewer*_static.py included)."
+      ],
+      "files": [
+        "sim/simulator/summary.py",
+        "sim/simulator/backend.py (only if a leak is found)",
+        "sim/viewer/summary.html",
+        "sim/viewer/viewer.js",
+        "sim/viewer/viewer.css",
+        "sim/tests/test_lora_review.py (new)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/ existing files",
+        "tests/cases/",
+        "sim/simulator/runner.py",
+        "sim/simulator/commands.py",
+        "sim/strings.json",
+        "web/src/ (simulator tab and chat agent unchanged)",
+        "the uncommitted chat-agent parts of backend.py: do not revert or reformat"
+      ],
+      "dependsOn": ["T1", "T8"],
+      "parallelWith": ["T9"],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0011-placeholder-illustrations.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    },
+    {
+      "id": "T11",
+      "title": "Integrated verification and report",
+      "goal": "Everything runs together on a fictional data root with faked mflux; every user story is mapped to how it was verified; the owner's real steps (Colab, licenses, SPEND.md, pipeline-check gate, tuning, freeze, final round) are listed in order; COMMANDS.md documents the new commands.",
+      "method": "Run the full suite. End-to-end on a temp data root: synthetic fictional training faces -> pack -> fake run summary -> lora_runs add (pipeline check, review-check, full) -> lora_register add on fictional checkpoint files -> set a LoRA cell's checkpoint/strength in a temp cells copy -> tune sweep with fake mflux -> freeze -> batch -> summary. Check `git status` for images, zips, safetensors, logs. Update sim/COMMANDS.md (pack, lora_register add/check, lora_runs add/review-check/status, tune sweep options). Write docs/lora-training-report.md: unit results, every existing-test change, the story -> verification table (stories 11-17 and 23 marked owner/manual), UNVERIFIED items (BFL settings, ai-toolkit config format, mflux LoRA argument names, whether a base-trained LoRA works on the 4-bit distilled builds, the Colab unit rate), the ADR 0008 'four methods' wording note, and the owner's ordered steps: subscribe Colab Pro+ and add the SPEND.md line, read klein-base licenses (if UNVERIFIED), run pack, run the pipeline-check config, register the tiny LoRA, measure + tune on face-05, review-check (the gate), four full runs, tuning rounds, freeze, batch, final round, cancel Colab and log it.",
+      "verification": [
+        "The full baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests`.",
+        "The end-to-end run on a temp data root succeeds with faked mflux and writes nothing outside it.",
+        "Story 46: `git status` shows no image, archive, weight, log or run-summary image; .gitignore covers the pack folder and LoRA folders (sim/data/, sim/models/).",
+        "The report maps all 49 user stories; stories only provable on Colab or by rating are marked so, not claimed as verified.",
+        "No paid call was made; SPEND.md, GLOSSARY.md and docs/adr/ are unchanged.",
+        "Screenshots from T10 are linked in the report."
+      ],
+      "files": [
+        "docs/lora-training-report.md (new)",
+        "sim/COMMANDS.md"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "docs/lora-training-spec.md",
+        ".env",
+        ".claude/settings.json",
+        "SPEND.md",
+        "sim/tests/",
+        "tests/cases/",
+        "sim/simulator/",
+        "sim/strings.json",
+        "sim/*.json committed configs",
+        "web/src/"
+      ],
+      "dependsOn": ["T2", "T4", "T5", "T9", "T10"],
+      "parallelWith": [],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0007-ai-methods-edit-whole-photo.md",
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md",
+        "docs/adr/0011-placeholder-illustrations.md"
+      ],
+      "existingTestChanges": [],
+      "status": "pending"
+    }
+  ]
+}
