@@ -16,7 +16,7 @@ Real before/after photos are not taken in a studio with one fixed template. If e
   - the nose, jaw and skin traits, which P-01 and P-03 don't need. The faces may not suit a later P-06 LoRA.
   - skin tone and build, which vary on their own.
 
-**ADR 0003** still describes the first version ("a written variant of the face prompt template", options "picked from a short written list"); that wording needs updating in the next `/grill-with-docs` session.
+**ADR 0003** was revised on 2026-11-22 to describe this version.
 
 ## Front prompt
 
@@ -101,7 +101,7 @@ A training pair is a training face (before) and a ChatGPT edit of that same imag
 - In the owner's own tries it changed little else.
 - The simulator shows an illustration of how a treatment changes a face, so small differences elsewhere are acceptable.
 
-The agent pointed out the risk first: a LoRA learns every difference inside a pair, so systematic extra changes (light, crop, identity) could show up in its output and cost "yes" ratings. **ADR 0003 still says "no drift in light, framing or pose" inside a pair; that line needs updating in the next `/grill-with-docs` session.**
+The agent pointed out the risk first: a LoRA learns every difference inside a pair, so systematic extra changes (light, crop, identity) could show up in its output and cost "yes" ratings. ADR 0003 (revised 2026-11-22) now accepts small light, tone and texture differences inside a pair.
 
 **Pair check (owner, before downloading).** The owner checks each image in ChatGPT and downloads only the ones that pass, so **every file in the training folders is owner-approved**; there is no separate rating step (owner's decision, 2026-11-22). What the owner looks for:
 - **Yes:** the change is visible at 1x, in the right place, it looks natural, it looks like a real photo, and it's still the same person.

@@ -127,15 +127,15 @@ One way of producing an illustration: either A (landmark warp, no AI model) or o
 _Avoid_: model (a method may use no model), engine
 
 **Edit LoRA**:
-A small add-on to an image-editing model, trained on training pairs for one visible change, so that the model shows that change more clearly.
+A small add-on to one image-editing model, trained on training pairs for one visible change (both views together), so that the model shows that change more clearly. Used at a strength that is frozen with its cell.
 _Avoid_: fine-tuned model, QLoRA, adapter
 
 **Training face**:
-An AI-generated face of a fictional adult made only to build training pairs, with the trait lines that fit all five treatments and deliberately varied light, setting, framing and a slight pose drift. Never rated and never shown to the pre-consult adult; not a sample face.
+An AI-generated face of a fictional adult made only to build training pairs, with the starting traits of the visible changes it serves (now monolids and thin lips, for P-01 and P-03) and an everyday, loosely varied photo setting. Never rated and never shown to the pre-consult adult; not a sample face.
 _Avoid_: sample face, practice face, dataset face
 
 **Training pair**:
-A training face (before) and an edit of that same image showing one visible change (after), in one view, where nothing but that change differs. The owner checks every pair before it is used.
+A training face (before) and an edit of that same image showing one visible change (after), in one view, where nothing but that change differs apart from small whole-photo differences in light, tone or skin texture. Every pair is owner-approved before it is kept.
 _Avoid_: before/after photo (suggests real patients), sample, example
 
 **Cell**:
@@ -173,7 +173,7 @@ A blind rating round on each cell's tuning face, whose notes guide edit-prompt c
 _Avoid_: practice, trial run
 
 **Frozen**:
-The state of a cell version whose edit prompt the owner has approved after tuning rounds; only frozen cells go into the final round, and any later prompt change makes a new cell version.
+The state of a cell version whose edit prompts (and, for an edit-LoRA cell, its LoRA checkpoint and strength) the owner has approved after tuning rounds; only frozen cells go into the final round, and any later prompt change makes a new cell version.
 _Avoid_: locked, approved, final
 
 **Final round**:
