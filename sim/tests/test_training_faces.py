@@ -159,12 +159,12 @@ class PageTest(unittest.TestCase):
 
     def test_page_has_the_approved_after_prompts(self):
         html = tf.build_page(tf.load_list())
-        self.assertEqual(tf.AFTER_PROMPTS, {"P-01": "쌍꺼풀 수술", "P-03": "입술 필러"})
+        self.assertEqual(tf.AFTER_PROMPTS, {"P-01": "쌍꺼풀 수술", "P-03": "입술 필러 후 모습으로, 입술을 자연스럽게 조금 더 도톰하게"})
         self.assertNotIn("__AFTER__", html)
         self.assertIn('"P-01": "쌍꺼풀 수술"', html)
-        self.assertIn('"P-03": "입술 필러"', html)
+        self.assertIn('"P-03": "입술 필러 후 모습으로, 입술을 자연스럽게 조금 더 도톰하게"', html)
         self.assertIn("`쌍꺼풀 수술`", DOC)
-        self.assertIn("`입술 필러`", DOC)
+        self.assertIn("`입술 필러 후 모습으로, 입술을 자연스럽게 조금 더 도톰하게`", DOC)
 
     def test_page_sends_nothing(self):
         html = tf.build_page(tf.load_list())

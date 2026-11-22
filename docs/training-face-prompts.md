@@ -87,14 +87,14 @@ It sends nothing anywhere.
 
 ## After-edit prompts (training pairs)
 
-**Approved by the owner, 2026-11-22.** The owner's short Korean prompts, used as they are.
+**Approved by the owner, 2026-11-22.** The owner's short Korean prompts, used as they are. **Every after image needs a new chat**: in a shared chat, the crease from the P-01 edit carried over into the P-03 edit, even when starting from the original image.
 
 A training pair is a training face (before) and a ChatGPT edit of that same image (after). Each after image is made from the **original** before image, never from another edit, in a **new chat**. That gives 4 after images per face.
 
 | Change | Prompt (front and profile) |
 |---|---|
 | P-01 upper-eyelid crease appears | `쌍꺼풀 수술` |
-| P-03 lips fuller | `입술 필러` |
+| P-03 lips fuller | `입술 필러 후 모습으로, 입술을 자연스럽게 조금 더 도톰하게` (changed 2026-11-22: plain `입술 필러` gave weak results) |
 
 **Why so short (owner's decision).**
 - ChatGPT already knows the current Korean look for these treatments: natural and subtle.

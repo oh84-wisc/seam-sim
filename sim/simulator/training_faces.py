@@ -135,7 +135,8 @@ PAGE_FILE = "copy-page.html"
 # 고치기 메시지: 측면은 docs/face-prompt-template.md 의 "How to generate" 에서 가져온다 ("gray" 만 뺐다).
 # 정면은 짧은 학습 얼굴 프롬프트에 맞춰 새로 썼다 (쌍꺼풀 없음, 얇은 입술, 가리지 않음).
 # 학습 쌍의 "후" 이미지 프롬프트 (주인 승인 2026-11-22, docs/training-face-prompts.md). 정면과 측면이 같다.
-AFTER_PROMPTS = {"P-01": "쌍꺼풀 수술", "P-03": "입술 필러"}
+# P-03 은 2026-11-22 에 주인이 바꿨다 ("입술 필러" 만으로는 결과가 약했다)
+AFTER_PROMPTS = {"P-01": "쌍꺼풀 수술", "P-03": "입술 필러 후 모습으로, 입술을 자연스럽게 조금 더 도톰하게"}
 
 FIXES = {
     "front": [
@@ -180,11 +181,12 @@ label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:13px}
 .fixes{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.fixes button{font-size:13px;padding:3px 9px}
 .hint{font-size:13px;color:var(--mute)}.row.after{margin-top:6px}
-.tag{font-size:13px;font-weight:600;min-width:96px}pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-radius:6px;border:1px solid var(--line)}
+.tag{font-size:13px;font-weight:600;min-width:96px}#edits{display:inline-flex;gap:8px;flex-wrap:wrap}pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-radius:6px;border:1px solid var(--line)}
 </style></head><body>
 <header><h1>Training face prompts</h1>
 <div class="sub">FICTIONAL training faces for the P-01 / P-03 edit LoRAs (ADR 0003, 0008). Never rated or shown to users. Prompts from <code>docs/training-face-prompts.md</code>, approved 2026-11-22.</div>
-<div class="bar"><span id="count"></span><label><input type="checkbox" id="hide"> Hide finished faces</label></div></header>
+<div class="bar"><span id="count"></span><label><input type="checkbox" id="hide"> Hide finished faces</label></div>
+<div class="bar"><span class="hint">Edit prompts (new chat, upload the original):</span><span id="edits"></span></div></header>
 <main id="list"></main>
 <script>
 // 데이터는 만들 때 이 파일 안에 들어간다 (sim/training_faces.json 의 사본). 아무 곳에도 보내지 않는다.
@@ -255,7 +257,7 @@ function afterBlock(face){
       box.addEventListener("change", function(){ done[id] = box.checked; saveDone(done); render(); });
       rows.push(el("div", {class: "row after"}, [
         el("span", {class: "tag", text: vc + " " + view}),
-        copyButton("Copy " + AFTER[vc], AFTER[vc], "main"),
+        copyButton("Copy " + vc + " prompt", AFTER[vc], "main"),
         el("span", {class: "hint", text: "upload " + src + ", save as"}),
         el("code", {text: "sim/data/training-faces/after/" + file}),
         el("label", {}, [box, el("span", {text: "saved"})]),
@@ -288,6 +290,10 @@ function render(){
   document.getElementById("count").textContent = n + " / " + (DATA.faces.length * 2) + " before images, " +
     a + " / " + (DATA.faces.length * 2 * Object.keys(AFTER).length) + " after images saved";
 }
+// 위쪽 막대: 변화마다 복사 버튼 하나
+Object.keys(AFTER).forEach(function(vc){
+  document.getElementById("edits").appendChild(copyButton(vc + ": " + AFTER[vc], AFTER[vc], "main"));
+});
 document.getElementById("hide").addEventListener("change", render);
 render();
 </script></body></html>
