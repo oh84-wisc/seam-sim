@@ -58,6 +58,17 @@ class RealListTest(unittest.TestCase):
             self.assertIn("standard clinical lateral (profile) photograph", prof)
             self.assertEqual(f["views"]["profile"]["file"], f["id"] + "-90.png")
 
+    def test_prompts_are_short_and_keep_the_two_traits(self):
+        # 짧고 자유로운 방식 (2026-11-22): P-01, P-03 의 시작 특징만 고정한다
+        for f in tf.load_list()["faces"]:
+            for v in tf.VIEWS:
+                pr = f["views"][v]["face_prompt"]
+                self.assertLess(len(pr), 600, (f["id"], v))
+                self.assertIn("monolid", pr)
+                self.assertIn("thin lips", pr)
+                self.assertIn("no lipstick" if v == "front" else "nothing covering the eye or lips", pr)
+            self.assertTrue(f["picks"]["scene"].strip())
+
     def test_training_faces_never_in_the_rated_registry(self):
         reg = json.loads((S.SIM_DIR / "face_registry.json").read_text(encoding="utf-8"))
         ids = {e["id"] for e in reg["faces"]}
@@ -145,6 +156,15 @@ class PageTest(unittest.TestCase):
                 self.assertEqual(g["views"][v]["face_prompt"], f["views"][v]["face_prompt"])
         script = html.split("<script>")[1]
         self.assertEqual(script.count("</script"), 1)   # 데이터 안에서 스크립트가 끊기지 않는다
+
+    def test_page_has_the_approved_after_prompts(self):
+        html = tf.build_page(tf.load_list())
+        self.assertEqual(tf.AFTER_PROMPTS, {"P-01": "쌍꺼풀 수술", "P-03": "입술 필러"})
+        self.assertNotIn("__AFTER__", html)
+        self.assertIn('"P-01": "쌍꺼풀 수술"', html)
+        self.assertIn('"P-03": "입술 필러"', html)
+        self.assertIn("`쌍꺼풀 수술`", DOC)
+        self.assertIn("`입술 필러`", DOC)
 
     def test_page_sends_nothing(self):
         html = tf.build_page(tf.load_list())

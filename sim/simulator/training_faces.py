@@ -132,18 +132,22 @@ def check_all(doc, folder, detector, settings, visible_changes, say=print):
 
 # ---------------- 복사 페이지 ----------------
 PAGE_FILE = "copy-page.html"
-# 고치기 메시지: docs/face-prompt-template.md 의 "How to generate" 에서 그대로 가져온다.
-# 단 "against the gray background" 는 학습 얼굴 배경이 여러 가지라 "against the background" 로 바꿨다.
+# 고치기 메시지: 측면은 docs/face-prompt-template.md 의 "How to generate" 에서 가져온다 ("gray" 만 뺐다).
+# 정면은 짧은 학습 얼굴 프롬프트에 맞춰 새로 썼다 (쌍꺼풀 없음, 얇은 입술, 가리지 않음).
+# 학습 쌍의 "후" 이미지 프롬프트 (주인 승인 2026-11-22, docs/training-face-prompts.md). 정면과 측면이 같다.
+AFTER_PROMPTS = {"P-01": "쌍꺼풀 수술", "P-03": "입술 필러"}
+
 FIXES = {
     "front": [
-        ("Nose not low and flat", "Same photo, but the nose bridge must be low and flat."),
+        ("A crease appeared", "Same photo, but the eyes must have smooth single eyelids (monolids) with no crease."),
+        ("Lips not thin", "Same photo, but the lips must be thin."),
+        ("Eyes or lips covered", "Same photo, but nothing may cover the eyes or lips: no glasses, no hair over the "
+         "eyes, no hand or object near the mouth."),
     ],
     "profile": [
         ("Not turned enough", "Same image and same person, but turn the head further into a true 90-degree side "
          "profile, like a standard clinical lateral photo: the camera sees only the right side of the face, the nose "
          "tip, lips and chin stick out against the background, and the cheek does not cover any part of the nose."),
-        ("Nose higher or sharper", "Same image, but the nose bridge must stay low and flat like in the uploaded "
-         "front photo. Do not make the nose higher or sharper."),
         ("A crease appeared", "Same image, but keep the single eyelid (monolid) with no crease, exactly like the "
          "uploaded front photo."),
         ("Facing the wrong way", "Same image, but the face must point to the right edge of the image."),
@@ -175,7 +179,8 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:5px;borde
 label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:13px}
 .fixes{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.fixes button{font-size:13px;padding:3px 9px}
-.hint{font-size:13px;color:var(--mute)}pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-radius:6px;border:1px solid var(--line)}
+.hint{font-size:13px;color:var(--mute)}.row.after{margin-top:6px}
+.tag{font-size:13px;font-weight:600;min-width:96px}pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-radius:6px;border:1px solid var(--line)}
 </style></head><body>
 <header><h1>Training face prompts</h1>
 <div class="sub">FICTIONAL training faces for the P-01 / P-03 edit LoRAs (ADR 0003, 0008). Never rated or shown to users. Prompts from <code>docs/training-face-prompts.md</code>, approved 2026-11-22.</div>
@@ -185,6 +190,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:13px}
 // 데이터는 만들 때 이 파일 안에 들어간다 (sim/training_faces.json 의 사본). 아무 곳에도 보내지 않는다.
 const DATA = __DATA__;
 const FIXES = __FIXES__;
+const AFTER = __AFTER__;
 const KEY = "tf-copy-page-done";
 
 // 체크 상태는 이 브라우저에만 저장한다 (막혀 있으면 저장 없이 동작)
@@ -238,24 +244,49 @@ function viewBlock(face, view){
   ]);
 }
 
+function afterBlock(face){
+  const rows = [];
+  Object.keys(AFTER).forEach(function(vc){
+    ["front", "profile"].forEach(function(view){
+      const src = face.views[view].file;
+      const file = src.replace(".png", "." + vc + ".png");
+      const id = face.id + ":after:" + vc + ":" + view;
+      const box = el("input", {type: "checkbox"}); box.checked = !!done[id];
+      box.addEventListener("change", function(){ done[id] = box.checked; saveDone(done); render(); });
+      rows.push(el("div", {class: "row after"}, [
+        el("span", {class: "tag", text: vc + " " + view}),
+        copyButton("Copy " + AFTER[vc], AFTER[vc], "main"),
+        el("span", {class: "hint", text: "upload " + src + ", save as"}),
+        el("code", {text: "sim/data/training-faces/after/" + file}),
+        el("label", {}, [box, el("span", {text: "saved"})]),
+      ]));
+    });
+  });
+  return el("div", {class: "view"}, [
+    el("div", {class: "hint", text: "After edits: a new chat for each, starting from the original before image."}),
+  ].concat(rows));
+}
+
 function render(){
   const list = document.getElementById("list"); list.textContent = "";
   const hide = document.getElementById("hide").checked;
-  let n = 0;
+  let n = 0, a = 0;
   DATA.faces.forEach(function(f){
     const finished = done[f.id + ":front"] && done[f.id + ":profile"];
     if (done[f.id + ":front"]) n++; if (done[f.id + ":profile"]) n++;
+    Object.keys(AFTER).forEach(function(vc){ ["front", "profile"].forEach(function(v){
+      if (done[f.id + ":after:" + vc + ":" + v]) a++; }); });
     if (hide && finished) return;
     const p = f.picks;
     const card = el("section", {class: "face" + (finished ? " done" : ""), id: f.id}, [
       el("div", {class: "top"}, [el("span", {class: "id", text: f.id}), el("span", {class: "person", text: f.person})]),
-      el("div", {class: "picks", text: "Pose " + p.pose + " · Light " + p.light + " · Framing " + p.framing +
-        " · Background " + p.background + " · Clothing " + p.clothing + " · Hair: " + p.hair}),
-      viewBlock(f, "front"), viewBlock(f, "profile"),
+      el("div", {class: "picks", text: "Scene: " + p.scene}),
+      viewBlock(f, "front"), viewBlock(f, "profile"), afterBlock(f),
     ]);
     list.appendChild(card);
   });
-  document.getElementById("count").textContent = n + " / " + (DATA.faces.length * 2) + " images saved";
+  document.getElementById("count").textContent = n + " / " + (DATA.faces.length * 2) + " before images, " +
+    a + " / " + (DATA.faces.length * 2 * Object.keys(AFTER).length) + " after images saved";
 }
 document.getElementById("hide").addEventListener("change", render);
 render();
@@ -270,7 +301,7 @@ def build_page(doc):
                                  for v in VIEWS}} for f in doc["faces"]]}
     def js(x):
         return json.dumps(x, ensure_ascii=False).replace("</", "<\\/")
-    return PAGE_HTML.replace("__DATA__", js(data)).replace("__FIXES__", js(FIXES))
+    return PAGE_HTML.replace("__DATA__", js(data)).replace("__FIXES__", js(FIXES)).replace("__AFTER__", js(AFTER_PROMPTS))
 
 
 def main(argv=None, detector=None, say=print):
