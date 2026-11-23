@@ -293,3 +293,15 @@ Commands are documented in `sim/COMMANDS.md` ("Chat agent commands").
 - Looked at the T19 screenshots for AC-S3 (placeholder with both labels and the badge), AC-S4 (crisis message first, supportive replies after) and AC-S5 (start announced, "가상 의료진 (예시)" label).
 - Copied the T19 screenshots to `sim/data/screens/chat-agent/` (git-ignored) and fixed one wording slip in `sim/COMMANDS.md` ("step 6 above").
 - Follow-up fixes the orchestrator sent back after a critic PASS (all re-tested): T1 (test_load_all, `[REFUSE]` prompt line, clinician keyword order), T7 (hand-edited placeholder list robustness), T9 (marker leaks: one FAIL, then PASS; crisis on error; glued sentences; empty-answer rules), T11 (stale handoff offers), T12 (clinic-name, profile-text and markup filters), T13 (loader type checks, R03 note, rubric DRAFT rule), T14 (sources before mirroring, atomic run folders, symlinks), T15 (ChatTab kept mounted so the transcript survives tab switches), T16 (no raw treatment key).
+
+## 12. Owner decisions after the run (2026-11-23)
+
+- **Sources:** the instructor allowed pages limited to personal / non-commercial use for this local course demo, so 28 more candidates were added (53 in all; see `docs/sources-research.md`). The real token count of all 53 was 108,695, over the 95,000 limit, so four large, overlapping pages were left unapproved (`kdca-ptosis`, `kmedi-faq`, `law-medical-act-21-records`, `kca-2009-surgery-side-effects`). 49 approved pages count 80,071 tokens; `python -m agent.sources` passed and recorded the check (the count call is free, logged at $0).
+- **Placeholder:** P-03 (lip filler) points to illustration `de56da8f5aba987b` (klein 9B, face-05). The `test_agent_config` line that required an empty placeholder list was removed with the owner's OK.
+- **Crisis numbers:** 112 confirmed by the owner (strings `_chat_note`).
+- **No model knowledge when sources are missing:** kept as "모르겠어요" plus a handoff (ADR 0009).
+- **Cost cap:** stays at $30.
+- **Persona (`sim/prompts.json` agent_system):** tone is warm and friendly by default, and firm and plain when warning, refusing or stating a limit; the first use of a medical term is explained in plain words from the sources, with a citation. Neutrality and the dosage rule are unchanged.
+- **Rubric:** anchors updated to match and approved (`docs/eval-rubric.md`). Claude rates the rated runs after the real eval and the owner spot-checks, replacing "the owner scores" in story 70.
+- **Glossary:** no separate term list (definitions would be uncited medical text); terms are explained inline instead.
+- **Stop hook:** runs only the tests for the changed area (`.claude/hooks/test-on-stop.mjs`, limit 420 s); the full suite runs before each commit.

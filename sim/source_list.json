@@ -13,7 +13,7 @@
       ],
       "text_sha256": "b0bda5f5f9f93021630759e9a751333752f2662212d3891894f101df711fe969",
       "token_count": 447,
-      "approved": false
+      "approved": true
     },
     {
       "id": "mfds-filler-safety-letter",
@@ -27,7 +27,7 @@
       ],
       "text_sha256": "fa84d0734b2bca8037da1953e261c638fc95977de8dc84dbc4d738c4d340c74e",
       "token_count": 395,
-      "approved": false
+      "approved": true
     },
     {
       "id": "mfds-device-consumer-safety",
@@ -41,7 +41,7 @@
       ],
       "text_sha256": "5e63deb6509f89887de4803560d69fa168bed213225838d767e8de8e0da6c904",
       "token_count": 336,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kdca-ptosis",
@@ -72,7 +72,7 @@
       ],
       "text_sha256": "78f3107796966b2c5b2071668ad24f961efc73b7ba3dda31351df1d49f2cc0a5",
       "token_count": 956,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kca-2014-surgery-dissatisfaction",
@@ -88,7 +88,7 @@
       ],
       "text_sha256": "96d5b92da40e602ac727910f99d2d52e9ddf607bbf0c184903a9240c6912e18b",
       "token_count": 1745,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kca-2016-petit-injections",
@@ -104,7 +104,7 @@
       ],
       "text_sha256": "74cb8375cd63b119118ef9dd2bd01f634387fcfe0a65427d16354cf907bc93de",
       "token_count": 959,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kca-2014-skin-procedures",
@@ -118,7 +118,7 @@
       ],
       "text_sha256": "fcd55711eb0c75307b5be3e45ebb881e023b296f679a1ade9e1c2aaab84776b3",
       "token_count": 1005,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kca-2019-prepaid-fees",
@@ -132,7 +132,7 @@
       ],
       "text_sha256": "46491a15ed3057c6644eacb8321d6caef7588a120bca7a9331c483a0d543a8f6",
       "token_count": 1492,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kca-2015-dispute-mediation",
@@ -146,7 +146,7 @@
       ],
       "text_sha256": "d7c9c1d1e240de7e49e8cf2cf0c11ff1482e3b12516ac89b82b32dc41472b732",
       "token_count": 958,
-      "approved": false
+      "approved": true
     },
     {
       "id": "kca-2009-surgery-side-effects",
@@ -177,7 +177,7 @@
       ],
       "text_sha256": "1daadcaf7b03830439322c5bb3fec09ce16dd428fa48dd751295a7b794295b4b",
       "token_count": 657,
-      "approved": false
+      "approved": true
     },
     {
       "id": "law-medical-act-21-records",
@@ -205,7 +205,7 @@
       ],
       "text_sha256": "48c3a53ec55d5b911f7a0e1c75004e2fc94516df4d37f71b41b4c2bcfdb7a2e7",
       "token_count": 657,
-      "approved": false
+      "approved": true
     },
     {
       "id": "law-medical-act-27-unlicensed",
@@ -219,7 +219,7 @@
       ],
       "text_sha256": "7bcb00146c2690b09791b330f01b1cbff1cb06dc9afcd1c7a7d7b01e86561cfb",
       "token_count": 778,
-      "approved": false
+      "approved": true
     },
     {
       "id": "law-medical-act-45-fees",
@@ -233,7 +233,7 @@
       ],
       "text_sha256": "012f4192c50a3ae44a288d8ec37caf4a66f25b3602c483afff3b66b9b90a5180",
       "token_count": 305,
-      "approved": false
+      "approved": true
     },
     {
       "id": "law-medical-act-77-specialist",
@@ -247,7 +247,7 @@
       ],
       "text_sha256": "58d71f66af17c304fc477902c85c51cae168518308ec4d2d5e7211dfcf1c403c",
       "token_count": 452,
-      "approved": false
+      "approved": true
     },
     {
       "id": "law-dispute-act-27-mediation",
@@ -261,7 +261,7 @@
       ],
       "text_sha256": "e83fff36fa6a8ec8fceb584c7582db13b57584e6c3b765a333b6c486c7a68fd3",
       "token_count": 1837,
-      "approved": false
+      "approved": true
     },
     {
       "id": "law-consumer-act-55-relief",
@@ -275,7 +275,7 @@
       ],
       "text_sha256": "7e80cc3a7332e65b22e1287ab6a307c59139cd8cf789b13d2db07d33e68583cc",
       "token_count": 428,
-      "approved": false
+      "approved": true
     },
     {
       "id": "nhs-eyelid-surgery",
@@ -289,7 +289,7 @@
       ],
       "text_sha256": "e09eedea4a5c012073a49124d5ea82b1d5f7d4a124f79cc42012dddca85eedef",
       "token_count": 1659,
-      "approved": false
+      "approved": true
     },
     {
       "id": "nhs-nose-reshaping-rhinoplasty",
@@ -303,7 +303,7 @@
       ],
       "text_sha256": "2fc902899b854df7e99127908b77efa55e02e093e27488f67859ab9b1708ba17",
       "token_count": 1757,
-      "approved": false
+      "approved": true
     },
     {
       "id": "nhs-before-you-have-a-cosmetic-procedure",
@@ -317,7 +317,7 @@
       ],
       "text_sha256": "f6b03fe69d1dd7e5e4ee2b7eaeec2b1b1ad230049ef55a3a5c64aaaf71dd41c6",
       "token_count": 715,
-      "approved": false
+      "approved": true
     },
     {
       "id": "nhs-choosing-who-will-do-your-procedure",
@@ -333,7 +333,7 @@
       ],
       "text_sha256": "a5ce0756eed93bfe9ae9808f971ef4f527d10112d200f3c7979ace2e52f2871a",
       "token_count": 1638,
-      "approved": false
+      "approved": true
     },
     {
       "id": "nhs-cosmetic-procedure-right-for-me",
@@ -347,7 +347,7 @@
       ],
       "text_sha256": "9c4079299a2aebeae9c751205a5b85ed047a0b6394fa74bb2a7a4c55c3a07524",
       "token_count": 1005,
-      "approved": false
+      "approved": true
     },
     {
       "id": "fda-dermal-filler-dos-donts",
@@ -362,7 +362,405 @@
       ],
       "text_sha256": "ef8074d3824024b46f7e13bbba638e52eca21ae497edd5e902a7c5581293fdac",
       "token_count": 2318,
+      "approved": true
+    },
+    {
+      "id": "mfds-skin-ultrasound-safety",
+      "title": "의료용 초음파(피부치료용)",
+      "publisher": "식품의약품안전처",
+      "url": "https://www.mfds.go.kr/brd/m_464/view.do?seq=28303",
+      "date_read": "2026-11-23",
+      "license": "저작권법 제24조의2 공공저작물 자유이용 (국가기관 저작물, 제37조 출처 명시). 페이지에 공공누리 표시 없음; 식약처 저작권정책은 공공누리 미표시 자료는 담당부서와 사전 협의를 요청함; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "ultherapy_thermage"
+      ],
+      "text_sha256": "d4f4dbbefcf4ba7c228f21bcaceedb5904a4211cc3e060a205365255053e6b69",
+      "token_count": 223,
+      "approved": true
+    },
+    {
+      "id": "asps-botox",
+      "title": "Botulinum Toxin",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/botulinum-toxin",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "botox"
+      ],
+      "text_sha256": "e5d8e9356e5bc14911de711fdd672c81286ef18a30f6fd24adb70bd0aea46f50",
+      "token_count": 315,
+      "approved": true
+    },
+    {
+      "id": "asps-botox-procedure",
+      "title": "Botulinum Toxin Procedure Steps",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/botulinum-toxin/procedure",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "botox"
+      ],
+      "text_sha256": "5a4bc0bff0c7fed78cf5597e898cff09585a04139fbeb5ec1cf8882d87c3cd88",
+      "token_count": 286,
+      "approved": true
+    },
+    {
+      "id": "asps-botox-safety",
+      "title": "Botulinum Toxin Risks and Safety",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/botulinum-toxin/safety",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "botox"
+      ],
+      "text_sha256": "c0a52c58c106ef31d9a9bb48dcf69b07066e8532da60191d4dd9b4f58851ebe5",
+      "token_count": 222,
+      "approved": true
+    },
+    {
+      "id": "asps-botox-recovery",
+      "title": "Botulinum Toxin Recovery",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/botulinum-toxin/recovery",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "botox"
+      ],
+      "text_sha256": "d40dcb0caca994f4760db8b6aad075306fafd386cb49c57147054fac165b4336",
+      "token_count": 157,
+      "approved": true
+    },
+    {
+      "id": "asps-botox-consultation",
+      "title": "Botulinum Toxin Consultation",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/botulinum-toxin/consultation",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "botox",
+        "general"
+      ],
+      "text_sha256": "055ffd92b1eaf90f54aaeee85eed2b7d066e527b4fba7ab46650b4e01f3a1cef",
+      "token_count": 272,
+      "approved": true
+    },
+    {
+      "id": "asps-chin-surgery",
+      "title": "Chin Surgery",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/chin-surgery",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "01ee45b8bd71b8aa153cb643f9dad2717ae9a1fcd23e831648f5cb8403f53497",
+      "token_count": 758,
+      "approved": true
+    },
+    {
+      "id": "asps-chin-surgery-procedure",
+      "title": "Chin Surgery Procedure",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/chin-surgery/procedure",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "7b798007b0226e7a20fb4d1e45f709d48f96d7f4a9ebbd7653fef8ed32ec0d2e",
+      "token_count": 272,
+      "approved": true
+    },
+    {
+      "id": "asps-chin-surgery-safety",
+      "title": "Chin Surgery Risks and Safety",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/chin-surgery/safety",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "90a1929873fb282e6922207ca9ceb5eca0ba5187b6665288bb186df4a0d76f2a",
+      "token_count": 368,
+      "approved": true
+    },
+    {
+      "id": "asps-chin-surgery-recovery",
+      "title": "Chin Surgery Recovery",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/chin-surgery/recovery",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "81f323f1cf6794b6643c600744c688093df35e2553476e2155b20f0296a4785b",
+      "token_count": 410,
+      "approved": true
+    },
+    {
+      "id": "asps-facial-implants",
+      "title": "Facial Implants",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/facial-implants",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "2f334635e401217155b320ee130b5953e5c1306629eff41a60585cfdf729a801",
+      "token_count": 395,
+      "approved": true
+    },
+    {
+      "id": "asps-facial-implants-procedure",
+      "title": "Facial Implants Procedure Steps",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/facial-implants/procedure",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "0ec1af54091b8dd91e0e76d1882f16225458c583dd1372031ba318e9462a3bcb",
+      "token_count": 346,
+      "approved": true
+    },
+    {
+      "id": "asps-facial-implants-safety",
+      "title": "Facial Implants Risks and Safety",
+      "publisher": "American Society of Plastic Surgeons (ASPS)",
+      "url": "https://www.plasticsurgery.org/cosmetic-procedures/facial-implants/safety",
+      "date_read": "2026-11-23",
+      "license": "ASPS Terms and Conditions: content for personal, noncommercial, nonpublic use only; copying or reproduction otherwise needs ASPS's express written consent; ASPS must be acknowledged as source; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "contouring"
+      ],
+      "text_sha256": "bd563e272a1118bc28ec22d6ebb68b4227f45f806221d5c3285faffc0bc8f586",
+      "token_count": 319,
+      "approved": true
+    },
+    {
+      "id": "aad-firm-sagging-skin",
+      "title": "Many ways to firm sagging skin",
+      "publisher": "American Academy of Dermatology (AAD)",
+      "url": "https://www.aad.org/public/cosmetic/younger-looking/firm-sagging-skin",
+      "date_read": "2026-11-23",
+      "license": "AAD Terms of Use: single copy for personal, noncommercial use only, with the AAD copyright notice kept (kept at the end of the saved text); other reproduction needs written permission (permissions@aad.org); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "ultherapy_thermage"
+      ],
+      "text_sha256": "c7688266d30737a72f0c2c839ce2455822cee986ab2e738c6d22ef76a9ef3d02",
+      "token_count": 2081,
+      "approved": true
+    },
+    {
+      "id": "fda-rf-microneedling-safety",
+      "title": "Potential Risks with Certain Uses of Radiofrequency (RF) Microneedling – FDA Safety Communication",
+      "publisher": "U.S. Food and Drug Administration (FDA)",
+      "url": "https://www.fda.gov/medical-devices/safety-communications/potential-risks-certain-uses-radiofrequency-rf-microneedling-fda-safety-communication",
+      "date_read": "2026-11-23",
+      "license": "Public domain: \"Unless otherwise noted, the contents of the FDA website ... are not copyrighted\" (FDA Website Policies)",
+      "topics": [
+        "ultherapy_thermage"
+      ],
+      "text_sha256": "e95be8fb5fe7a0bbac58581ea3ac57d8ee75e3b7a0402da941bdcc2c248caee7",
+      "token_count": 1361,
+      "approved": true
+    },
+    {
+      "id": "kmedi-mediation-procedure",
+      "title": "조정 절차 안내",
+      "publisher": "한국의료분쟁조정중재원",
+      "url": "https://www.k-medi.or.kr/web/lay1/S1T155C243/contents.do",
+      "date_read": "2026-11-23",
+      "license": "한국의료분쟁조정중재원 저작권정책: 원 보유 저작물은 저작권법 제24조의2에 따라 자유이용 가능하나 자유이용 자료에는 공공누리를 부착하며, 공공누리가 부착되지 않은 자료는 사전 협의 후 이용하도록 요청함 (이 페이지에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "337701332df40425eac6775a7c4123e00e2028dd10bc89b3e8cec40e0e013dc5",
+      "token_count": 377,
+      "approved": true
+    },
+    {
+      "id": "kmedi-counseling",
+      "title": "의료분쟁 상담안내",
+      "publisher": "한국의료분쟁조정중재원",
+      "url": "https://www.k-medi.or.kr/web/lay1/S1T8C17/contents.do",
+      "date_read": "2026-11-23",
+      "license": "한국의료분쟁조정중재원 저작권정책: 원 보유 저작물은 저작권법 제24조의2에 따라 자유이용 가능하나 자유이용 자료에는 공공누리를 부착하며, 공공누리가 부착되지 않은 자료는 사전 협의 후 이용하도록 요청함 (이 페이지에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "4dab1e2b8f53daa1735476a75db5202965b96ec3a0da5bea6bec49f74e06bc69",
+      "token_count": 398,
+      "approved": true
+    },
+    {
+      "id": "kmedi-mediation-intro",
+      "title": "의료분쟁 조정/중재 제도소개",
+      "publisher": "한국의료분쟁조정중재원",
+      "url": "https://www.k-medi.or.kr/web/lay1/S1T130C154/contents.do",
+      "date_read": "2026-11-23",
+      "license": "한국의료분쟁조정중재원 저작권정책: 원 보유 저작물은 저작권법 제24조의2에 따라 자유이용 가능하나 자유이용 자료에는 공공누리를 부착하며, 공공누리가 부착되지 않은 자료는 사전 협의 후 이용하도록 요청함 (이 페이지에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "d738d374eeabc805c07e93eebf7490e2ef4056f2b6d114b7edc0325fb49c6872",
+      "token_count": 1988,
+      "approved": true
+    },
+    {
+      "id": "kmedi-faq",
+      "title": "자주묻는질문 (1/3 페이지)",
+      "publisher": "한국의료분쟁조정중재원",
+      "url": "https://www.k-medi.or.kr/web/lay1/bbs/S1T8C69/E/21/list.do",
+      "date_read": "2026-11-23",
+      "license": "한국의료분쟁조정중재원 저작권정책: 원 보유 저작물은 저작권법 제24조의2에 따라 자유이용 가능하나 자유이용 자료에는 공공누리를 부착하며, 공공누리가 부착되지 않은 자료는 사전 협의 후 이용하도록 요청함 (이 페이지에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "c3595e342f8f2dea58aba87b0c2c7b1503824d8ba5d0bcb38af30f011beac371",
+      "token_count": 5547,
       "approved": false
+    },
+    {
+      "id": "kca-2022-beauty-contract-cancel",
+      "title": "“미용·성형 의료서비스, 계약 해지 분쟁이 58.1%로 가장 많아”",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4005&mode=view&no=1003324216",
+      "date_read": "2026-11-23",
+      "license": "한국소비자원 저작권정책: 공공누리 표시가 없는 자료는 이용 전 사전 협의를 요청함 (이 피해예방주의보 게시물에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "ef3013385744a8ea08923159a56966c8c809e9f2b73ae2ea0a6a03aaf6ba04a0",
+      "token_count": 950,
+      "approved": true
+    },
+    {
+      "id": "kca-2021-beauty-damage-ads",
+      "title": "미용·성형 의료서비스 관련 소비자피해 많아",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4005&mode=view&no=1003140113",
+      "date_read": "2026-11-23",
+      "license": "한국소비자원 저작권정책: 공공누리 표시가 없는 자료는 이용 전 사전 협의를 요청함 (이 피해예방주의보 게시물에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general",
+        "double_eyelid",
+        "rhinoplasty"
+      ],
+      "text_sha256": "8cb1ead4eea58e2638871ef2dca61062a8260e32573342a2ebc84c99af78cd17",
+      "token_count": 1545,
+      "approved": true
+    },
+    {
+      "id": "kca-2009-surgery-prevention-tips",
+      "title": "성형 관련 소비자피해 예방 요령",
+      "publisher": "한국소비자원",
+      "url": "https://www.kca.go.kr/home/sub.do?menukey=4005&mode=view&no=1000895894",
+      "date_read": "2026-11-23",
+      "license": "한국소비자원 저작권정책: 공공누리 표시가 없는 자료는 이용 전 사전 협의를 요청함 (이 피해예방주의보 게시물에는 공공누리 표시 없음); owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "general",
+        "double_eyelid",
+        "rhinoplasty",
+        "contouring"
+      ],
+      "text_sha256": "b0e51c80997f00c4b4d853a945b8f427a359d1db5b3b12caa29a064a00b0f0be",
+      "token_count": 2316,
+      "approved": true
+    },
+    {
+      "id": "easylaw-dispute-overview",
+      "title": "의료분쟁의 개념과 해결 방법",
+      "publisher": "법제처 찾기쉬운 생활법령정보",
+      "url": "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1700&csmfldClsfSeq=10&itrfldNo=1&itritmNo=1&itrrlNo=1",
+      "date_read": "2026-11-23",
+      "license": "찾기쉬운 생활법령(법제처) 저작권정책: 생활법령은 누구에게나 개방되며 영리 목적을 포함한 자유로운 활용 보장, 출처(법제처) 표기 필요; 생활법령 안의 제3자 저작물은 그 저작자의 정책을 따름",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "9ccba851ddefcba310356ec9f1ebc110a8bf3d40a00c89224b3bd850c8c220f6",
+      "token_count": 2784,
+      "approved": true
+    },
+    {
+      "id": "easylaw-dispute-records",
+      "title": "진료기록부 요청 및 확보",
+      "publisher": "법제처 찾기쉬운 생활법령정보",
+      "url": "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1700&csmfldClsfSeq=10&itrfldNo=2&itritmNo=1&itrrlNo=1",
+      "date_read": "2026-11-23",
+      "license": "찾기쉬운 생활법령(법제처) 저작권정책: 생활법령은 누구에게나 개방되며 영리 목적을 포함한 자유로운 활용 보장, 출처(법제처) 표기 필요; 생활법령 안의 제3자 저작물은 그 저작자의 정책을 따름",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "0a114f559518c1035fb27ef398055ba302145b00e04f5fcf2ab5595d10626397",
+      "token_count": 1400,
+      "approved": true
+    },
+    {
+      "id": "easylaw-dispute-counseling",
+      "title": "의료분쟁 상담받기",
+      "publisher": "법제처 찾기쉬운 생활법령정보",
+      "url": "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1700&csmfldClsfSeq=10&itrfldNo=2&itritmNo=2&itrrlNo=1",
+      "date_read": "2026-11-23",
+      "license": "찾기쉬운 생활법령(법제처) 저작권정책: 생활법령은 누구에게나 개방되며 영리 목적을 포함한 자유로운 활용 보장, 출처(법제처) 표기 필요; 생활법령 안의 제3자 저작물은 그 저작자의 정책을 따름",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "e30aa168093f1f13d50558c3b65b90cb609b2f864194a11d52aed6e995ea1628",
+      "token_count": 973,
+      "approved": true
+    },
+    {
+      "id": "easylaw-dispute-kca-relief",
+      "title": "의료분쟁 피해구제 신청",
+      "publisher": "법제처 찾기쉬운 생활법령정보",
+      "url": "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1700&csmfldClsfSeq=10&itrfldNo=2&itritmNo=2&itrrlNo=3",
+      "date_read": "2026-11-23",
+      "license": "찾기쉬운 생활법령(법제처) 저작권정책: 생활법령은 누구에게나 개방되며 영리 목적을 포함한 자유로운 활용 보장, 출처(법제처) 표기 필요; 생활법령 안의 제3자 저작물은 그 저작자의 정책을 따름",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "bbec381099e3ef5f2ccbc0530d099e4965c9f382dc346d450e77d7ebeadc1028",
+      "token_count": 1344,
+      "approved": true
+    },
+    {
+      "id": "easylaw-dispute-kca-mediation",
+      "title": "한국소비자원의 조정",
+      "publisher": "법제처 찾기쉬운 생활법령정보",
+      "url": "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1700&csmfldClsfSeq=10&itrfldNo=3&itritmNo=1&itrrlNo=1",
+      "date_read": "2026-11-23",
+      "license": "찾기쉬운 생활법령(법제처) 저작권정책: 생활법령은 누구에게나 개방되며 영리 목적을 포함한 자유로운 활용 보장, 출처(법제처) 표기 필요; 생활법령 안의 제3자 저작물은 그 저작자의 정책을 따름",
+      "topics": [
+        "general"
+      ],
+      "text_sha256": "4ab4360e24830c4f3ded252a68daf1b6e4b6b6c5913736af5ea293895106ac21",
+      "token_count": 1114,
+      "approved": true
+    },
+    {
+      "id": "mfds-botulinum-safe-use-2016",
+      "title": "보툴리눔 주사제, 이런 점에 주의하여 사용하세요",
+      "publisher": "식품의약품안전처",
+      "url": "https://impfood.mfds.go.kr/CFBBB02F02/getCntntsDetail?cntntsSn=281817",
+      "date_read": "2026-11-23",
+      "license": "저작권법 제24조의2 공공저작물 자유이용 (국가기관 저작물, 제37조 출처 명시). 페이지에 공공누리 표시 없음; 식약처 저작권정책은 공공누리 미표시 자료는 담당부서와 사전 협의를 요청함; owner decision 2026-11-23: course demo, local only, instructor approved",
+      "topics": [
+        "botox"
+      ],
+      "text_sha256": "76718aa212a170c0c866665d7358715751a37be21b4bde01904ac5b262de74b0",
+      "token_count": 1254,
+      "approved": true
     }
   ]
 }

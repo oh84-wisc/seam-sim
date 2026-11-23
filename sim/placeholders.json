@@ -1,4 +1,6 @@
 {
   "_note": "Placeholder illustrations (ADR 0011): visible-change id (e.g. P-03) -> one illustration id from the manifest, any round and method, with both views present. Shown with the normal label plus the label.placeholder badge until the visible change has a chosen method. Starts EMPTY; the owner fills it.",
-  "placeholders": {}
+  "placeholders": {
+    "P-03": "de56da8f5aba987b"
+  }
 }

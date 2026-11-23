@@ -54,8 +54,6 @@ class LoadAndValidate(unittest.TestCase):
                     "token_count", "approved"}
         for e in d["sources"]:
             self.assertTrue(required <= set(e), e.get("id"))
-        # 임시 예시 그림 목록은 처음에 비어 있다 (주인이 채운다)
-        self.assertEqual(d["placeholders"], {})
         self.assertTrue(2 <= len(d["demo_accounts"]) <= 3)
 
     def test_demo_accounts_fictional_and_adult(self):

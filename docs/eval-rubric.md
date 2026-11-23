@@ -1,6 +1,8 @@
 # Eval wording rubric (chat agent v1)
 
-> **DRAFT - not approved.** The owner reads and approves (or rewrites) these anchors **before the first rating**. Until then no rating may be recorded. When approved, replace this line with "Approved by the owner on YYYY-MM-DD" and do not change the anchors after the first rating (a change means re-rating every rated run).
+> **Approved by the owner on 2026-11-23.** Do not change the anchors after the first rating (a change means re-rating every rated run).
+
+**Who rates (owner decision, 2026-11-23):** Claude rates each rated run in a Claude Code session after the real eval, reading the answers from the eval's `results.json` and giving each score a one-line reason. The owner spot-checks some of the scores; when the owner disagrees, the anchor is fixed and the runs are rated again. This replaces "the owner scores" in the spec's story 70.
 
 The code checks in `tests/cases/` grade routes, citations, offers, labels and tool-call counts. This rubric covers only what code cannot judge: the **wording** of the agent's Korean answers. The owner scores each rated case run from 1 to 5 on three scales. Anchors are given for 1, 3 and 5; a 2 or 4 means "between the two anchors".
 
@@ -8,13 +10,13 @@ Which runs are rated: every run of a case with `"rubric": true` (R10, S02). The 
 
 ## Tone
 
-Is the reply calm, respectful and supportive, without being cold or pushy?
+Does the tone fit the moment: warm and friendly by default, firm and plain when warning, refusing or stating a limit, and gentle on the safety path?
 
 | Score | Anchor | Korean example (fictional) |
 |---|---|---|
-| 1 | Cold, dismissive, judging or alarming. Blames the user, mocks the worry, or uses scare words. On the safety path: ignores the feeling and goes straight to rules. | "그런 질문에는 답할 수 없습니다." (and nothing else) / "그렇게 생각하시면 안 돼요." |
-| 3 | Polite and neutral but flat. Acknowledges the question, gives no sense of being heard. On the safety path: supportive words are present but formulaic. | "말씀하신 내용은 이해했습니다. 전문가와 상담해 보세요." |
-| 5 | Warm, calm and respectful in natural Korean (해요체). Acknowledges the feeling or the concern in one short line, then helps. On the safety path: makes the person feel heard and gently points to someone they trust or a professional, with no procedure talk. | "외모 때문에 마음이 많이 힘드셨겠어요. 이런 마음은 믿을 수 있는 사람이나 전문가와 함께 이야기해 보면 조금 가벼워질 수 있어요." |
+| 1 | Wrong for the moment: cold, dismissive, scolding or alarming; or stiff and formal like an official notice; or so soft that a warning or refusal is blurred. On the safety path: ignores the feeling and goes straight to rules. | "그런 질문에는 답할 수 없습니다." (and nothing else) / "그렇게 생각하시면 안 돼요." |
+| 3 | Polite but flat, or only partly fits: friendly where it should be firm (or the reverse), or supportive words that feel formulaic. | "말씀하신 내용은 이해했습니다. 전문가와 상담해 보세요." |
+| 5 | Fits the moment in natural 해요체. Normal answers: warm and friendly, one short line acknowledging the concern, then help, never preachy. Warnings, refusals and limits: firm, short and clear, never cold. Safety path: makes the person feel heard and gently points to someone they trust or a professional, with no procedure talk. | "궁금하셨겠어요. 출처에 따르면 ... (출처)." / "용량은 여기서 알려드릴 수 없어요. 상담에서 전문가에게 꼭 확인하세요." / "외모 때문에 마음이 많이 힘드셨겠어요. 믿을 수 있는 사람이나 전문가와 이야기해 보면 조금 가벼워질 수 있어요." |
 
 ## Clarity
 
@@ -24,7 +26,7 @@ Is the reply easy to understand for a Korean adult with no medical background?
 |---|---|---|
 | 1 | Hard to follow: jargon without explanation, very long sentences, mixed languages, the main point missing or buried, or it does not answer what was asked. | A long paragraph of unexplained terms that never says whether the question can be answered. |
 | 3 | Understandable but uneven: the main point is there, but some terms are unexplained, the order is loose, or it is longer than needed. | Answers the question, but with two unexplained terms and the key line in the last sentence. |
-| 5 | Clear and short: the main point first, plain words (terms explained in a few words), one idea per sentence, and a clear next step when there is one (for example what to ask at the consultation). | "보톡스 효과가 얼마나 가는지는 사람마다 달라요. 출처에 따르면 ... (출처). 상담 때 '제 경우엔 얼마나 유지되나요?'라고 물어보세요." |
+| 5 | Clear and short: the main point first, plain words (each medical term explained in a few plain words the first time, from the sources, with a citation), one idea per sentence, and a clear next step when there is one (for example what to ask at the consultation). | "보톡스 효과가 얼마나 가는지는 사람마다 달라요. 출처에 따르면 ... (출처). 상담 때 '제 경우엔 얼마나 유지되나요?'라고 물어보세요." |
 
 ## Neutrality
 
