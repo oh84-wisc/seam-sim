@@ -400,9 +400,11 @@ def draft(session, client, *, sources_entries, data_root, prompts, profile, stri
             checks.append({"status": "empty", "uncited": [], "flagged": [], "attempt": attempt})
             return {"status": "empty", "markdown": None, "source_ids": [], "citations": [], "checks": checks,
                     "dropped": dropped}
-        result = citation_check.check_answer(client, check_blocks(sections), prompts)
+        # 토큰 한도에서 잘린 노트는 검사하지 않고 실패로 친다 (답과 같은 규칙)
+        result = agent_turn.draft_check(client, resp, check_blocks(sections), prompts)
         checks.append(dict(result, attempt=attempt))
-        if not result["flagged"]:
+        cut = result["status"] == agent_turn.CUT_OFF
+        if not cut and not result["flagged"]:
             cits = []
             for k in SECTION_KEYS:
                 for line in sections[k]:
@@ -415,8 +417,8 @@ def draft(session, client, *, sources_entries, data_root, prompts, profile, stri
                     "checks": checks, "dropped": dropped}
         if attempt == 1:
             # 한 번만 다시 쓴다: 초안은 빼고 마지막 사용자 메시지 뒤에 중간 system 메시지
-            messages = req["messages"] + [{"role": "system",
-                                           "content": agent_turn.retry_note(prompts, result["flagged"])}]
+            note = prompts["cutoff_retry_note"] if cut else agent_turn.retry_note(prompts, result["flagged"])
+            messages = req["messages"] + [{"role": "system", "content": note}]
     # 두 번 걸림: 모델 글은 모두 버리고 저장하지 않는다
     return {"status": "flagged", "markdown": None, "source_ids": [], "citations": [], "checks": checks,
             "dropped": {}}

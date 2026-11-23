@@ -21,6 +21,8 @@ HTTP 를 모른다. Tool Runner 를 쓰지 않는다: client.create 를 부르�
    {"role": "system", "content": citation_retry_note(걸린 문장)} 를 붙여 다시 반복한다 (중간 system 메시지:
    anthropic 2.12.0 의 SystemMessageParam, 캐시된 앞부분은 그대로). 또 걸림 -> 두 초안 모두 버리고
    "chat.idk" 키 + 상담 연결 제안 하나 (이 턴의 다른 제안은 지운다).
+   토큰 한도에서 잘린 초안(stop_reason "max_tokens")은 걸린 것과 같다: 검사 없이 cutoff_retry_note 로 다시 쓰고,
+   또 잘리면 "chat.idk". 도구를 부르기 전에 쓴 글(같은 반복의 앞 응답)도 답의 일부로 보이고 검사한다.
 5. ModelError / BudgetReached -> route "error", notices = [예외의 error_key], 원문 없음.
    이번 class 가 possible_self_harm 이면 notices = ["crisis.message", error_key] (위기 문구는 언제나 보인다).
    이 턴에 기록된 제안은 지우고 대화에는 아무것도 붙이지 않는다 (안전 표시는 남는다).
@@ -208,12 +210,15 @@ def strip_refuse_marker(texts):
     return [remove_markers(t) for t in out], refused
 
 
-def _answer_blocks(response, sources_entries):
+def _answer_blocks(response, sources_entries, earlier=()):
     """최종 응답 -> (보일 블록 [{"text","citations"}], 검사용 블록 [{"text","cited"}], 거절 표시 여부).
 
+    earlier = 같은 반복에서 도구를 부르기 전에 온 응답들. 모델이 답을 먼저 쓰고 도구를 부르면
+    그 글은 앞 응답에만 있으므로, 앞 응답들의 글 블록도 순서대로 함께 보인다 (마지막 응답만 보면 글이 사라진다).
     거절 표시는 여기서 지운다 (인용 검사, 화면, 대화 기록보다 먼저). 지운 뒤 글이 비고 인용도 없는 블록은 뺀다.
     """
-    raw = [b for b in (getattr(response, "content", None) or []) if getattr(b, "type", None) == "text"]
+    raw = [b for r in list(earlier) + [response]
+           for b in (getattr(r, "content", None) or []) if getattr(b, "type", None) == "text"]
     texts, refused = strip_refuse_marker([b.text or "" for b in raw])
     shown, check = [], []
     for b, text in zip(raw, texts):
@@ -244,14 +249,17 @@ class _Loop:
         self.treatments = treatments
         self.tool_calls = []    # 추적용 요약
         self.offers = []        # 이번 턴에 기록된 제안
+        self.earlier = []       # 이번 run() 에서 도구를 부른 앞 응답들 (그 안의 글도 답의 일부)
 
     def run(self, messages):
         """messages 로 반복한다. -> ("final", 응답, 그때의 messages) 또는 ("limit", None, messages)."""
+        self.earlier = []   # 다시 쓰기(run 두 번째)는 새 답이므로 앞 응답 목록을 비운다
         while True:
             resp = self.client.create(AGENT_CALL, messages=messages, **self.base_request)
             uses = [b for b in (resp.content or []) if getattr(b, "type", None) == "tool_use"]
             if resp.stop_reason != "tool_use" or not uses:
                 return "final", resp, messages
+            self.earlier.append(resp)
             if len(self.tool_calls) >= self.max_tool_calls:
                 # 8개를 이미 썼는데 또 부르려 한다: 처리하지 않고 멈춘다
                 return "limit", None, messages
@@ -270,6 +278,19 @@ class _Loop:
                 results.append({"type": "tool_result", "tool_use_id": u.id, "content": text})
             # 모든 tool_result 는 한 사용자 메시지로
             messages = messages + [{"role": "user", "content": results}]
+
+
+CUT_OFF = "cut_off"
+
+
+def draft_check(client, response, check_blocks, prompts):
+    """초안 하나를 검사한다. 토큰 한도(max_tokens)에서 잘린 초안은 끝이 없는 답이므로
+    인용 검사를 부르지 않고 status "cut_off" 로 돌려준다 (부르는 쪽이 실패로 친다).
+    추적에서 원인을 볼 수 있게 stop_reason 을 함께 남긴다."""
+    stop = getattr(response, "stop_reason", None)
+    if stop == "max_tokens":
+        return {"status": CUT_OFF, "uncited": [], "flagged": [], "stop_reason": stop}
+    return dict(citation_check.check_answer(client, check_blocks, prompts), stop_reason=stop)
 
 
 def retry_note(prompts, flagged):
@@ -375,19 +396,21 @@ def run_turn(session, message, client, *, sources_entries, data_root, prompts, c
         refused = False
         shown = []
         if state == "final":
-            shown, check_blocks, refused = _answer_blocks(resp, sources_entries)
-            # 4. 인용 검사 (첫 초안)
-            result = citation_check.check_answer(client, check_blocks, prompts)
+            shown, check_blocks, refused = _answer_blocks(resp, sources_entries, loop.earlier)
+            # 4. 인용 검사 (첫 초안). 토큰 한도에서 잘린 초안은 검사하지 않고 실패로 친다
+            result = draft_check(client, resp, check_blocks, prompts)
             checks.append(dict(result, attempt=1))
-            if result["flagged"]:
+            if result["status"] == CUT_OFF or result["flagged"]:
                 # 한 번만 다시 쓴다: 초안을 빼고 마지막 사용자 메시지 뒤에 중간 system 메시지
-                retry_messages = messages + [{"role": "system", "content": retry_note(prompts, result["flagged"])}]
+                note = (prompts["cutoff_retry_note"] if result["status"] == CUT_OFF
+                        else retry_note(prompts, result["flagged"]))
+                retry_messages = messages + [{"role": "system", "content": note}]
                 state, resp, messages = loop.run(retry_messages)
                 if state == "final":
-                    shown, check_blocks, refused = _answer_blocks(resp, sources_entries)
-                    result = citation_check.check_answer(client, check_blocks, prompts)
+                    shown, check_blocks, refused = _answer_blocks(resp, sources_entries, loop.earlier)
+                    result = draft_check(client, resp, check_blocks, prompts)
                     checks.append(dict(result, attempt=2))
-                    if result["flagged"]:
+                    if result["status"] == CUT_OFF or result["flagged"]:
                         replaced = True
                     extra["check_outcome"] = "replaced" if replaced else "rewritten"
             else:

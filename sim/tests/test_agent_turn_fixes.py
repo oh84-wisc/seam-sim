@@ -1,0 +1,123 @@
+"""첫 실제 채팅(2026-11-23) 뒤 고친 점 테스트. 모델은 언제나 가짜 전송, 모든 글은 지어낸(FICTIONAL) 예시다.
+
+1. 도구를 부르기 전에 쓴 답 글이 사라지지 않는다 (입술 필러, 탈모약 질문에서 제안 버튼만 보였던 일).
+2. 인용 없는 조각은 문장 전체와 함께 검사에 간다 ("자료에도 [인용] 고 나와 있어요." 가 걸리던 일).
+3. 토큰 한도에서 잘린 초안은 실패로 친다: cutoff_retry_note 로 한 번 다시 쓰고, 또 잘리면 "모르겠어요".
+"""
+import json
+import unittest
+
+import sim_support as S  # noqa: F401  (sim/ 을 sys.path 에 넣는다)
+
+from agent import citation_check, fake_client as F
+from test_agent_turn import PROMPTS, TREATMENTS, FakePlaceholders, TurnTestBase, none_class
+
+
+def cited(text):
+    # 가상 출처 A 의 구절에 인용이 달린 블록
+    return F.cited_text(text, cited="지어낸 설명 하나.", document_index=0)
+
+
+def check_requests(t):
+    return [r for r in t.requests if r.get("system") == PROMPTS["citation_check"]]
+
+
+def system_notes(req):
+    return [m["content"] for m in req["messages"] if m.get("role") == "system"]
+
+
+class TextBeforeToolTest(TurnTestBase):
+    def test_answer_written_before_offer_tool_is_shown(self):
+        treatment = TREATMENTS[0]
+        before_tool = F.message([cited("가상 설명이에요."),
+                                 F.tool_use_block("offer_illustration", {"treatment": treatment})],
+                                stop_reason="tool_use")
+        r, t = self.run_turn([none_class(), before_tool, F.text_response()],
+                             placeholders=FakePlaceholders(ok={treatment}))
+        self.assertEqual(r.route, "offer_illustration")
+        self.assertEqual([b["text"] for b in r.blocks], ["가상 설명이에요."])
+        self.assertEqual(r.blocks[0]["citations"][0]["source_id"], "fict-a")
+        self.assertEqual([o["kind"] for o in r.offers], ["illustration"])
+        # 대화 기록에는 보인 글이 들어간다 (제안 문구가 아니라)
+        self.assertEqual(self.session.conversation[-1], {"role": "assistant", "content": "가상 설명이에요."})
+
+    def test_uncited_text_before_tool_is_checked_too(self):
+        before_tool = F.message(["가상 주장이에요.", F.tool_use_block("suggest_handoff", {"reason": "가상"})],
+                                stop_reason="tool_use")
+        flag = F.json_response({"results": [{"index": 0, "medical_claim": True}]})
+        r, t = self.run_turn([none_class(), before_tool, F.text_response(), flag,
+                              before_tool, F.text_response(), flag])
+        sent = [s["text"] for s in json.loads(check_requests(t)[0]["messages"][0]["content"])["sentences"]]
+        self.assertEqual(sent, ["가상 주장이에요."])
+        self.assertEqual(r.route, "idk")   # 두 번 걸려서 "모르겠어요"
+        self.assertEqual(r.blocks, [])
+
+    def test_retry_shows_only_the_new_answer(self):
+        before_tool = F.message(["가상 주장이에요.", F.tool_use_block("suggest_handoff", {"reason": "가상"})],
+                                stop_reason="tool_use")
+        flag = F.json_response({"results": [{"index": 0, "medical_claim": True}]})
+        r, t = self.run_turn([none_class(), before_tool, F.text_response(), flag,
+                              F.text_response(cited("가상 설명이에요."))])
+        # 걸린 첫 초안의 글은 다시 쓴 답에 섞이지 않는다
+        self.assertEqual([b["text"] for b in r.blocks], ["가상 설명이에요."])
+
+
+class FragmentContextTest(unittest.TestCase):
+    def test_fragment_items_carry_their_sentence(self):
+        blocks = [{"text": "자료에도 ", "cited": False}, {"text": "가상 설명이", "cited": True},
+                  {"text": "라고 나와 있어요. 인용 없는 가상 문장이에요.", "cited": False}]
+        items = citation_check.uncited_items(blocks)
+        whole = "자료에도 가상 설명이라고 나와 있어요."
+        self.assertEqual(items, [{"text": "자료에도", "sentence": whole},
+                                 {"text": "라고 나와 있어요.", "sentence": whole},
+                                 {"text": "인용 없는 가상 문장이에요.", "sentence": None}])
+        # 예전 함수는 글만 돌려준다
+        self.assertEqual(citation_check.uncited_sentences(blocks),
+                         ["자료에도", "라고 나와 있어요.", "인용 없는 가상 문장이에요."])
+
+    def test_request_has_sentence_only_for_fragments(self):
+        items = [{"text": "자료에도", "sentence": "자료에도 가상 설명이라고 나와 있어요."},
+                 {"text": "인용 없는 가상 문장이에요.", "sentence": None}]
+        payload = json.loads(citation_check.build_request(items, PROMPTS)["messages"][0]["content"])
+        self.assertEqual(payload["sentences"], [
+            {"index": 0, "text": "자료에도", "sentence": "자료에도 가상 설명이라고 나와 있어요."},
+            {"index": 1, "text": "인용 없는 가상 문장이에요."}])
+        # 글 목록도 예전처럼 받는다
+        payload = json.loads(citation_check.build_request(["가상 문장."], PROMPTS)["messages"][0]["content"])
+        self.assertEqual(payload["sentences"], [{"index": 0, "text": "가상 문장."}])
+
+    def test_prompt_explains_the_sentence_field(self):
+        self.assertIn("'sentence'", PROMPTS["citation_check"])
+
+
+class CutOffTest(TurnTestBase):
+    def test_cut_off_draft_is_rewritten_with_cutoff_note_without_checking(self):
+        r, t = self.run_turn([none_class(), F.text_response("가상 긴 답이", stop_reason="max_tokens"),
+                              F.text_response(cited("가상 설명이에요."))])
+        self.assertEqual(r.route, "answer")
+        self.assertEqual([b["text"] for b in r.blocks], ["가상 설명이에요."])
+        self.assertEqual(check_requests(t), [])   # 잘린 초안은 검사하지 않는다
+        retry_req = self.agent_requests(t)[-1]
+        self.assertEqual(system_notes(retry_req), [PROMPTS["cutoff_retry_note"]])
+        attempts = r.trace["citation_check"]["attempts"]
+        self.assertEqual((attempts[0]["status"], attempts[0]["stop_reason"]), ("cut_off", "max_tokens"))
+        self.assertEqual(attempts[1]["stop_reason"], "end_turn")
+
+    def test_cut_off_twice_gives_idk_and_handoff(self):
+        cut = F.text_response("가상 긴 답이", stop_reason="max_tokens")
+        r, t = self.run_turn([none_class(), cut, F.text_response("가상 또 긴 답이", stop_reason="max_tokens")])
+        self.assertEqual(r.route, "idk")
+        self.assertEqual(r.notices, ["chat.idk"])
+        self.assertEqual([o["kind"] for o in r.offers], ["handoff"])
+        self.assertEqual(r.blocks, [])
+
+    def test_cutoff_note_is_a_committed_prompt(self):
+        self.assertIn("cut off", PROMPTS["cutoff_retry_note"])
+
+    def test_agent_prompt_asks_for_plain_short_text(self):
+        self.assertIn("No Markdown", PROMPTS["agent_system"])
+        self.assertIn("at most five short sentences", PROMPTS["agent_system"])
+
+
+if __name__ == "__main__":
+    unittest.main()

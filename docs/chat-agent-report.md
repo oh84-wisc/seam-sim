@@ -305,3 +305,16 @@ Commands are documented in `sim/COMMANDS.md` ("Chat agent commands").
 - **Rubric:** anchors updated to match and approved (`docs/eval-rubric.md`). Claude rates the rated runs after the real eval and the owner spot-checks, replacing "the owner scores" in story 70.
 - **Glossary:** no separate term list (definitions would be uncited medical text); terms are explained inline instead.
 - **Stop hook:** runs only the tests for the changed area (`.claude/hooks/test-on-stop.mjs`, limit 420 s); the full suite runs before each commit.
+
+## 13. First real chat session and fixes (2026-11-23)
+
+The owner ran one real chat as `demo2` (spend about $0.17, from `usage.jsonl`). Routes for refusal of a personal judgment, "모르겠어요", handoff start and end, safety path, crisis message and profile check worked. The trace showed these problems, now fixed:
+
+- **Answer text lost before a tool call.** When the model wrote its answer and then called `offer_illustration` or `suggest_handoff`, only the last reply was read, so only the offer button showed (입술 필러, 탈모약). The turn now keeps and checks the text of every reply in the tool loop; a rewrite shows only the new answer (`sim/agent/turn.py`).
+- **Citation check flagged the words around a citation.** Korean puts the citation mid-sentence ("자료에도 [cited] 고 나와 있어요"), and the leftover pieces were checked alone and flagged, so two good refusals (보톡스 단위, 병원 추천) became "모르겠어요". Each piece now goes to the check together with its whole sentence, and the check prompt says introducing words are not claims (`sim/agent/citation_check.py`, `prompts.json` citation_check).
+- **Cut-off answers.** Haiku 5.5 thinks by default (effort medium), and thinking counts toward `max_tokens`: the 쌍꺼풀 rewrite stopped at 2,048 tokens with only two lines shown, and a handoff summary stopped at 1,500 with no text. A reply that stops at the token limit is now a failed draft: one rewrite with the new `cutoff_retry_note` prompt, then "모르겠어요" (answer) or the code summary (handoff) or no note (consult notes). The trace records each draft's `stop_reason`. Token limits raised: agent_turn 4096, handoff_summary 4096, citation_check 2048 (30 sentences did not fit in 1,024), consult_notes 6000.
+- **Markdown and long answers.** The model wrote `**bold**` headings and `-` lists, which the chat shows as raw text. The agent prompt now asks for plain text, no Markdown, at most five short sentences; the handoff summary prompt asks for plain lines.
+
+Tests: `sim/tests/test_agent_turn_fixes.py` (10 new); no existing test changed. Not yet checked with the real model: a re-run of the same chat (a few cents) will show whether answers are shorter, faster and keep their text.
+
+Still open, owner decision: **effort.** Thinking at the default `medium` is the main cause of 10-30 s answers. `low` for agent_turn and handoff_summary would be faster, but `test_agent_config` pins agent_turn effort to null, so it needs the owner's OK and the eval to confirm the safety rules still hold. Also seen: two refusals came without the `[REFUSE]` marker (they would now show as normal answers); the eval will tell whether the prompt needs work.

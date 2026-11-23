@@ -229,15 +229,17 @@ def draft_summary(session, client, *, sources_entries, data_root, prompts, profi
             # 보일 글이 없다: 다시 써도 같을 것이므로 바로 코드 요약
             checks.append({"status": "empty", "uncited": [], "flagged": [], "attempt": attempt})
             break
-        result = citation_check.check_answer(client, check_blocks, prompts)
+        # 토큰 한도에서 잘린 요약은 검사하지 않고 실패로 친다 (답과 같은 규칙)
+        result = agent_turn.draft_check(client, resp, check_blocks, prompts)
         checks.append(dict(result, attempt=attempt))
-        if not result["flagged"]:
+        cut = result["status"] == agent_turn.CUT_OFF
+        if not cut and not result["flagged"]:
             return {"text": text, "citations": _unique_citations(shown),
                     "status": "drafted" if attempt == 1 else "rewritten", "checks": checks, "blocks": shown}
         if attempt == 1:
             # 한 번만 다시 쓴다: 초안은 빼고 마지막 사용자 메시지 뒤에 중간 system 메시지
-            messages = req["messages"] + [{"role": "system",
-                                           "content": agent_turn.retry_note(prompts, result["flagged"])}]
+            note = prompts["cutoff_retry_note"] if cut else agent_turn.retry_note(prompts, result["flagged"])
+            messages = req["messages"] + [{"role": "system", "content": note}]
     # 두 번 걸림 (또는 빈 글): 모델 초안은 버리고 코드가 만든 요약
     return {"text": fallback_summary(session, strings), "citations": [], "status": "fallback",
             "checks": checks, "blocks": []}

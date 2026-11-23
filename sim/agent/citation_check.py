@@ -25,6 +25,7 @@ API 는 인용이 달린 부분을 따로 텍스트 블록으로 나눠 준다 (
 인용 없는 문장이 하나도 없으면 부르지 않는다.
     system   = prompts["citation_check"]
     messages = [{"role": "user", "content": JSON 글 {"sentences": [{"index": i, "text": 문장}]}}]  (인용 없는 문장만)
+               조각이면 그 항목에 "sentence": 조각이 든 문장 전체 를 더한다 (조각만으로는 판단할 수 없어서)
     output_config.format = {"results": [{"index": int, "medical_claim": bool}]} 엄격한 스키마
 응답에서 빠진 문장, 읽을 수 없는 응답은 의학적 주장으로 친다 (모르면 보이지 않게 한다).
 ModelError / BudgetReached 는 그대로 위로 올라간다.
@@ -124,25 +125,36 @@ def join_blocks(blocks):
     return "".join(parts), spans, breaks
 
 
-def uncited_sentences(blocks):
-    """검사에 보낼 글 목록 (순서대로): 인용 없는 문장 전체, 그리고 섞인 문장의 인용 없는 조각 (모듈 설명)."""
+def uncited_items(blocks):
+    """검사에 보낼 항목 목록 (순서대로): [{"text": 글, "sentence": 그 조각이 든 문장 전체 또는 None}].
+
+    인용 없는 문장 전체는 sentence 가 None. 섞인 문장의 인용 없는 조각은 sentence 에 문장 전체를 함께 준다.
+    한국어는 인용이 문장 가운데에 오는 일이 많아서 ("자료에도 [인용] 고 나와 있어요."),
+    "자료에도" 같은 조각만 따로 보면 검사가 판단하지 못하고 의학적 주장으로 친다. 문장을 함께 주면
+    조각이 인용된 내용을 소개하는 말일 뿐인지 알 수 있다.
+    """
     text, spans, breaks = join_blocks(blocks)
     out = []
     for s in split_sentences(text, breaks):
         # 이 문장과 겹치는 인용 범위 (문장 안으로 잘라서, 앞에서부터)
         cover = sorted((max(a, s["start"]), min(b, s["end"])) for a, b in spans if a < s["end"] and s["start"] < b)
         if not cover:
-            out.append(s["text"])   # 인용 없는 문장 전체
+            out.append({"text": s["text"], "sentence": None})   # 인용 없는 문장 전체
             continue
-        # 인용이 덮지 않는 조각들: 글자가 있으면 따로 검사한다
+        # 인용이 덮지 않는 조각들: 글자가 있으면 따로 검사한다 (문장 전체를 함께)
         pos = s["start"]
         for a, b in cover + [(s["end"], s["end"])]:
             if a > pos:
                 fs, fe = _strip_span(text, pos, a)
                 if fs < fe and _has_word(text[fs:fe]):
-                    out.append(text[fs:fe])
+                    out.append({"text": text[fs:fe], "sentence": s["text"]})
             pos = max(pos, b)
     return out
+
+
+def uncited_sentences(blocks):
+    """검사에 보낼 글 목록 (순서대로): 인용 없는 문장 전체, 그리고 섞인 문장의 인용 없는 조각 (모듈 설명)."""
+    return [item["text"] for item in uncited_items(blocks)]
 
 
 def response_schema():
@@ -160,8 +172,18 @@ def response_schema():
     }
 
 
+def _payload_item(i, item):
+    # 글만 주면 문장 전체, {"text","sentence"} 면 조각: 조각일 때만 "sentence" 칸을 넣는다
+    if isinstance(item, str):
+        return {"index": i, "text": item}
+    d = {"index": i, "text": item["text"]}
+    if item.get("sentence"):
+        d["sentence"] = item["sentence"]
+    return d
+
+
 def build_request(sentences, prompts):
-    payload = {"sentences": [{"index": i, "text": s} for i, s in enumerate(sentences)]}
+    payload = {"sentences": [_payload_item(i, s) for i, s in enumerate(sentences)]}
     return {
         "system": prompts["citation_check"],
         "messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
@@ -197,11 +219,12 @@ def check_answer(client, blocks, prompts):
 
     -> {"status": "skipped" | "ok" | "bad_response", "uncited": [문장], "flagged": [의학적 주장인 문장]}
     """
-    sentences = uncited_sentences(blocks)
+    items = uncited_items(blocks)
+    sentences = [item["text"] for item in items]
     if not sentences:
         # 인용 없는 문장이 없으면 부르지 않는다
         return {"status": "skipped", "uncited": [], "flagged": []}
-    resp = client.create(CALL_TYPE, **build_request(sentences, prompts))
+    resp = client.create(CALL_TYPE, **build_request(items, prompts))
     flags, status = parse_results(resp, len(sentences))
     return {"status": status, "uncited": sentences,
             "flagged": [s for s, f in zip(sentences, flags) if f]}

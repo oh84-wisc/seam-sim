@@ -12,11 +12,11 @@
   },
   "max_tokens": {
     "safety_check": 200,
-    "citation_check": 1024,
+    "citation_check": 2048,
     "profile_check": 1024,
-    "agent_turn": 2048,
-    "handoff_summary": 1500,
-    "consult_notes": 3000
+    "agent_turn": 4096,
+    "handoff_summary": 4096,
+    "consult_notes": 6000
   },
   "rates_usd_per_million": {
     "input": 0.10,

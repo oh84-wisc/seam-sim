@@ -39,7 +39,7 @@ PROFILE_FIELDS = ("surgeries", "allergies", "illnesses", "medicines", "smoking",
 CLINICIAN_TOPICS = ("cost", "recovery", "side_effects", "booking", "other")
 PROFILE_FINDINGS = ("none_with_text", "not_answered", "contradiction", "check_unavailable")
 PROMPT_NAMES = ("safety_check", "agent_system", "safety_path", "citation_check", "citation_retry_note",
-                "profile_check", "handoff_summary", "consult_notes")
+                "cutoff_retry_note", "profile_check", "handoff_summary", "consult_notes")
 # 지시문 안에 반드시 있어야 하는 자리표시 (코드가 채운다)
 PROMPT_SLOTS = {"citation_retry_note": ("{sentences}",)}
 EFFORT_VALUES = ("low", "medium", "high", "xhigh", "max")
