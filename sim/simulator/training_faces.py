@@ -10,6 +10,8 @@
   - 목록에 적힌 해시와 같은지
 복사 페이지 (프롬프트를 버튼 하나로 복사, git 에 안 들어가는 폴더에 쓴다):
   .venv/bin/python sim/simulator/training_faces.py page
+학습 묶음 (check 를 먼저 하고, 문제가 없을 때만 <data root>/lora-pack/lora-pack.zip 하나를 쓴다, lora_pack.py):
+  .venv/bin/python sim/simulator/training_faces.py pack [--data-root DIR]
 """
 import json
 import struct
@@ -328,21 +330,37 @@ def build_page(doc):
     return PAGE_HTML.replace("__DATA__", js(data)).replace("__FIXES__", js(FIXES)).replace("__AFTER__", js(AFTER_PROMPTS))
 
 
-def main(argv=None, say=print):
+def main(argv=None, say=print, list_path=None, folder=None):
+    """명령 실행. list_path, folder 는 테스트가 가상 목록과 임시 폴더를 넣을 때만 쓴다."""
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] not in (["check"], ["page"]):
-        say("usage: training_faces.py check | page\n"
+    data_root = None
+    if argv[:1] == ["pack"] and argv[1:2] == ["--data-root"] and len(argv) == 3:
+        data_root, argv = argv[2], argv[:1]
+    if argv not in (["check"], ["page"], ["pack"]):
+        say("usage: training_faces.py check | page | pack [--data-root DIR]\n"
             "  check: checks the files in sim/data/training-faces against sim/training_faces.json (writes nothing)\n"
-            "  page:  writes the copy page to sim/data/training-faces/" + PAGE_FILE)
+            "  page:  writes the copy page to sim/data/training-faces/" + PAGE_FILE + "\n"
+            "  pack:  runs check, then (only if there is no problem) writes <data root>/lora-pack/lora-pack.zip\n"
+            "         with the P-01 and P-03 datasets, the ai-toolkit configs and a manifest (data root: sim/data)")
         return 2
-    doc = load_list()
+    doc = load_list(list_path)
+    faces = Path(folder) if folder is not None else paths.REPO_ROOT / doc["folder"]
     if argv[0] == "page":
-        out = paths.REPO_ROOT / doc["folder"] / PAGE_FILE
+        out = faces / PAGE_FILE
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(build_page(doc), encoding="utf-8")
         say("wrote %s" % out)
         return 0
-    return 1 if check_all(doc, paths.REPO_ROOT / doc["folder"], say) else 0
+    if argv[0] == "pack":
+        # 여기서만 불러온다 (lora_pack 이 이 모듈을 불러오므로 서로 맞물리지 않게)
+        from simulator import lora_pack
+        try:
+            lora_pack.build_pack(doc, faces, data_root=data_root, say=say)
+        except lora_pack.PackError as e:
+            say("pack refused: %s" % e)
+            return 1
+        return 0
+    return 1 if check_all(doc, faces, say) else 0
 
 
 if __name__ == "__main__":

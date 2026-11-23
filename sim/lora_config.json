@@ -1,0 +1,86 @@
+{
+  "_note": "Edit-LoRA training config (docs/lora-training-spec.md, ADR 0003 and 0008). Trains only on FICTIONAL training faces (AI-generated, labeled fictional, never rated, never shown); no real patient photos. Captions are the spec's draft captions; they become the LoRA cells' starting prompts and contain no surgery or procedure names (ADR 0007 point 5). 4B and 9B share every setting except the model. Values read on 2026-11-22; any value not read at its source is marked UNVERIFIED with the URL to check.",
+  "captions": {
+    "P-01": {
+      "front": "Add a natural upper-eyelid crease on both eyes.",
+      "profile": "In this side view, add a natural upper-eyelid crease on the visible eye."
+    },
+    "P-03": {
+      "front": "Make the lips naturally a little fuller.",
+      "profile": "In this side view, make the lips naturally a little fuller."
+    }
+  },
+  "models": {
+    "4B": {
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "base_revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "ai_toolkit_arch": "flux2_klein_4b",
+      "mac_base_method": "FLUX2K4",
+      "source": "Revision = 'sha' from https://huggingface.co/api/models/black-forest-labs/FLUX.2-klein-base-4B (read 2026-11-22, lastModified 2026-02-24). Arch name read in extensions_built_in/diffusion_models/flux2/flux2_klein_model.py at the pinned ai-toolkit commit."
+    },
+    "9B": {
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-9B",
+      "base_revision": "8e4154e4c94c6eb08644d0761d404e1c28d325c2",
+      "ai_toolkit_arch": "flux2_klein_9b",
+      "mac_base_method": "FLUX2K9",
+      "source": "Revision = 'sha' from https://huggingface.co/api/models/black-forest-labs/FLUX.2-klein-base-9B (read 2026-11-22, lastModified 2026-11-19; the API says the repo is gated, so the owner accepts its terms on Hugging Face first). Arch name read in extensions_built_in/diffusion_models/flux2/flux2_klein_model.py at the pinned ai-toolkit commit."
+    }
+  },
+  "settings": {
+    "rank": {
+      "value": 128,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (edit-LoRA section: 'the 128/64/64/32 network', i.e. linear 128 / linear_alpha 64 / conv 64 / conv_alpha 32, as spelled out at https://docs.bfl.ai/flux_2/flux2_klein_training_example)"
+    },
+    "rank_alpha": {
+      "value": 64,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (128/64/64/32 network: linear_alpha 64)"
+    },
+    "conv_rank": {
+      "value": 64,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (128/64/64/32 network: conv 64)"
+    },
+    "conv_alpha": {
+      "value": 32,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (128/64/64/32 network: conv_alpha 32)"
+    },
+    "learning_rate": {
+      "value": 0.0001,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (edit-LoRA section: 'lr: 1e-4')"
+    },
+    "steps": {
+      "value": 2000,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (edit LoRAs 'tend to peak between 1000 and 1750 steps'; the guide's example edit LoRA ships checkpoints from 250 to 2000). The guide's example used 120 pairs on 4B; ours has 50 pairs per change and the same steps are used for 9B (spec: shared settings)."
+    },
+    "checkpoint_interval": {
+      "value": 250,
+      "verified": true,
+      "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora ('It checkpoints every 250 steps'; ai-toolkit save_every)"
+    },
+    "resolution": {
+      "value": 1024,
+      "verified": false,
+      "settings_source": "UNVERIFIED: the guide's edit example uses resolution [512] with the rule 'match your source; bucketing higher just upscales'. 1024 is chosen to match the Mac working size (FLUX2K4/FLUX2K9). Check the training PNG sizes and https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora before the full runs."
+    },
+    "batch_size": {
+      "value": 1,
+      "verified": true,
+      "settings_source": "https://docs.bfl.ai/flux_2/flux2_klein_training_example (train.batch_size: 1 in both example configs; the guide links this page for the YAML; the guide itself names no batch size)"
+    },
+    "pipeline_check_steps": {
+      "value": 100,
+      "verified": false,
+      "settings_source": "UNVERIFIED: no source gives a pipeline-check step count; 100 is a plan choice (a tiny run only to prove the file loads in mflux on the Mac). Check against https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (checkpoint every 250 steps) and lower the checkpoint interval for this run if needed."
+    }
+  },
+  "ai_toolkit_repo": "https://github.com/ostris/ai-toolkit",
+  "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+  "ai_toolkit_commit_source": "Head of main from https://api.github.com/repos/ostris/ai-toolkit/commits/main (read 2026-11-22, committed 2026-11-18). At this commit config/examples/ has no klein edit example (only flux, flux kontext and qwen image edit), so the settings above come from Black Forest Labs' guide and docs.",
+  "unit_cap": 400,
+  "max_retrains_per_lora": 1
+}

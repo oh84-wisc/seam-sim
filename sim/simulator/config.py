@@ -5,6 +5,7 @@
 validate_* 함수는 이미 읽은 dict를 받으므로, 테스트는 파일 없이 고친 사본을 넣어 볼 수 있다.
 """
 import json
+import math
 from pathlib import Path
 
 from simulator import paths
@@ -24,6 +25,13 @@ VIEWS = ("front", "profile")
 # 다만 한 파일 안에서 일부 항목에만 있으면 오류 (반쯤 고친 파일을 잡기 위해).
 PROFILE_VC_FIELDS = ("profile_region", "profile_min_area_pct", "profile_max_area_pct", "profile_draft")
 PROFILE_CELL_FIELDS = ("profile_edit_prompt", "profile_prompt_source", "dropped")
+# 편집 LoRA 셀(ADR 0008)에만 있는 두 필드: 체크포인트 {folder, file} 와 강도(양수)
+LORA_CELL_FIELDS = ("lora_checkpoint", "lora_strength")
+LORA_CHECKPOINT_KEYS = ("folder", "file")
+LORA_FILE_EXT = ".safetensors"
+# LoRA 방법은 이 설정들이 바탕 방법(base_method)과 똑같아야 한다 (공정한 비교, ADR 0008)
+LORA_SHARED_METHOD_KEYS = ("model_folder", "working_size", "steps", "guidance", "quantization",
+                           "colour_match", "whole_photo")
 LANDMARK_COUNT = 478
 PROCESS_KINDS = ("in_process", "worker")
 
@@ -233,7 +241,40 @@ def validate_methods(doc, visible_changes=None, file="methods.json"):
                 _str(w, "kind", file, fw)
         if "profile_warp" in m:
             _validate_profile_warp(m, p, visible_changes, file)
+    _validate_lora_methods(ms, file)
     return ms
+
+
+def is_lora_method(m):
+    """방법 항목이 편집 LoRA 방법(edit_lora: true)이면 True. 필드가 없으면 보통 방법."""
+    return m.get("edit_lora") is True
+
+
+def _validate_lora_methods(ms, file):
+    """편집 LoRA 방법 (선택 필드 edit_lora, base_method).
+
+    edit_lora 가 true 면 base_method 가 있어야 하고, 그 방법은 이미 있는 보통 방법(LoRA 아님)이어야 한다.
+    모델 폴더, 크기, 단계 수, guidance, 양자화, 색 맞추기, 사진 전체 쓰기가 바탕 방법과 똑같아야 한다.
+    edit_lora 가 없거나 false 면 base_method 를 쓰면 안 된다.
+    """
+    for mid, m in ms.items():
+        p = "methods.%s" % mid
+        if "edit_lora" in m:
+            _need(isinstance(m["edit_lora"], bool), file, p + ".edit_lora", "must be true or false")
+        if not is_lora_method(m):
+            _need("base_method" not in m, file, p + ".base_method", "only an edit_lora method may name a base_method")
+            continue
+        base_id, f = _get(m, "base_method", file, p)
+        _need(isinstance(base_id, str) and base_id in ms, file, f, "unknown method id %r" % (base_id,))
+        _need(base_id != mid, file, f, "a method cannot be its own base_method")
+        base = ms[base_id]
+        _need(not is_lora_method(base), file, f, "base_method %s must not be an edit_lora method" % base_id)
+        for k in LORA_SHARED_METHOD_KEYS:
+            # 둘 다 없거나, 둘 다 같은 값이어야 한다 (bool 과 숫자가 섞이지 않게 타입도 본다)
+            same = (k in m) == (k in base) and m.get(k) == base.get(k) \
+                and isinstance(m.get(k), bool) == isinstance(base.get(k), bool)
+            _need(same, file, "%s.%s" % (p, k), "must equal base_method %s (%r), got %r"
+                  % (base_id, base.get(k), m.get(k)))
 
 
 def _validate_profile_warp(m, p, visible_changes, file):
@@ -290,8 +331,57 @@ def validate_cells(doc, visible_changes, methods, file="cells.json"):
             _need(isinstance(fa, str) and fa, file, f, "a frozen cell must record frozen_at")
         else:
             _need(fa is None, file, f, "must be null while the cell is not frozen")
+        _validate_lora_cell(c, m, mid, frozen, file, p)
     _validate_profile_cells(cells, methods, file)
     return cells
+
+
+def _plain_name(v):
+    """폴더나 파일 이름 하나인지: 빈 값, 앞뒤 공백, 경로 구분자, '..', 절대 경로는 안 된다."""
+    return (isinstance(v, str) and v != "" and v == v.strip() and "/" not in v and "\\" not in v
+            and ".." not in v and v != "." and ":" not in v)
+
+
+def lora_checkpoint_problem(v):
+    """LoRA 체크포인트 값이 맞으면 None, 틀리면 무엇이 틀렸는지 문장. null(None)도 맞는 값이다."""
+    if v is None:
+        return None
+    if not isinstance(v, dict) or set(v) != set(LORA_CHECKPOINT_KEYS):
+        return "must be null or an object with exactly %s" % list(LORA_CHECKPOINT_KEYS)
+    if not _plain_name(v["folder"]):
+        return "folder must be one plain folder name under sim/models/"
+    f = v["file"]
+    if not (_plain_name(f) and f.endswith(LORA_FILE_EXT) and len(f) > len(LORA_FILE_EXT)):
+        return "file must be a plain %s file name" % LORA_FILE_EXT
+    return None
+
+
+def lora_strength_problem(v):
+    """LoRA 강도 값이 맞으면 None, 틀리면 문장. null 또는 유한한 양수만 된다 (true/false, 0, 음수, 글자 안 됨)."""
+    if v is None:
+        return None
+    if not (_is_num(v) and math.isfinite(v) and v > 0):
+        return "must be null or a positive number"
+    return None
+
+
+def _validate_lora_cell(c, m, mid, frozen, file, p):
+    """LoRA 방법 셀: lora_checkpoint, lora_strength 가 꼭 있다 (고정 전에는 null 가능, 고정되면 둘 다 값).
+    다른 방법 셀: 두 필드가 아예 없어야 한다."""
+    if not is_lora_method(m):
+        for k in LORA_CELL_FIELDS:
+            _need(k not in c, file, "%s.%s" % (p, k), "method %s uses no edit LoRA; this field is not allowed" % mid)
+        return
+    ck, f = _get(c, "lora_checkpoint", file, p)
+    problem = lora_checkpoint_problem(ck)
+    _need(problem is None, file, f, problem)
+    st, fs = _get(c, "lora_strength", file, p)
+    problem = lora_strength_problem(st)
+    _need(problem is None, file, fs, problem)
+    if frozen:
+        # 고정된 LoRA 셀은 체크포인트와 강도가 정해져 있어야 한다
+        _need(ck is not None, file, f, "a frozen LoRA cell must name its checkpoint")
+        _need(st is not None, file, fs, "a frozen LoRA cell must set its strength")
 
 
 def _validate_profile_cells(cells, methods, file):

@@ -95,7 +95,7 @@ class ColourMatchConfigTest(unittest.TestCase):
     def test_only_the_three_ai_methods_turn_it_on(self):
         methods = config.load_methods()
         on = sorted(mid for mid, m in methods.items() if m.get("colour_match"))
-        self.assertEqual(on, ["FLUX2K4", "FLUX2K9", "FLUX3K", "QWEN21"])  # FLUX2K9 추가 (2026-11-20)
+        self.assertEqual(on, ["FLUX2K4", "FLUX2K4L", "FLUX2K9", "FLUX2K9L", "FLUX3K", "QWEN21"])  # FLUX2K9 추가 (2026-11-20), LoRA 방법 2개 추가
 
     def test_ring_width_setting(self):
         self.assertEqual(config.load_settings()["colour_ring_frac_of_W"], 0.05)

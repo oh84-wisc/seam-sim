@@ -1,0 +1,4 @@
+{
+  "_note": "Training record of edit-LoRA runs on Google Colab (docs/lora-training-spec.md 'Training record', ADR 0008). One entry per Colab run; no images, no image paths, checkpoint names only (no folders). Written only by `python -m simulator.lora_runs add` / `review-check` (run from sim/); read with `status`. units_before / units_after are the compute-unit BALANCE LEFT shown on Colab's page, typed by the owner before and after each run (owner decision 2026-11-23); units used per run = units_before - units_after, and their sum is shown against the 400-unit cap in sim/lora_config.json. UNVERIFIED that no Colab API reports compute units to a notebook; check https://research.google.com/colaboratory/faq.html.",
+  "runs": []
+}

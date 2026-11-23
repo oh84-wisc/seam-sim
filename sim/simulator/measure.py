@@ -512,6 +512,25 @@ def _pick_cell(cells_list, method_id, visible_change_id):
     return None
 
 
+def lora_option_for(entry, cell, method_id):
+    """LoRA 방법이면 셀의 worker lora 옵션 {folder, file, strength, visible_change}, 보통 방법이면 None.
+
+    셀이 없거나 lora_checkpoint / lora_strength 가 null 이면 MeasureError (무엇이 비었는지 이름을 댄다)."""
+    from simulator import cells as cells_mod
+    if not config.is_lora_method(entry):
+        return None
+    if cell is None:
+        raise MeasureError("method %s uses an edit LoRA but has no cell to take the LoRA checkpoint and strength "
+                           "from" % method_id)
+    missing = [k for k in cells_mod.LORA_FIELDS if cell.get(k) is None]
+    if missing:
+        raise MeasureError("cell %s has no LoRA %s yet (null); set the cell's LoRA checkpoint and strength before "
+                           "measuring %s" % (cell["cell"], " and ".join(missing), method_id))
+    ck = cell["lora_checkpoint"]
+    return {"folder": ck["folder"], "file": ck["file"], "strength": cell["lora_strength"],
+            "visible_change": cell["visible_change"]}
+
+
 def slowest_view(views):
     """장면별 기록 {장면: {"gen_seconds", ...}} 에서 가장 느린 장면 -> (장면, 초). 잰 장면이 없으면 (None, None)."""
     best = (None, None)
@@ -613,6 +632,8 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
     vc_id = visible_change_id or cell["visible_change"]
     if vc_id not in vcs:
         raise MeasureError("unknown visible change %r" % vc_id)
+    # 편집 LoRA 방법: 고른 셀의 체크포인트와 강도로 잰다. 아직 null 이면 재지 않는다 (어떤 LoRA 인지 모른다)
+    lora = lora_option_for(entry, cell, method_id)
     prompts = {}
     for view in VIEWS:
         if edit_prompt is not None:
@@ -660,7 +681,10 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
 
     factory = client_factory or worker.WorkerClient
     sampler = SwapSampler(swap_reader or worker.read_swap_used_mb, sample_interval_s)
-    client = factory(method_id, settings, config_dir=config_dir, allow_fake=allow_fake, **(worker_options or {}))
+    opts = dict(worker_options or {})
+    if lora is not None:
+        opts["lora"] = lora   # worker 를 이 셀의 LoRA 설정으로 시작한다 (보통 방법은 넘기지 않는다)
+    client = factory(method_id, settings, config_dir=config_dir, allow_fake=allow_fake, **opts)
     t0 = time.perf_counter()
     sampler.start()
     decided = None   # True / False / None (판정 못 함)
@@ -674,6 +698,9 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
         except worker.WorkerStartError as e:
             record.update(status="failed", reason="start_failed", detail=e.reason, message=e.message)
             ready = None
+            if getattr(e, "error_key", None):
+                # 준비 오류의 strings 키와 값 (예: error.E_LORA_MISSING {file}) 을 정면 notes 에 남긴다
+                record["views"][FRONT]["notes"] = {"error_key": e.error_key, "params": dict(e.params or {})}
             if e.reason in ("timeout", worker.WORKER_EXIT):
                 # 모델을 읽다가 멈추거나 죽음 (보통 메모리 부족): 이 Mac 에 맞지 않는다
                 decided = False
@@ -692,8 +719,12 @@ def measure(method_id, *, visible_change_id=None, edit_prompt=None, config_dir=N
                 finally:
                     vr.update(sampler.segment_stop())
                     vr["wall_seconds"] = time.perf_counter() - tv
+                notes = dict(r.get("notes") or {})
+                if lora is not None:
+                    # 어떤 LoRA 를 어떤 강도로 썼는지 기록에 남긴다
+                    notes.update(lora_folder=lora["folder"], lora_file=lora["file"], lora_strength=lora["strength"])
                 vr.update(gen_seconds=r.get("gen_seconds"), peak_rss_mb=r.get("peak_rss_mb"),
-                          gpu_mem_peak_mb=r.get("gpu_mem_peak_mb"), notes=r.get("notes") or {})
+                          gpu_mem_peak_mb=r.get("gpu_mem_peak_mb"), notes=notes)
                 vr["peak_memory_mb"] = _peak(vr["peak_rss_mb"], vr["gpu_mem_peak_mb"])
                 if r["ok"]:
                     vr["status"] = "ok"

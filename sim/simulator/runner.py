@@ -42,6 +42,17 @@
   worker 가 작업 중에 끝나면 다음 generate 전에 새로 시작한다.
   worker 를 시작하지 못하면 (swap 높음, 준비 실패) 그 방법의 남은 짝은 모두 failed / error.
 
+편집 LoRA 셀 (방법의 edit_lora 가 true, ADR 0008):
+- 셀의 lora_checkpoint 나 lora_strength 가 아직 null 이면 조율도 일괄 실행도 돌리지 않고 건너뛴다
+  (skipped "lora_not_set", missing 에 비어 있는 필드 이름, error_key "error.E_LORA_NOT_SET").
+- 값이 있으면 worker 를 그 셀의 lora 옵션 {folder, file, strength, visible_change} 로 시작한다.
+  worker 는 (방법, 체크포인트, 강도) 하나마다 하나: 설정이 바뀌면 앞 worker 를 닫고 새로 시작한다.
+- 장면 기록의 notes 에 lora_folder, lora_file, lora_strength 를 적는다 (어떤 LoRA 를 얼마나 세게 썼는지).
+- 조율 훑기 (run_tune 의 lora_sweep, 이야기 35): LoRA 셀 하나를 여러 (체크포인트, 강도) 설정으로 한 번에 돌린다.
+  설정 하나 = 조율 항목(기록) 하나, 두 장면. 시드는 장면별 규칙 그대로라 설정만 다르다. cells.json 은 바꾸지 않는다
+  (고른 설정은 나중에 주인이 change_lora 로 적는다). 같은 설정, 같은 두 프롬프트의 ok 조율 기록이 이미 있으면
+  그 설정은 건너뛴다 (skipped "done"); 설정이 하나라도 다르면 건너뛰지 않는다. 훑기가 아닌 조율은 예전처럼 언제나 더한다.
+
 화면에 보이는 글자는 strings.json 에만 있다. 여기 오류 문장(영어)은 콘솔용이고, error_key 로 strings 키를 준다.
 """
 import os
@@ -76,6 +87,8 @@ SKIP_REGION = "region_out_of_bounds"
 SKIP_DONE = "done"
 SKIP_FAILED_DRIFT = "failed_drift"
 SKIP_NOT_SUPPORTED = "not_supported"
+SKIP_LORA_NOT_SET = "lora_not_set"   # LoRA 셀의 체크포인트나 강도가 아직 null
+LORA_NOT_SET_KEY = "error.E_LORA_NOT_SET"
 
 # 이 러너가 쓰는 v2 설정 키 (없으면 시작하지 않는다)
 V2_SETTINGS = ("tuning_face", "profile_seed_offset", "profile_widen_frac_of_W")
@@ -121,6 +134,17 @@ class UnknownCellError(RunnerError):
     def __init__(self, cell_ids):
         self.cells = list(cell_ids)
         super().__init__("unknown cell(s): %s" % ", ".join(self.cells))
+
+
+class LoraSweepError(RunnerError):
+    """조율 훑기(lora_sweep)를 시작할 수 없다: 셀이 하나가 아님, LoRA 셀이 아님, 값이 틀림 등.
+
+    아무것도 만들지 않는다. 셀에 비어 있는 값을 채워 써야 하는데 그 값이 null 이면 error.E_LORA_NOT_SET."""
+
+    def __init__(self, message, error_key="error.E_CONFIG", missing=None):
+        self.error_key = error_key
+        self.missing = list(missing or [])
+        super().__init__(message)
 
 
 class NoTuningFaceError(RunnerError):
@@ -171,7 +195,99 @@ def _skip(face_id, cell, reason, **extra):
     return dict({"face_id": face_id, "cell": cell["cell"], "version": cell["version"], "reason": reason}, **extra)
 
 
-def _choose_cells(ctx, cell_ids, kind):
+# ---------------- 편집 LoRA 셀 ----------------
+def lora_missing(cell):
+    """LoRA 셀에서 아직 null 인 LoRA 필드 이름 목록 (LoRA 셀이 아니면 빈 목록)."""
+    if not cells_mod.is_lora_cell(cell):
+        return []
+    return [k for k in cells_mod.LORA_FIELDS if cell.get(k) is None]
+
+
+def lora_option(cell):
+    """셀의 worker lora 옵션 {folder, file, strength, visible_change}. LoRA 셀이 아니면 None.
+
+    체크포인트나 강도가 null 이면 ValueError (그런 셀은 _choose_cells 가 미리 건너뛴다)."""
+    if not cells_mod.is_lora_cell(cell):
+        return None
+    missing = lora_missing(cell)
+    if missing:
+        raise ValueError("cell %s has no LoRA %s yet" % (cell["cell"], ", ".join(missing)))
+    ck = cell["lora_checkpoint"]
+    return {"folder": ck["folder"], "file": ck["file"], "strength": cell["lora_strength"],
+            "visible_change": cell["visible_change"]}
+
+
+def lora_notes(cell):
+    """기록 notes 에 더할 LoRA 메모 (LoRA 셀이 아니면 빈 dict)."""
+    opt = lora_option(cell)
+    if opt is None:
+        return {}
+    return {"lora_folder": opt["folder"], "lora_file": opt["file"], "lora_strength": opt["strength"]}
+
+
+def sweep_settings(cell, lora_sweep):
+    """훑기 설정 목록을 셀에 맞춰 확정한다. -> [(체크포인트 dict, 강도), ...] (같은 설정은 한 번만).
+
+    lora_sweep: [(체크포인트 {folder, file} 또는 None, 강도 또는 None), ...]. None 은 "셀의 지금 값을 쓴다".
+    셀이 LoRA 셀이 아니거나, 값이 틀리거나, 채워야 할 셀의 지금 값이 null 이면 LoraSweepError."""
+    if not cells_mod.is_lora_cell(cell):
+        raise LoraSweepError("cell %s is not an edit LoRA cell; --lora-strength / --lora-checkpoint only work "
+                             "with one LoRA cell" % cell["cell"])
+    if not lora_sweep:
+        raise LoraSweepError("the LoRA sweep is empty")
+    out = []
+    for ck, st in lora_sweep:
+        missing = []
+        if ck is None:
+            ck = cell.get("lora_checkpoint")   # 체크포인트를 안 주면 셀의 지금 체크포인트
+            if ck is None:
+                missing.append("lora_checkpoint")
+        if st is None:
+            st = cell.get("lora_strength")     # 강도를 안 주면 셀의 지금 강도
+            if st is None:
+                missing.append("lora_strength")
+        if missing:
+            raise LoraSweepError("cell %s has no %s yet; give it in the sweep (--lora-checkpoint / --lora-strength) "
+                                 "or set it with change_lora" % (cell["cell"], ", ".join(missing)),
+                                 error_key=LORA_NOT_SET_KEY, missing=missing)
+        problem = config.lora_checkpoint_problem(ck)
+        if problem is not None:
+            raise LoraSweepError("LoRA checkpoint %r: %s" % (ck, problem))
+        problem = config.lora_strength_problem(st)
+        if problem is not None:
+            raise LoraSweepError("LoRA strength %r: %s" % (st, problem))
+        setting = ({"folder": ck["folder"], "file": ck["file"]}, st)
+        if setting not in out:
+            out.append(setting)
+    return out
+
+
+def _sweep_cells(cell, settings):
+    """훑기 설정마다 셀의 사본을 만든다 (메모리에서만; cells.json 은 그대로). 사본 하나 = 조율 항목 하나."""
+    return [dict(cell, lora_checkpoint=dict(ck), lora_strength=st) for ck, st in settings]
+
+
+def _same_setting_done(doc, face_id, cell):
+    """같은 얼굴, 셀 버전, 두 프롬프트, LoRA 설정의 ok 조율 기록이 이미 있으면 True (훑기 다시 하기를 건너뜀)."""
+    want = lora_notes(cell)
+    for r in doc["records"]:
+        if (r["kind"] != TUNING or r["status"] != manifest.OK or r["face_id"] != face_id
+                or r["cell"] != cell["cell"] or r["cell_version"] != cell["version"]):
+            continue
+        same = True
+        for v in VIEWS:
+            vr = r["views"][v]
+            notes = vr.get("notes") or {}
+            if vr.get("edit_prompt") != cells_mod.prompt_for(cell, v):
+                same = False
+            elif any(notes.get(k) != want[k] for k in want):
+                same = False   # 체크포인트나 강도가 다르면 다른 조율 항목
+        if same:
+            return True
+    return False
+
+
+def _choose_cells(ctx, cell_ids, kind, sweep=None):
     """돌릴 셀(현재 버전 항목) 목록과 건너뛴 셀 목록.
 
     final: 고정된 셀만 (고른 셀 중 고정 전이 있으면 UnfrozenCellError).
@@ -210,9 +326,16 @@ def _choose_cells(ctx, cell_ids, kind):
         chosen = [c for c in chosen if not c["frozen"]]
     out = []
     for c in chosen:
+        missing = lora_missing(c)
         if ctx["methods"][c["method"]]["run_locally"] is False:
             # run_locally false = 이 컴퓨터에서 돌리지 않기로 한 방법. null(아직 안 잼)은 돌린다.
             skipped.append(_skip(None, c, SKIP_NOT_RUN_LOCALLY))
+        elif sweep is not None:
+            # 조율 훑기: 설정마다 셀 사본 하나 (셀에 비어 있는 값이 있어도 훑기 값으로 채웠다)
+            out.extend(_sweep_cells(c, sweep_settings(c, sweep)))
+        elif missing:
+            # LoRA 체크포인트나 강도가 아직 없다: 어떤 LoRA 를 쓸지 모르니 돌리지 않는다
+            skipped.append(_skip(None, c, SKIP_LORA_NOT_SET, missing=missing, error_key=LORA_NOT_SET_KEY))
         else:
             out.append(c)
     return out, skipped
@@ -260,12 +383,17 @@ def _plan(ctx, faces, chosen):
 
 # ---------------- 방법 실행기 (같은 프로세스 / worker) ----------------
 class StartFailed(Exception):
-    """방법을 준비하지 못했다. detail: 짧은 코드."""
+    """방법을 준비하지 못했다. detail: 짧은 코드.
 
-    def __init__(self, detail, message):
+    error_key / params: 준비 오류에 strings.json 키가 있으면 그 키와 값 (예: error.E_LORA_MISSING, {"file": ..}).
+    없으면 None / {}. 장면 기록의 notes 에 그대로 적어서 나중에 화면이 문장을 만들 수 있게 한다."""
+
+    def __init__(self, detail, message, error_key=None, params=None):
         super().__init__(message)
         self.detail = detail
         self.message = message
+        self.error_key = error_key
+        self.params = dict(params or {})
 
 
 class InProcessRunner:
@@ -286,7 +414,8 @@ class InProcessRunner:
         try:
             self.method.prepare()
         except Exception as e:
-            self.failed = StartFailed("prepare_failed", "%s: %s" % (type(e).__name__, str(e)[:300]))
+            self.failed = StartFailed("prepare_failed", "%s: %s" % (type(e).__name__, str(e)[:300]),
+                                      getattr(e, "error_key", None), getattr(e, "params", None))
             raise self.failed
 
     def generate(self, face_in, vc_id, vc, edit_prompt, seed):
@@ -304,12 +433,16 @@ class InProcessRunner:
 class WorkerRunner:
     """worker 프로세스에서 도는 방법. 작업 중 worker 가 끝나면 다음 짝 전에 다시 시작한다."""
 
-    def __init__(self, method_id, settings, config_dir, allow_fake, swap_reader, tmp_root, options):
+    def __init__(self, method_id, settings, config_dir, allow_fake, swap_reader, tmp_root, options, lora=None):
         from simulator import worker   # worker 를 쓰는 방법이 있을 때만 불러온다
         self.worker = worker
         self.method_id = method_id
+        self.lora = lora   # LoRA 셀이면 {folder, file, strength, visible_change}, 아니면 None
+        opts = dict(options or {})
+        if lora is not None:
+            opts["lora"] = lora   # 이 worker 는 이 LoRA 설정 하나만 쓴다
         self.client = worker.WorkerClient(method_id, settings, config_dir=config_dir, swap_reader=swap_reader,
-                                          allow_fake=allow_fake, tmp_root=tmp_root, **(options or {}))
+                                          allow_fake=allow_fake, tmp_root=tmp_root, **opts)
         self.starts = 0
         self.failed = None
 
@@ -325,7 +458,9 @@ class WorkerRunner:
             self.failed = StartFailed("swap_high", str(e))
             raise self.failed
         except self.worker.WorkerStartError as e:
-            self.failed = StartFailed("worker_start", str(e))
+            # strings 키(error_key)와 값(params)도 함께 넘긴다 (LoRA 준비 실패를 화면에 보여 줄 때 쓴다)
+            self.failed = StartFailed("worker_start", str(e), getattr(e, "error_key", None),
+                                      getattr(e, "params", None))
             raise self.failed
 
     def generate(self, face_in, vc_id, vc, edit_prompt, seed):
@@ -462,13 +597,17 @@ def _run_view(ctx, pair, runner, view, post_composite):
     whole_photo = bool(entry.get("whole_photo"))
     if whole_photo:
         seeds = seeds[:1]
+    extra_notes = lora_notes(cell)   # LoRA 셀이면 어떤 체크포인트를 어떤 강도로 썼는지
 
     def fields(seed, attempts, r=None, dc=None):
         r, dc = r or {}, dc or {}
+        notes = r.get("notes")
+        if extra_notes:
+            notes = dict(notes or {}, **extra_notes)
         return dict(edit_prompt=prompt, seed=seed, attempts=attempts,
                     change_inside_mean=dc.get("change_inside_mean"), drift_outside_mean=dc.get("drift_outside_mean"),
                     gen_seconds=r.get("gen_seconds"), peak_rss_mb=r.get("peak_rss_mb"),
-                    gpu_mem_peak_mb=r.get("gpu_mem_peak_mb"), notes=r.get("notes"))
+                    gpu_mem_peak_mb=r.get("gpu_mem_peak_mb"), notes=notes)
 
     def failed(reason, code, message, seed, attempts, r=None, dc=None):
         # detail 맨 앞에 장면 이름: 어느 장면이 실패했는지 보인다
@@ -479,7 +618,9 @@ def _run_view(ctx, pair, runner, view, post_composite):
     try:
         runner.ensure()
     except StartFailed as e:
-        return failed(REASON_ERROR, e.detail, e.message, None, 0)   # 아무것도 만들지 않았으니 시드 없음
+        # 아무것도 만들지 않았으니 시드 없음. strings 키가 있으면 notes 에 적는다
+        start_r = {"notes": {"error_key": e.error_key, "params": e.params}} if e.error_key else None
+        return failed(REASON_ERROR, e.detail, e.message, None, 0, start_r)
 
     # 부위 기하 (원래 크기, 그 장면의 부위와 W): 합성과 드리프트 검사에 쓴다
     geo = base.view_geometry(fi, vc, settings)
@@ -561,6 +702,10 @@ def record_lines(rec):
     """기록 하나를 콘솔 줄로: 첫 줄은 짝, 그다음 장면마다 한 줄 (상태, 시드, 시도 횟수, 드리프트)."""
     lines = ["%s %s %s v%d: %s%s" % (rec["kind"], rec["face_id"], rec["cell"], rec["cell_version"], rec["status"],
                                      "" if rec["reason"] is None else " (%s)" % rec["reason"])]
+    # LoRA 기록이면 어떤 설정이었는지 콘솔(주인용)에만 덧붙인다: 훑기 항목끼리 구별된다
+    ln = rec["views"][FRONT].get("notes") or {}
+    if ln.get("lora_file") is not None:
+        lines[0] += " [LoRA %s/%s, strength %s]" % (ln.get("lora_folder"), ln["lora_file"], ln.get("lora_strength"))
     for v in VIEWS:
         vr = rec["views"][v]
         st = manifest.view_status(rec, v)
@@ -574,8 +719,9 @@ def record_lines(rec):
 
 
 # ---------------- 실행 ----------------
-def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options, post_composite, log):
-    chosen, skipped = _choose_cells(ctx, cell_ids, kind)
+def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options, post_composite, log,
+             sweep=None):
+    chosen, skipped = _choose_cells(ctx, cell_ids, kind, sweep)
     pairs, sk = _plan(ctx, faces, chosen)
     skipped += sk
     root = ctx["root"]
@@ -597,30 +743,46 @@ def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options
                     skip_reason = SKIP_NOT_SUPPORTED   # 다시 해도 같다
                 else:
                     retried_failed += 1               # failed / error (멈춤, worker 종료 등) 만 다시 한다
+        elif sweep is not None and _same_setting_done(doc, p["face_id"], c):
+            # 조율 훑기만: 같은 설정의 ok 조율 기록이 이미 있으면 다시 만들지 않는다
+            skip_reason = SKIP_DONE
         if skip_reason is not None:
-            skipped.append(_skip(p["face_id"], c, skip_reason))
+            skipped.append(_skip(p["face_id"], c, skip_reason, **_sweep_extra(c, sweep)))
         else:
             todo.append(p)
+    # 훑기면 같은 셀 사본이 여럿이다: summary 의 cells 에는 한 번만 적는다
+    cell_list = list(dict.fromkeys((c["cell"], c["version"]) for c in chosen))
     summary = {"kind": kind, "faces": [f["id"] for f in faces],
-               "cells": [{"cell": c["cell"], "version": c["version"]} for c in chosen],
+               "cells": [{"cell": cid, "version": ver} for cid, ver in cell_list],
                "planned": len(pairs), "ran": 0, "ok": 0, "failed": 0, "retried_failed": retried_failed,
                "records": [], "skipped": skipped, "methods": {}}
-    # 방법별로 묶어서 돈다 (todo 는 이미 방법 순서로 정렬돼 있다)
+    # 방법별로 묶어서 돈다 (todo 는 이미 방법 순서로 정렬돼 있다).
+    # LoRA 방법은 (방법, 체크포인트, 강도) 마다 따로 묶는다: 묶음 하나 = worker 하나.
     groups = {}
     for p in todo:
-        groups.setdefault(p["cell"]["method"], []).append(p)
+        opt = lora_option(p["cell"])
+        key = (p["cell"]["method"],) if opt is None else \
+            (p["cell"]["method"], opt["folder"], opt["file"], opt["strength"], opt["visible_change"])
+        groups.setdefault(key, []).append(p)
     tmp_root = paths.data_root(root) / ".worker_tmp"
-    for mid, group in groups.items():
+    for key, group in groups.items():
+        mid = key[0]
         entry = ctx["methods"][mid]
+        lora = lora_option(group[0]["cell"])
         hook = post_composite if post_composite is not None else _default_post_composite(entry)
         if entry["process"] == "in_process":
-            runner = InProcessRunner(mid, entry, ctx["settings"], allow_fake)
+            # 같은 프로세스 방법은 LoRA 설정을 방법 항목의 "lora" 로 받는다 (worker 와 같은 모양)
+            runner = InProcessRunner(mid, entry if lora is None else dict(entry, lora=lora), ctx["settings"],
+                                     allow_fake)
         else:
             tmp_root.mkdir(parents=True, exist_ok=True)
             runner = WorkerRunner(mid, ctx["settings"], ctx["config_dir"], allow_fake, swap_reader, tmp_root,
-                                  worker_options)
-        info = {"process": entry["process"], "pairs": len(group), "starts": 0, "ok": 0, "failed": 0}
-        summary["methods"][mid] = info
+                                  worker_options, lora=lora)
+        # 같은 방법의 묶음이 여럿이면 (LoRA 설정이 여럿) 숫자를 더한다
+        info = summary["methods"].setdefault(mid, {"process": entry["process"], "pairs": 0, "starts": 0, "ok": 0,
+                                                   "failed": 0})
+        info["pairs"] += len(group)
+        starts_before = info["starts"]
         try:
             for p in group:
                 rec = _run_pair(ctx, p, runner, kind, doc, hook)
@@ -638,14 +800,19 @@ def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options
                     for line in record_lines(rec):
                         log(line)
         finally:
-            info["starts"] = runner.starts
-            runner.close()
+            info["starts"] = starts_before + runner.starts
+            runner.close()   # 다음 묶음(다른 LoRA 설정)으로 가기 전에 이 worker 를 닫는다
     if tmp_root.is_dir():
         try:
             tmp_root.rmdir()
         except OSError:
             pass
     return summary
+
+
+def _sweep_extra(cell, sweep):
+    """훑기의 건너뛴 항목에 어떤 설정이었는지 더한다 (콘솔과 summary 용; 기록에는 들어가지 않는다)."""
+    return {"lora": lora_notes(cell)} if sweep is not None else {}
 
 
 def run_batch(cell_ids=None, *, root=None, config_dir=None, cells_path=None, registry_doc=None,
@@ -672,19 +839,35 @@ def run_batch(cell_ids=None, *, root=None, config_dir=None, cells_path=None, reg
 
 def run_tune(cell_ids=None, *, root=None, config_dir=None, cells_path=None, registry_doc=None,
              registry_path=None, methods=None, allow_fake=False, swap_reader=None, worker_options=None,
-             post_composite=None, strings=None, font_path=None, log=None):
+             post_composite=None, strings=None, font_path=None, log=None, lora_sweep=None):
     """조율 실행: 조율 얼굴(설정 tuning_face) 하나 x 고정 전, 버리지 않은 셀 (현재 버전), 두 장면.
 
     cell_ids: None 이면 고정 전이고 버리지 않은 모든 셀, 아니면 그 셀들 (고정된 셀이 있으면 FrozenCellError,
               버린 셀이 있으면 DroppedCellError). 조율 얼굴에 맞지 않는 셀은 건너뛴다 (skipped 에 fit 상태).
     돌릴 때마다 kind "tuning" 기록을 새로 더한다 (옛 조율 기록은 그대로). 인자는 run_batch 와 같다.
-    -> summary dict (run_batch 와 같은 모양) + "tuning_face"
+    lora_sweep: 조율 훑기 [(체크포인트 {folder, file} 또는 None, 강도 또는 None), ...] (이야기 35).
+        cell_ids 에 LoRA 셀이 딱 하나 있어야 한다 (아니면 LoraSweepError, 아무것도 만들지 않음).
+        None 값은 셀의 지금 값으로 채운다 (그 값이 null 이면 LoraSweepError, error.E_LORA_NOT_SET).
+        설정마다 조율 기록 하나 (두 장면). 같은 설정, 같은 프롬프트의 ok 조율 기록이 있으면 skipped "done".
+        훑기는 cells.json 을 바꾸지 않는다.
+    -> summary dict (run_batch 와 같은 모양) + "tuning_face" (+ 훑기면 "lora_sweep": [{lora_folder, lora_file,
+       lora_strength}, ...] 확정된 설정 순서대로)
     """
+    if lora_sweep is not None:
+        ids = list(dict.fromkeys(cell_ids or []))
+        if len(ids) != 1:
+            raise LoraSweepError("--lora-strength / --lora-checkpoint need exactly one named LoRA cell (got %d)"
+                                 % len(ids))
+        lora_sweep = list(lora_sweep)
     ctx = _setup(config_dir, cells_path, registry_doc, registry_path, methods, strings, font_path, root)
     tuning_face = ctx["settings"]["tuning_face"]
     faces = [f for f in registry.approved_rated_faces(ctx["registry"]) if f["id"] == tuning_face]
     if not faces:
         raise NoTuningFaceError(tuning_face)
-    summary = _execute(ctx, TUNING, faces, cell_ids, allow_fake, swap_reader, worker_options, post_composite, log)
+    summary = _execute(ctx, TUNING, faces, cell_ids, allow_fake, swap_reader, worker_options, post_composite, log,
+                       sweep=lora_sweep)
     summary["tuning_face"] = tuning_face
+    if lora_sweep is not None:
+        cell = cells_mod.current_cells(ctx["cells"])[cell_ids[0]]
+        summary["lora_sweep"] = [lora_notes(c) for c in _sweep_cells(cell, sweep_settings(cell, lora_sweep))]
     return summary

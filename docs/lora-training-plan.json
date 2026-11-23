@@ -19,7 +19,8 @@
     "sim/simulator/backend.py and sim/simulator/commands.py currently carry uncommitted chat-agent v1 changes. T9 (commands.py) and T10 (backend.py) edit them additively and must not revert or reformat those changes. Chat-agent units T16-T19 do not list either file.",
     "Pipeline-check gate: no unit runs Colab. The notebook (T5) refuses a full config until the owner sets PIPELINE_CHECK_REVIEWED, and the training record (T4) refuses a full run entry before a pipeline-check entry marked reviewed. The real Colab runs, registering real LoRAs, tuning, freezing and the final round are the owner's steps after T11.",
     "No unit makes a paid call, subscribes to anything or edits SPEND.md (story 23 is an owner step, listed in the T11 report). Units T1 and T3 may read public web pages (Black Forest Labs' klein LoRA guide, ai-toolkit's repo, the klein-base model cards and the Hugging Face API for revisions) but never download weights.",
-    "Every value a worker cannot confirm from its source stays marked UNVERIFIED in the committed file, with the URL it should be checked at."
+    "Every value a worker cannot confirm from its source stays marked UNVERIFIED in the committed file, with the URL it should be checked at.",
+    "OWNER APPROVED 2026-11-23 (in chat, 'Yes, approve both'): T8 may also make two setup-only test edits, no assertion changed: sim/tests/test_lora_cells.py setup drops the copied cells.json's FLUX2K9L cells before adding its fictional P-01.FLUX2K9L; sim/tests/test_config_v2.py test_old_format_cells_still_load (lines ~206-213) gives LoRA cells a fictional checkpoint and strength 1.0 before freezing every cell."
   ],
   "parallelReasons": {
     "T1 | T6": "T1 adds sim/lora_config.json, lora_config.py and strings keys; T6 edits config.py and cells.py only; neither's tests need the other's code.",
@@ -62,14 +63,26 @@
         "sim/data/, sim/models/ (no reads of real images or weights)"
       ],
       "dependsOn": [],
-      "parallelWith": ["T6"],
+      "parallelWith": [
+        "T6"
+      ],
       "adrs": [
         "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
         "docs/adr/0007-ai-methods-edit-whole-photo.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Config/loader/tests/strings checked on all 6 rules; ~60 adversarial invalid configs rejected with LoraConfigError; strings.json additions-only; pinned HF revisions and ai-toolkit commit spot-checked; 821 OK (skipped=3)",
+      "nits": [
+        "HEX40 used with .match accepts trailing newline (use fullmatch)",
+        "Infinity accepted for learning_rate (add isfinite)",
+        "missing config file raises FileNotFoundError, like config._read_json",
+        "steps 2000 marked verified though chosen from 1000-1750 peak range",
+        "summary.not_frozen duplicates practice.not_frozen text",
+        "error.E_LORA_* have placeholders {file},{expected},{vc}; raisers must pass them or raw {file} shows",
+        "procedure-word check is substring-based"
+      ]
     },
     {
       "id": "T2",
@@ -106,14 +119,29 @@
         "sim/strings.json",
         "sim/data/ (tests never touch the real data root; the worker does not run pack on real images)"
       ],
-      "dependsOn": ["T1"],
-      "parallelWith": ["T3", "T4"],
+      "dependsOn": [
+        "T1"
+      ],
+      "parallelWith": [
+        "T3",
+        "T4"
+      ],
       "adrs": [
         "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "All AC-1.1..1.7 checked with own synthetic faces: byte-compared control/target, captions, manifest hashes, 4+1 configs diff only in allowed fields, failure paths leave nothing (incl. faked write errors), registry ids refused; ai-toolkit JSON+${VAR} loading confirmed at pinned commit; 836 OK",
+      "nits": [
+        "memory use on real-size images not noted UNVERIFIED in docstring; 1024 res may OOM on 24 GB GPU",
+        "pack reads sim/face_registry.json ids only for the guard (spec wording says it cannot read the registry)",
+        "doubled wording: pack refused: refused:",
+        "non-PackError failures in main show a traceback",
+        "no-revision-key item labelled UNVERIFIED though verified; T5 must download at pinned revision and repoint name_or_path",
+        "${LORA_PACK_DIR} substituted into raw JSON: backslash/quote in path breaks parsing",
+        "list entry file ../x.png could read outside faces folder (owner-committed list)"
+      ]
     },
     {
       "id": "T3",
@@ -147,14 +175,27 @@
         "sim/models/ (read nothing, write nothing)",
         "sim/strings.json"
       ],
-      "dependsOn": ["T1"],
-      "parallelWith": ["T2", "T4"],
+      "dependsOn": [
+        "T1"
+      ],
+      "parallelWith": [
+        "T2",
+        "T4"
+      ],
       "adrs": [
         "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "AC-3.1/3.2/3.4 checked with adversarial temp registers (path escapes, data: URIs, missing fields, size/hash mismatch); committed register diff additions-only, revisions equal lora_config; add/check refusals and atomic write verified; licences confirmed on live model cards; 864 OK",
+      "nits": [
+        "symlinked checkpoints/folders are followed: require_lora can return a path outside models root (content still hash-checked)",
+        "_NAME_RE uses $ so a trailing newline passes",
+        "image-data check is heuristic; unknown extra keys allowed",
+        "check_lora trusts a pre-validated register (T7 must pass load_lora_register result)",
+        "9B licence (FLUX Non-Commercial v2.1) lists biometric processing as prohibited: owner to read (story 24)"
+      ]
     },
     {
       "id": "T4",
@@ -185,11 +226,24 @@
         "sim/lora_config.json",
         "sim/strings.json"
       ],
-      "dependsOn": ["T1"],
-      "parallelWith": ["T2", "T3"],
-      "adrs": ["docs/adr/0008-klein-9b-edit-lora-on-colab.md"],
+      "dependsOn": [
+        "T1"
+      ],
+      "parallelWith": [
+        "T2",
+        "T3"
+      ],
+      "adrs": [
+        "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
+      ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "AC-3.3/3.4, pipeline-check gate, retrain limit and all refusals checked with ~100 adversarial cases on temp copies; re-checked after owner decision that units are Colab balance left (used = before - after, after > before refused); 888 OK",
+      "nits": [
+        "module docstring usage example still shows --units-before 12.5 --units-after 20.1 (now refused)",
+        "image-extension check is a substring test anywhere in any string",
+        "owner decision 2026-11-23: units are the Colab balance left (plan said after - before)"
+      ]
     },
     {
       "id": "T5",
@@ -222,14 +276,28 @@
         "sim/simulator/",
         "sim/strings.json"
       ],
-      "dependsOn": ["T1", "T2"],
-      "parallelWith": ["T7"],
+      "dependsOn": [
+        "T1",
+        "T2"
+      ],
+      "parallelWith": [
+        "T7"
+      ],
       "adrs": [
         "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "All 22 cells read; real cell code run end to end with stubs (gate, token isolation from subprocess, run config, summary); printed Mac commands accepted by real lora_register/lora_runs CLIs; ai-toolkit claims confirmed at pinned commit; re-checked after fix: stale-state gate hole closed (gate derived from prepared run config), sources named, secret lookup wrapped; 960 OK",
+      "nits": [
+        "summary file named run-summary.json (matches T3 DEFAULT_RUN_SUMMARY) instead of plan text run_summary.json",
+        "text encoder (Qwen3-4B/8B) and VAE (ai-toolkit/flux2_vae) are downloaded unpinned by ai-toolkit (lora_config has no pins for them)",
+        "README torch 2.13 cu130 install not done; Colab torch used (UNVERIFIED)",
+        "flux2_te_filename attribute name is confusing but correct",
+        "gate trusts the run config file's config.name: a hand-edited file could pass (compare steps to close)",
+        "train_gate_problem does not catch TypeError from a non-string name (raw traceback, still stops)"
+      ]
     },
     {
       "id": "T6",
@@ -262,14 +330,23 @@
         "sim/strings.json"
       ],
       "dependsOn": [],
-      "parallelWith": ["T1"],
+      "parallelWith": [
+        "T1"
+      ],
       "adrs": [
         "docs/adr/0001-one-question-yes-no-rating.md",
         "docs/adr/0007-ai-methods-edit-whole-photo.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Method rules (7 shared keys, base_method checks) and cell rules (checkpoint shape, strength positive finite, frozen non-null, forbidden on non-LoRA) checked with adversarial temp configs; freeze/LoraNotSetError, change_lora in-place vs version n+1 byte-identical old entry; diff additive; committed configs unchanged; 960 OK",
+      "nits": [
+        "_plain_name accepts NUL characters in folder/file",
+        "guidance int 1 vs base 1.0 accepted as equal",
+        "change_prompt uses shallow dict(entry) copy on frozen cell (shares lora_checkpoint dict until save)",
+        "is_lora_cell detects by field presence, relying on validation"
+      ]
     },
     {
       "id": "T7",
@@ -307,14 +384,29 @@
         "sim/models/ (no model load)",
         "sim/strings.json"
       ],
-      "dependsOn": ["T3", "T6"],
-      "parallelWith": ["T5"],
+      "dependsOn": [
+        "T3",
+        "T6"
+      ],
+      "parallelWith": [
+        "T5"
+      ],
       "adrs": [
         "docs/adr/0007-ai-methods-edit-whole-photo.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "mflux 0.24.0 lora_paths/lora_scales confirmed in source; absolute path + strength passed, 9B MemorySaver sequence identical to base; real worker subprocess gives prepare_failed with right error_key/params for not-registered/wrong base/wrong change/missing/hash; no path runs a LoRA method without its LoRA; imports clean; 983 OK",
+      "nits": [
+        "_parse_lora treats a dangling flag as no LoRA (fails closed)",
+        "LoRA flags to a non-LoRA method are ignored",
+        "entry base_method can override class base_method_id",
+        "unreadable register reported as E_LORA_NOT_REGISTERED",
+        "extra keys in entry lora dropped silently",
+        "hash checked once at prepare, not on 9B low-RAM reload",
+        "bake_lora=True on 4-bit weights UNVERIFIED (owner pipeline check)"
+      ]
     },
     {
       "id": "T8",
@@ -358,7 +450,12 @@
         "sim/strings.json",
         "sim/data/, sim/models/"
       ],
-      "dependsOn": ["T1", "T3", "T6", "T7"],
+      "dependsOn": [
+        "T1",
+        "T3",
+        "T6",
+        "T7"
+      ],
       "parallelWith": [],
       "adrs": [
         "docs/adr/0001-one-question-yes-no-rating.md",
@@ -374,7 +471,14 @@
         "sim/tests/test_runner.py:273 28 -> 32",
         "sim/tests/test_summary_ratings.py:489 28 -> 32"
       ],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Committed LoRA methods equal base except allowed keys; 4 LoRA cells with caption prompts; batch/tune skip null settings (lora_not_set), story 41/32, one worker per setting incl. real WorkerClient subprocess with LoRA flags; resume, seeds, summary unchanged; only pinned + owner-approved test lines changed; 999 OK",
+      "nits": [
+        "runner._execute inner variable key shadows outer loop key",
+        "commands.py prints lora_not_set skip without missing field names (T9 could add)",
+        "ADR 0008 says four new methods (spec: two methods, four cells)",
+        "owner approved 2026-11-23 two extra setup-only test edits (test_lora_cells.py setUp, test_config_v2 old-format test)"
+      ]
     },
     {
       "id": "T9",
@@ -407,14 +511,29 @@
         "sim/strings.json",
         "the uncommitted chat-agent parts of commands.py (serve, env handling): do not revert or reformat"
       ],
-      "dependsOn": ["T8"],
-      "parallelWith": ["T10"],
+      "dependsOn": [
+        "T8"
+      ],
+      "parallelWith": [
+        "T10"
+      ],
       "adrs": [
         "docs/adr/0001-one-question-yes-no-rating.md",
         "docs/adr/0008-klein-9b-edit-lora-on-colab.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Sweep refusals (no/two/non-LoRA/frozen/dropped cell, bad values, null current) exit 2 with nothing written; AC-2.8 four items both views with setting in notes; same per-view seeds; done-skip only for sweeps (plain tune unchanged, orchestrator decision); unregistered checkpoint fails per item; setting only in views.*.notes; 1014 OK; reopened after T11 e2e found freeze crash on null LoRA cell: cmd_freeze now refuses before the prompt with exit 2 and error.E_LORA_NOT_SET, safety net around cells.freeze, confirmation shows checkpoint+strength (story 38); 1036 OK",
+      "nits": [
+        "plain tune (no sweep) still always appends; done-skip applies to sweeps only (orchestrator decision, kept existing semantics)",
+        "sweep lines print after per-record lines",
+        "not-fit skips in a sweep lack the lora setting",
+        "sweep_settings computed twice",
+        "sweep done-skip also matches an earlier plain tune record with same setting",
+        "Sweep is not a GLOSSARY term",
+        "no test for the safety-net LoraNotSetError branch in cmd_freeze",
+        "refusal says 'set them with change_lora first' (a Python API, like change_prompt; no CLI command)"
+      ]
     },
     {
       "id": "T10",
@@ -454,14 +573,28 @@
         "web/src/ (simulator tab and chat agent unchanged)",
         "the uncommitted chat-agent parts of backend.py: do not revert or reformat"
       ],
-      "dependsOn": ["T1", "T8"],
-      "parallelWith": ["T9"],
+      "dependsOn": [
+        "T1",
+        "T8"
+      ],
+      "parallelWith": [
+        "T9"
+      ],
       "adrs": [
         "docs/adr/0001-one-question-yes-no-rating.md",
         "docs/adr/0011-placeholder-illustrations.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Real backend review endpoints (items, tuning, ratings, images) leak no LoRA setting/method/error params for LoRA records; comparison block 8 rows correct, chosen mirrors vc_out, pick_chosen and rest of summarize() equal HEAD; HTML-injection safe; screenshots checked; re-checked after fix: no record ids in tuning entries, newest frozen by max(version), dropped skipped; 1032 OK",
+      "nits": [
+        "/api/review/summary is reachable during a round (pre-existing); unrated tuning settings listed without ids",
+        "old frozen version hides a newer unfrozen version in the comparison row",
+        "var setting declared twice in addComparisonRow",
+        "error.E_LORA_* keys not in viewer KEYS list, so the new errorText params path cannot show them yet",
+        "summary screenshot cropped at the bottom",
+        "viewer comments in English because static tests forbid Hangul in sim/viewer"
+      ]
     },
     {
       "id": "T11",
@@ -494,7 +627,13 @@
         "sim/*.json committed configs",
         "web/src/"
       ],
-      "dependsOn": ["T2", "T4", "T5", "T9", "T10"],
+      "dependsOn": [
+        "T2",
+        "T4",
+        "T5",
+        "T9",
+        "T10"
+      ],
       "parallelWith": [],
       "adrs": [
         "docs/adr/0001-one-question-yes-no-rating.md",
@@ -504,7 +643,16 @@
         "docs/adr/0011-placeholder-illustrations.md"
       ],
       "existingTestChanges": [],
-      "status": "pending"
+      "status": "pass",
+      "critic": "Second pass after FAIL: e2e 45/45 on temp root re-run by critic with nothing written outside; story 46 check-ignore samples; all 49 stories mapped, 14 rows spot-checked, owner/manual not overclaimed; every new COMMANDS.md command run on scratch copies; new merge step for the live sim/data/config tested (adds 2 methods + 4 cells, refuses reruns/mismatch); 1036 OK",
+      "nits": [
+        "FAIL 1 (fixed): owner steps failed on live sim/data/config, which lacked LoRA methods/cells; merge step added",
+        "merge script does two separate atomic writes (methods then cells)",
+        "merge refusal on validation failure shows a traceback ending in ConfigError",
+        "merge script uses private measure._atomic_write_text",
+        "pack CLI cannot point at another training list; worker cannot point at another register"
+      ]
     }
-  ]
+  ],
+  "completed": "2026-11-23"
 }

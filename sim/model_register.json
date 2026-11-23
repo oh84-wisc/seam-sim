@@ -574,5 +574,33 @@
         }
       ]
     }
-  }
+  },
+  "colab_only": {
+    "_note": "Models used only on Google Colab to train edit LoRAs (ADR 0008); never downloaded to the Mac, so files stays empty. revision equals sim/lora_config.json base_revision. License readings are not legal advice.",
+    "flux2-klein-base-4b": {
+      "name": "FLUX.2 klein base 4B",
+      "repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B",
+      "publisher": "Black Forest Labs",
+      "revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "license": "Apache-2.0",
+      "license_note": "Read 2026-11-23 on the model card (metadata apache-2.0, License section) and in LICENSE.md ('Apache License, Version 2.0, January 2004') at https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B/blob/main/LICENSE.md (main branch, not checked at the pinned revision). The card lists out-of-scope uses (e.g. harming minors, deceptive content, fully automated high-risk decisions); it does not mention medical use. Not gated. UNVERIFIED legal reading.",
+      "status": "colab_only",
+      "retrieved": "2026-11-23",
+      "files": []
+    },
+    "flux2-klein-base-9b": {
+      "name": "FLUX.2 klein base 9B",
+      "repo": "black-forest-labs/FLUX.2-klein-base-9B",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B",
+      "publisher": "Black Forest Labs",
+      "revision": "8e4154e4c94c6eb08644d0761d404e1c28d325c2",
+      "license": "FLUX Non-Commercial License v2.1",
+      "license_note": "Read 2026-11-23: the model card names the FLUX Non-Commercial License; LICENSE.md at https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B/blob/main/LICENSE.md (main branch, not checked at the pinned revision) is titled 'FLUX Non-Commercial License v2.1'. Section 4(a) forbids commercial or production use and lists biometric processing among prohibited uses; the license does not mention medical use. Whether this course demo's face-region use counts as biometric processing is UNVERIFIED; the owner reads the license (story 24). The repo is gated: the owner accepts its terms on Hugging Face before Colab downloads it. UNVERIFIED legal reading.",
+      "status": "colab_only",
+      "retrieved": "2026-11-23",
+      "files": []
+    }
+  },
+  "edit_loras": {}
 }

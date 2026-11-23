@@ -220,6 +220,12 @@ td.num { text-align: right; }
 .state-pass { color: var(--ok); font-weight: 700; }
 .state-fail { color: var(--error); font-weight: 700; }
 .state-incomplete { color: var(--warn); }
+/* P-01 / P-03 comparison: frozen LoRA setting under the method name, tuning results row */
+.state-not-frozen { color: var(--muted); font-style: italic; }
+.lora-setting { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+tr.tuning-sub td { background: var(--bg); font-size: 13px; }
+.tuning-sub-title { font-weight: 700; margin-bottom: 4px; }
+.tuning-sub-list li { margin: 2px 0; word-break: break-all; }
 h2 { font-size: 16px; margin: 18px 0 6px; }
 .pass-line { color: var(--muted); font-size: 13px; }
 ul.plain { margin: 4px 0; padding-left: 20px; }

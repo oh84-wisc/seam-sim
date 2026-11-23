@@ -133,7 +133,7 @@ class RealConfigTest(unittest.TestCase):
     def test_ai_methods_edit_whole_photo_and_a_does_not(self):
         ms = config.load_methods()
         on = sorted(mid for mid, m in ms.items() if m.get("whole_photo"))
-        self.assertEqual(on, ["FLUX2K4", "FLUX2K9", "FLUX3K", "QWEN21"])
+        self.assertEqual(on, ["FLUX2K4", "FLUX2K4L", "FLUX2K9", "FLUX2K9L", "FLUX3K", "QWEN21"])
         self.assertFalse(ms["A"].get("whole_photo", False))
         self.assertIs(ms["QWEN21"]["native_mask"], False)   # Qwen 에 마스크를 주지 않는다
 

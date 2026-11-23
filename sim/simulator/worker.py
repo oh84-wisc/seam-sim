@@ -10,7 +10,8 @@
 
 JSON-lines 프로토콜 (한 줄에 JSON 하나, stdout 은 프로토콜 전용; 라이브러리 출력은 stderr 로 간다):
   worker -> 클라이언트 (시작):  {"type": "ready", "method_id", "pid", "prepare_seconds", "info": {...}}
-                       또는:  {"type": "prepare_failed", "method_id", "error_type", "message"} (그 뒤 종료 코드 2)
+                       또는:  {"type": "prepare_failed", "method_id", "error_type", "message",
+                               "error_key": strings.json 키|null, "params": {...}} (그 뒤 종료 코드 2)
   클라이언트 -> worker:        {"type": "generate", "job_id", "image_path" (.npy, HxWx3 uint8),
                                "landmarks": [[x, y], ...], "view": "front"|"profile",
                                "visible_change_id", "visible_change": {...},
@@ -24,6 +25,8 @@ JSON-lines 프로토콜 (한 줄에 JSON 하나, stdout 은 프로토콜 전용;
 이미지는 JSON 안에 넣지 않고 임시 .npy 파일 경로로 주고받는다 (무손실, 빠름).
 
 실행: python -m simulator.worker <방법 id> [--config-dir 폴더] [--allow-fake]  (cwd = sim/)
+     LoRA 방법이면: [--lora-folder 폴더 --lora-file 파일 --lora-strength 강도 --lora-change P-01]
+     (네 개를 모두 준다. worker 는 이 값을 방법 항목의 entry["lora"] 로 넣고 prepare 한다.)
 """
 import json
 import os
@@ -73,13 +76,34 @@ class SwapTooHigh(WorkerError):
 
 
 class WorkerStartError(WorkerError):
-    """worker 가 ready 를 보내지 못했다. reason: "prepare_failed" | "worker_exit" | "timeout"."""
+    """worker 가 ready 를 보내지 못했다. reason: "prepare_failed" | "worker_exit" | "timeout".
 
-    def __init__(self, reason, message, exit_code=None):
+    error_key / params: prepare 오류가 strings.json 키를 가지고 있으면 그 키와 값 (예: error.E_LORA_MISSING,
+    {"file": ...}). 화면은 이 값으로 문장을 만든다. 없으면 None / {}.
+    """
+
+    def __init__(self, reason, message, exit_code=None, error_key=None, params=None):
         super().__init__("%s: %s" % (reason, message))
         self.reason = reason
         self.message = message
         self.exit_code = exit_code
+        self.error_key = error_key
+        self.params = dict(params or {})
+
+
+# worker 명령줄의 LoRA 옵션 이름 <-> entry["lora"] 의 키
+LORA_FLAGS = (("--lora-folder", "folder"), ("--lora-file", "file"), ("--lora-strength", "strength"),
+              ("--lora-change", "visible_change"))
+
+
+def check_lora_option(lora):
+    """WorkerClient 의 lora 옵션 확인 -> 같은 dict (복사본). None 이면 None. 키가 빠졌으면 WorkerError."""
+    if lora is None:
+        return None
+    keys = [k for _, k in LORA_FLAGS]
+    if not isinstance(lora, dict) or any(lora.get(k) is None for k in keys):
+        raise WorkerError("lora option must be a dict with %s" % keys)
+    return {k: lora[k] for k in keys}
 
 
 def default_job_timeout_s(settings):
@@ -100,6 +124,7 @@ class WorkerClient:
     """방법 하나를 위한 worker 프로세스 하나를 시작하고, 작업을 보내고, 닫는다.
 
     c = WorkerClient("B2", settings)       # settings = config.load_settings()
+    (LoRA 방법: WorkerClient("FLUX2K9L", settings, lora={"folder", "file", "strength", "visible_change"}))
     ready = c.start()                      # swap 검사 -> 프로세스 시작 -> prepare 끝날 때까지 기다림
     r = c.generate(face_input, "P-03", vc, edit_prompt, seed)
     c.close()
@@ -107,8 +132,9 @@ class WorkerClient:
 
     def __init__(self, method_id, settings, config_dir=None, swap_reader=None, allow_fake=False,
                  start_timeout_s=DEFAULT_START_TIMEOUT_S, job_timeout_s=None, stderr_path=None,
-                 python=None, tmp_root=None):
+                 python=None, tmp_root=None, lora=None):
         self.method_id = method_id
+        self.lora = check_lora_option(lora)   # LoRA 방법이면 {folder, file, strength, visible_change}, 아니면 None
         self.settings = settings
         self.config_dir = Path(config_dir) if config_dir is not None else SIM_DIR
         self.swap_reader = swap_reader or read_swap_used_mb   # 테스트는 가짜 읽기 함수를 넣는다
@@ -129,6 +155,10 @@ class WorkerClient:
         cmd = [self.python, "-m", "simulator.worker", self.method_id, "--config-dir", str(self.config_dir)]
         if self.allow_fake:
             cmd.append("--allow-fake")
+        if self.lora is not None:
+            # LoRA 설정은 명령줄로 넘긴다 (worker 가 entry["lora"] 로 넣는다)
+            for flag, key in LORA_FLAGS:
+                cmd += [flag, str(self.lora[key])]
         return cmd
 
     def environment(self):
@@ -171,7 +201,12 @@ class WorkerClient:
                 reason, text = "error", "unexpected message %r" % msg.get("type")
             code = self._kill()
             self._cleanup()
-            raise WorkerStartError(reason, text, code)
+            # prepare 오류의 strings.json 키와 값도 넘긴다 (화면에 {file} 같은 빈칸이 그대로 나오지 않게)
+            failed = isinstance(msg, dict) and msg.get("type") == "prepare_failed"
+            raise WorkerStartError(reason, text, code,
+                                   error_key=msg.get("error_key") if failed else None,
+                                   params=msg.get("params") if failed and isinstance(msg.get("params"), dict)
+                                   else None)
         self.ready = msg
         return msg
 
@@ -336,14 +371,33 @@ def peak_rss_mb():
     return r / (1024 * 1024) if sys.platform == "darwin" else r / 1024
 
 
+USAGE = ("usage: python -m simulator.worker <method id> [--config-dir DIR] [--allow-fake] "
+         "[--lora-folder F --lora-file X --lora-strength S --lora-change VC]")
+
+
 def _parse_args(argv):
     if not argv:
-        raise SystemExit("usage: python -m simulator.worker <method id> [--config-dir DIR] [--allow-fake]")
+        raise SystemExit(USAGE)
     method_id = argv[0]
     config_dir = None
     if "--config-dir" in argv:
         config_dir = argv[argv.index("--config-dir") + 1]
     return method_id, config_dir, "--allow-fake" in argv
+
+
+def _parse_lora(argv):
+    """명령줄의 LoRA 옵션 -> {folder, file, strength(float), visible_change} 또는 None (하나도 없을 때)."""
+    given = {key: argv[argv.index(flag) + 1] for flag, key in LORA_FLAGS
+             if flag in argv and argv.index(flag) + 1 < len(argv)}
+    if not given:
+        return None
+    if len(given) != len(LORA_FLAGS):
+        raise ValueError("LoRA options must be given together: %s" % [f for f, _ in LORA_FLAGS])
+    try:
+        given["strength"] = float(given["strength"])
+    except ValueError as e:
+        raise ValueError("--lora-strength must be a number, got %r" % given["strength"]) from e
+    return given
 
 
 def worker_main(argv=None):
@@ -373,13 +427,21 @@ def worker_main(argv=None):
     try:
         settings = config.load_settings(config.config_path("settings", config_dir))
         methods = config.load_methods(config.config_path("methods", config_dir))
+        lora = _parse_lora(argv)
+        if lora is not None and method_id in methods:
+            # LoRA 설정을 방법 항목에 넣는다 (원래 dict 는 바꾸지 않고 복사본에 넣는다)
+            methods = dict(methods)
+            methods[method_id] = dict(methods[method_id], lora=lora)
         method = base.find_method(methods, method_id, settings, allow_fake=allow_fake)
         t0 = time.perf_counter()
         info = method.prepare() or {}
         prepare_s = time.perf_counter() - t0
     except Exception as e:
+        # 오류가 strings.json 키(error_key)와 값(params)을 가지고 있으면 함께 보낸다
+        params = getattr(e, "params", None)
         send({"type": "prepare_failed", "method_id": method_id, "error_type": type(e).__name__,
-              "message": str(e)[:500]})
+              "message": str(e)[:500], "error_key": getattr(e, "error_key", None),
+              "params": params if isinstance(params, dict) else {}})
         return 2
     send({"type": "ready", "method_id": method_id, "pid": os.getpid(), "prepare_seconds": prepare_s,
           "info": info})

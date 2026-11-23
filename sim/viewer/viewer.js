@@ -45,6 +45,7 @@ var KEYS = [
   "summary.chosen_method", "summary.no_chosen_method", "summary.not_proven_treatments",
   "summary.faces_format", "summary.pass_line_all", "summary.tuning_face",
   "summary.tuning_face_note", "summary.empty", "treatment.trial_badge",
+  "summary.lora_comparison", "summary.not_frozen", "status.ok", "status.failed",
   "error.E_NETWORK", "error.E_BAD_REQUEST", "error.E_REVIEW_MODE_OFF"
 ];
 
@@ -107,10 +108,12 @@ function showMessage(text, isError) {
   show(box, true);
 }
 
-// Turn a backend error body {"error": "error.E_..."} into text.
+// Turn a backend error body {"error": "error.E_...", "params": {...}} into text.
+// Some keys have {name} slots (for example {file}); fill them from params when given.
 function errorText(body, fallbackKey) {
   if (body && typeof body.error === "string" && STR[body.error] !== undefined) {
-    return t(body.error);
+    var params = (body.params && typeof body.params === "object") ? body.params : null;
+    return t(body.error, params);
   }
   return t(fallbackKey);
 }
@@ -729,6 +732,105 @@ function addCell(row, text, className) {
   return td;
 }
 
+// LoRA setting as plain data: "folder/file" and the strength number (no words, so no strings key).
+function loraSettingText(folder, file, strength) {
+  var parts = [];
+  if (folder || file) {
+    parts.push((folder || "-") + "/" + (file || "-"));
+  }
+  if (strength !== null && strength !== undefined) {
+    parts.push(String(strength));
+  }
+  return parts.join(" \u00b7 ");
+}
+
+// One row of the P-01 / P-03 comparison, plus a second row with the tuning results
+// when the cell missed the freeze (story 45).
+function addComparisonRow(body, r, vcs, fmt, notFrozenKey) {
+  var tr = document.createElement("tr");
+  var vcEntry = vcs[r.visible_change];
+  addCell(tr, vcEntry ? t(vcEntry.name_key) : t(r.change_key || r.visible_change));
+
+  // Method name; a frozen LoRA cell also shows its frozen checkpoint and strength.
+  var methodTd = addCell(tr, t(r.method_name_key || r.method));
+  if (r.lora_setting) {
+    var setting = document.createElement("div");
+    setting.className = "lora-setting";
+    setting.textContent = loraSettingText(r.lora_setting.folder, r.lora_setting.file, r.lora_setting.strength);
+    methodTd.appendChild(setting);
+  }
+
+  addCell(tr, r.version === null || r.version === undefined ? "-" : String(r.version), "num");
+  if (r.frozen_state === "frozen") {
+    addCell(tr, facesText(fmt, r.yes, r.tried), "num");
+    var text = t("summary.state." + r.state);
+    if (r.chosen) {
+      text += " \u00b7 " + t("summary.chosen_method");
+    }
+    addCell(tr, text, "state-" + r.state);
+  } else if (r.frozen_state === "not_frozen") {
+    addCell(tr, "-", "num");
+    addCell(tr, t(r.not_frozen_key || notFrozenKey || "summary.not_frozen"), "state-not-frozen");
+  } else {
+    addCell(tr, "-", "num");
+    addCell(tr, "-");
+  }
+  body.appendChild(tr);
+
+  var tuning = r.tuning || [];
+  if (r.frozen_state !== "not_frozen" || tuning.length === 0) {
+    return;
+  }
+  // Tuning results of the not-frozen cell: setting, answer and note per tuning record.
+  var sub = document.createElement("tr");
+  sub.className = "tuning-sub";
+  var td = document.createElement("td");
+  td.colSpan = 5;
+  var head = document.createElement("div");
+  head.className = "tuning-sub-title";
+  head.textContent = t("tuning.title");
+  td.appendChild(head);
+  var list = document.createElement("ul");
+  list.className = "plain tuning-sub-list";
+  for (var i = 0; i < tuning.length; i++) {
+    var x = tuning[i];
+    var li = document.createElement("li");
+    var line = [];
+    var setting = loraSettingText(x.lora_folder, x.lora_file, x.lora_strength);
+    if (setting) {
+      line.push(setting);
+    }
+    if (x.status === "ok") {
+      line.push(t(x.answer_key || "tuning.no_answer"));
+    } else {
+      line.push(t(x.status_key || "status.failed"));
+    }
+    if (x.note) {
+      line.push(x.note);
+    }
+    li.textContent = line.join(" \u00b7 ");
+    list.appendChild(li);
+  }
+  td.appendChild(list);
+  sub.appendChild(td);
+  body.appendChild(sub);
+}
+
+// The P-01 / P-03 comparison block (hidden when the backend sends no rows).
+function paintComparison(data, vcs, fmt) {
+  var block = data.lora_comparison;
+  var rows = (block && block.rows) || [];
+  show(el("lora-comparison"), rows.length > 0);
+  if (rows.length === 0) {
+    return;
+  }
+  var body = el("lora-body");
+  body.textContent = "";
+  for (var i = 0; i < rows.length; i++) {
+    addComparisonRow(body, rows[i], vcs, block.faces_format_key || fmt, block.not_frozen_key);
+  }
+}
+
 function startSummary() {
   getJson("/api/review/summary", function (data) {
     show(el("message"), false);
@@ -764,6 +866,9 @@ function startSummary() {
       }
       chosenBody.appendChild(tr);
     }
+
+    // P-01 / P-03 comparison across klein 4B, 9B, 4B + edit LoRA and 9B + edit LoRA.
+    paintComparison(data, vcs, fmt);
 
     // Treatments with no proven cell.
     var list = el("not-proven");

@@ -9,7 +9,7 @@ from simulator import config, paths
 
 F0_STRINGS_COMMIT = "23da3d1"     # T2 전의 strings.json (F0 키만 있음)
 EXPECTED_CHANGES = {"P-01", "P-03", "P-06", "P-07", "P-08"}
-EXPECTED_METHODS = {"A", "B2", "QWEN21", "FLUX3K", "FLUX2K4", "FLUX2K9"}  # FLUX2K9: 2026-11-20 (ADR 0008)
+EXPECTED_METHODS = {"A", "B2", "QWEN21", "FLUX3K", "FLUX2K4", "FLUX2K9", "FLUX2K4L", "FLUX2K9L"}  # FLUX2K9: 2026-11-20 (ADR 0008); LoRA 방법 2개 (ADR 0008)
 
 
 def git(*args):
@@ -56,8 +56,8 @@ class ConfigLoads(unittest.TestCase):
             self.assertEqual(c["version"], 1)
             self.assertIs(c["frozen"], False)
             self.assertIsNone(c["frozen_at"])
-        # 모든 보이는 변화 x AI 방법 5개 (FLUX2K9 추가, 2026-11-20) + A 3개
-        self.assertEqual(len(cells), 5 * 5 + 3)
+        # 모든 보이는 변화 x AI 방법 5개 (FLUX2K9 추가, 2026-11-20) + A 3개 + LoRA 셀 4개 (P-01, P-03 x LoRA 방법 2개)
+        self.assertEqual(len(cells), 5 * 5 + 3 + 4)
 
     def test_settings_values(self):
         s = config.load_settings()

@@ -8,7 +8,7 @@ cd sim
 ../.venv/bin/python -m simulator <command> --help
 ```
 
-The commands are `register`, `intake` (with `--check`), `measure`, `tune`, `freeze`, `batch` and `serve` (with `--review`). There is no `practice` command any more: tuning rounds on the tuning face replace it.
+The commands are `register`, `intake` (with `--check`), `measure`, `tune`, `freeze`, `batch` and `serve` (with `--review`). There is no `practice` command any more: tuning rounds on the tuning face replace it. The edit-LoRA commands (`training_faces.py pack`, `simulator.lora_register`, `simulator.lora_runs`) are separate modules; see "Edit LoRAs" below.
 
 Exit codes: `0` done, `1` finished but something was refused, failed or cancelled, `2` did not start (config error, old file format, unfrozen or frozen or dropped cell, unknown cell, missing face input, ...).
 
@@ -126,6 +126,22 @@ Writes: a record in `sim/measurements.json` (both views and the totals), and `ru
 
 Writes: `<data-root>/illustrations/`, `originals/`, `overlays/` (`<view>/<id>.png`) and records (kind `tuning`) in `<data-root>/manifest.json`.
 
+Edit-LoRA cells (`P-01.FLUX2K4L`, `P-03.FLUX2K4L`, `P-01.FLUX2K9L`, `P-03.FLUX2K9L`) also have a LoRA checkpoint and a LoRA strength. `tune` skips a LoRA cell whose checkpoint or strength is still null (`lora_not_set`). To compare several settings of one LoRA cell in one blind round, sweep them:
+
+```
+../.venv/bin/python -m simulator tune P-01.FLUX2K9L --lora-strength 0.6 --lora-strength 1.0
+../.venv/bin/python -m simulator tune P-01.FLUX2K9L \
+    --lora-checkpoint P-01x9B/P-01x9B_000001000.safetensors --lora-checkpoint P-01x9B/P-01x9B.safetensors \
+    --lora-strength 0.8 --lora-strength 1.0
+```
+
+- `--lora-strength NUMBER` and `--lora-checkpoint FOLDER/FILE` can each be given several times. `FOLDER` is the LoRA folder under `sim/models/`, `FILE` its `.safetensors` file.
+- Exactly one LoRA cell must be named; anything else stops with exit 2 and makes nothing.
+- Every checkpoint x strength is its own tuning item (both views, same seeds as a normal tune). A dimension you do not give uses the cell's current value.
+- Each record keeps the setting it used (in the record notes only). The rating page never shows a checkpoint, strength, method or file name.
+- A sweep never changes `cells.json`. Running the same sweep again skips settings that already have an ok tuning record (`done`). A plain `tune` without these options always adds a new record.
+- A checkpoint that is not registered, is missing or has a different hash fails only its own item (`error.E_LORA_NOT_REGISTERED`, `E_LORA_MISSING`, `E_LORA_HASH`).
+
 Then rate and change the prompts:
 1. `serve --review` and open the rating page; it shows the tuning round. Each item shows the front and the profile illustration of one cell, each next to its own original, with one question.
 2. Answer yes, no or not sure, and write why in the note box (what is wrong, in which view).
@@ -144,6 +160,8 @@ Shows the cell, its current version, method, both edit prompts (front and profil
 ```
 
 Writes: the cell's `frozen` and `frozen_at` in `cells.json` (both prompts are frozen together).
+
+For an edit-LoRA cell the screen also shows `LoRA checkpoint: folder/file` and `LoRA strength: n`. Freezing fixes the checkpoint, the strength and both prompts together. A LoRA cell whose checkpoint or strength is null is refused before the prompt (`error.E_LORA_NOT_SET`, naming the missing fields, exit 2). Changing the checkpoint or strength of a frozen cell makes version n+1, like a prompt change.
 
 ## 7. batch
 
@@ -176,6 +194,129 @@ The summary page in `serve --review` counts final-round ratings only. It shows y
 ## Rough times
 
 Each round makes two images (front and profile) per face x cell. One tuning round on face-05 with all AI cells takes about 1 h 55 min (FLUX3K and QWEN21 about 5 min per image, FLUX2K4 about 1 min). The final batch on the three faces takes roughly two to three times that, depending on fit.
+
+## Edit LoRAs (P-01 and P-03 on klein 4B and 9B)
+
+Spec: `docs/lora-training-spec.md`, ADR 0008. Training runs on Google Colab Pro+ with the notebook `sim/colab/train_lora.ipynb`; everything else runs on the Mac. Every image, archive, LoRA file and run summary stays in git-ignored folders (`sim/data/`, `sim/models/`). The training record `sim/lora_training_runs.json` and the register `sim/model_register.json` are committed and hold no images.
+
+### Owner steps, in order
+
+1. Subscribe to Colab Pro+ and add the line to `SPEND.md`.
+2. Read the klein-base licences (4B Apache-2.0, 9B FLUX Non-Commercial License v2.1) on their Hugging Face pages and accept the gated 9B terms.
+3. `pack` on the Mac, then upload `sim/data/lora-pack/lora-pack.zip` to Drive (`MyDrive/lora-pack/`).
+4. Run the notebook with `CONFIG_NAME = "pipeline-check"`. Download the run folder to `sim/models/pipeline-check-P-01x9B/`.
+5. `lora_runs add` (the pipeline check) and `lora_register add` for the tiny LoRA.
+6. Add the two LoRA methods and four LoRA cells to your working copy `sim/data/config/` (once; see "Add the LoRA methods and cells to the working copy" below).
+7. Set `P-01.FLUX2K9L` to the tiny LoRA (`cells.change_lora`), then `measure FLUX2K9L --visible-change P-01` and `tune P-01.FLUX2K9L` on face-05. Look at the result.
+8. `lora_runs review-check --note "..."`. This is the gate: only after it does the record take a full run.
+9. In the notebook set `PIPELINE_CHECK_REVIEWED = True` and run the four full configs (`P-01-4B`, `P-01-9B`, `P-03-4B`, `P-03-9B`), one at a time. After each: download to `sim/models/<lora id>/`, `lora_register add`, `lora_runs add --kind full`, `lora_runs status`.
+10. Tuning rounds with sweeps (section 5), `cells.change_lora` to keep the setting you approve, `freeze` (section 6), `batch` (section 7), final round and summary (sections 8 and 9).
+11. Cancel Colab Pro+ and log it in `SPEND.md`.
+
+Stop rule: stop training at about 400 used units (`lora_runs status`), or earlier when you call the freeze. At most one retrain per LoRA.
+
+### pack: the training pack
+
+Runs `training_faces.py check` first and refuses on any problem (missing file, changed hash, no C2PA record). Then writes one archive with a P-01 and a P-03 dataset (control = before, target = after, caption `.txt`, matched by name, front and profile pairs together), four ai-toolkit configs, one pipeline-check config and a manifest with every file's SHA-256. Rated sample faces can never be in it. Run from the repo root:
+
+```
+.venv/bin/python sim/simulator/training_faces.py pack
+.venv/bin/python sim/simulator/training_faces.py pack --data-root /tmp/demo-root
+```
+
+Exit: `0` written, `1` refused (nothing written), `2` usage.
+Writes: `<data-root>/lora-pack/lora-pack.zip` only.
+
+### The Colab notebook
+
+`sim/colab/train_lora.ipynb` (committed without outputs; open it in Colab from Drive or by upload). Run the cells top to bottom. It checks the GPU (A100, then H100, then L4), asks for the unit balance before the run, installs the pinned ai-toolkit commit, checks the pack against its manifest, downloads klein-base at the pinned revision (Hugging Face token only in Colab's secret box as `HF_TOKEN`), trains, writes `run-summary.json` next to the checkpoints in Drive (`MyDrive/lora-runs/<lora id>-<time>/<lora id>/`), asks for the balance after the run and prints the Mac commands.
+
+- `CONFIG_NAME`: one of `pipeline-check`, `P-01-4B`, `P-01-9B`, `P-03-4B`, `P-03-9B` (the config file in the pack).
+- `<lora id>`: the run name inside that config, used for the Drive folder, the checkpoint names and the Mac folder: `P-01x4B`, `P-01x9B`, `P-03x4B`, `P-03x9B`, or `pipeline-check-P-01x9B`. For example `CONFIG_NAME = "P-01-9B"` trains `P-01x9B`.
+- `PIPELINE_CHECK_REVIEWED`: `False` until you have looked at the pipeline-check LoRA on the Mac. While it is `False`, any config other than `pipeline-check` stops the notebook.
+- Units: type the **balance left** on Colab's page, before and after. Used = before - after.
+
+Download the run folder into `sim/models/<lora id>/`, for example `sim/models/P-01x9B/` (checkpoints `P-01x9B_000000250.safetensors` ... and the final `P-01x9B.safetensors`, plus `run-summary.json`).
+
+### lora_register: record a LoRA folder
+
+Run from `sim/`. `add` hashes every `*.safetensors` in the folder and writes its `edit_loras` entry (base model, visible change, source, licence, checkpoints with size and SHA-256). `check` validates the register and reports any checkpoint that is missing or has a different hash. Only you start these.
+
+```
+../.venv/bin/python -m simulator.lora_register add P-01x9B --change P-01 --base FLUX2K9
+../.venv/bin/python -m simulator.lora_register add pipeline-check-P-01x9B --change P-01 --base FLUX2K9
+../.venv/bin/python -m simulator.lora_register check
+```
+
+Options: `--base FLUX2K4|FLUX2K9`, `--run-summary NAME` (default `run-summary.json`; it must be in the folder), `--replace` (hash an already registered folder again), `--register FILE` (default `sim/model_register.json`), `--models-root DIR` (default `sim/models`).
+Exit: `0` done / no problem, `1` refused or problems found, `2` usage.
+Writes (`add` only): `sim/model_register.json` (atomic write).
+
+### lora_runs: the training record and the unit cap
+
+Run from `sim/`. `add` reads the notebook's `run-summary.json` and adds one entry per Colab run. `review-check` marks the pipeline check as looked at (the gate). `status` prints units used against the 400-unit cap and every run.
+
+```
+../.venv/bin/python -m simulator.lora_runs add models/pipeline-check-P-01x9B/run-summary.json --units-before 500 --units-after 497.5
+../.venv/bin/python -m simulator.lora_runs review-check --note "tiny LoRA loads in mflux and changes the eyelid on face-05"
+../.venv/bin/python -m simulator.lora_runs add models/P-01x9B/run-summary.json --units-before 497.5 --units-after 470 --kind full
+../.venv/bin/python -m simulator.lora_runs status
+```
+
+- `--units-before` / `--units-after`: the balance left on Colab's page. After larger than before is refused.
+- `--kind full|retrain|pipeline_check`: a pipeline-check config is found from its name; a full config needs `--kind`.
+- Refused: a full run before a reviewed pipeline check, a second retrain of the same LoRA, a summary with image names or data.
+- `review-check` options: `--note "..."` (required), `--id run-01` (default: the latest pipeline check).
+- Common options: `--record FILE` (default `sim/lora_training_runs.json`), `--lora-config FILE` (default `sim/lora_config.json`), `--lora NAME` (only if the summary has no config name).
+
+Exit: `0` done, `1` refused, `2` usage.
+Writes: `sim/lora_training_runs.json` (`add`, `review-check`; atomic write).
+
+### Add the LoRA methods and cells to the working copy
+
+The commands use `sim/data/config/` when it has a `cells.json` (see Step 0). A working copy made before this feature has no `FLUX2K4L` / `FLUX2K9L` methods and no LoRA cells, so `measure FLUX2K9L` says `unknown method id` and `change_lora` or `freeze` says `unknown cell`. Do not re-copy the methods template: your copy holds measured values such as `FLUX2K9` `run_locally: true`, which a copy would reset.
+
+Run this once from `sim/`. It adds only the two methods from `sim/methods.json` and the four LoRA cells from `sim/cells.json` (unfrozen, checkpoint and strength null, prompts = training captions). It checks both files with the project's loaders before writing anything, then writes each file atomically. It refuses, and writes nothing, if any of them is already there or a check fails (for example when your `FLUX2K9` settings differ from the template's LoRA method).
+
+```
+../.venv/bin/python - <<'EOF'
+# Adds the 2 LoRA methods and 4 LoRA cells from the templates to the working copy. Changes nothing else.
+import json, sys
+from pathlib import Path
+from simulator import cells, config, measure
+live = Path(sys.argv[1] if len(sys.argv) > 1 else "data/config")
+NEW = ["FLUX2K4L", "FLUX2K9L"]
+tm = json.loads(Path("methods.json").read_text(encoding="utf-8"))["methods"]
+tc = [c for c in json.loads(Path("cells.json").read_text(encoding="utf-8"))["cells"] if c["method"] in NEW]
+mdoc = json.loads((live / "methods.json").read_text(encoding="utf-8"))
+cdoc = json.loads((live / "cells.json").read_text(encoding="utf-8"))
+have = [m for m in NEW if m in mdoc["methods"]] + [c["cell"] for c in cdoc["cells"] if c["method"] in NEW]
+if have:
+    sys.exit("refused, nothing written: already in %s: %s" % (live, have))
+for m in NEW:
+    mdoc["methods"][m] = tm[m]
+cdoc["cells"] += tc
+vcs = config.load_visible_changes(live / "visible_changes.json")
+ms = config.validate_methods(mdoc, vcs)             # check both before writing anything
+config.validate_cells(cdoc, vcs, ms)
+measure._atomic_write_text(live / "methods.json", json.dumps(mdoc, indent=2, ensure_ascii=False) + "\n")
+cells.save_doc(cdoc, live / "cells.json", vcs, ms)  # checks again, then writes atomically
+print("added methods %s and cells %s to %s" % (NEW, [c["cell"] for c in tc], live))
+EOF
+```
+
+It prints `added methods [...] and cells [...]`. `methods.json` is rewritten with the same content plus the two methods (2-space indent); every existing method and cell stays as it was. Back up `data/config/` first if you like.
+
+### Set a LoRA cell's checkpoint and strength
+
+There is no command for this; like prompts (`cells.change_prompt`), it is the Python call `cells.change_lora`. It checks the values and writes the cells file. An unfrozen cell is changed in place; a frozen cell gets version n+1 and the old entry stays as it was. Run from `sim/`, on the working copy in `data/config/`:
+
+```
+../.venv/bin/python -c "from simulator import cells; print(cells.change_lora('P-01.FLUX2K9L', checkpoint={'folder': 'P-01x9B', 'file': 'P-01x9B.safetensors'}, strength=1.0, path='data/config/cells.json'))"
+../.venv/bin/python -c "from simulator import cells; print(cells.change_lora('P-01.FLUX2K9L', strength=0.8, path='data/config/cells.json'))"
+```
+
+It does not check the register; the LoRA method does that when it starts (not registered, missing file or wrong hash stop it with a clear message). A `KeyError: "unknown cell 'P-01.FLUX2K9L'"` traceback means the cell is not in your working copy yet: run the step above first.
 
 ## Chat agent commands (chat agent v1)
 

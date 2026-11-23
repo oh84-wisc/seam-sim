@@ -15,7 +15,7 @@ from simulator import config
 
 # T1 바로 전 커밋의 cells.json: 정면 지시문은 이 값과 글자 하나까지 같아야 한다
 PRE_V2_COMMIT = "d10f85d"
-AI_METHODS = ("B2", "QWEN21", "FLUX3K", "FLUX2K4", "FLUX2K9")  # FLUX2K9: 2026-11-20 (ADR 0008)
+AI_METHODS = ("B2", "QWEN21", "FLUX3K", "FLUX2K4", "FLUX2K9", "FLUX2K4L", "FLUX2K9L")  # FLUX2K9: 2026-11-20 (ADR 0008); LoRA 방법 2개
 BACK_IN = ("P-03.QWEN21", "P-06.QWEN21", "P-07.FLUX2K4", "P-07.QWEN21")
 FORBIDDEN_KO = ("필요", "추천")
 FORBIDDEN_EN = ("need", "recommend")
@@ -210,6 +210,10 @@ class Cells(RejectHelper):
         for c in doc["cells"]:
             for k in config.PROFILE_CELL_FIELDS:
                 c.pop(k)
+            if "lora_checkpoint" in c:
+                # 고정된 LoRA 셀은 체크포인트와 강도가 있어야 한다: 가상 값을 넣는다
+                c.update(lora_checkpoint={"folder": "fictional-lora", "file": "fictional.safetensors"},
+                         lora_strength=1.0)
             c.update(frozen=True, frozen_at="2026-11-18")
         self.assertEqual(len(config.validate_cells(doc, self.vcs, self.methods)), len(doc["cells"]))
 

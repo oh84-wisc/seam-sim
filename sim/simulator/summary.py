@@ -219,7 +219,8 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
         "tuning_face_note_key": "summary.tuning_face_note",
         "cells": [줄...],                       # 셀 버전마다 한 줄 (cells 목록 순서, 옛 버전 포함)
         "visible_changes": {vc id: {...}},      # 선택된 방법
-        "not_proven": [시술 id...]}
+        "not_proven": [시술 id...],
+        "lora_comparison": {...}}             # P-01/P-03 비교 블록 (lora_comparison 설명)
     셀 줄: {"cell","version","current","frozen","dropped","trial","visible_change","treatment","treatment_key",
            "method","method_name_key","faces_tried","tried","yes","no","not_sure","failed","unrated","missing",
            "rated","not_yes","yes_rate": [yes, tried],"display": "yes/tried","pct","state","proven",
@@ -245,9 +246,9 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
     ever_frozen = {c["cell"] for c in cells if c.get("frozen")}
     tried_cache = {}
     rows = []
+    all_rows = []   # 빼는 셀 없이 모든 셀 버전의 줄 (P-01/P-03 비교 블록용)
     for c in cells:
-        if skip_never_frozen and (c["cell"] not in ever_frozen or cells_mod.is_dropped(c)):
-            continue
+        skipped = skip_never_frozen and (c["cell"] not in ever_frozen or cells_mod.is_dropped(c))
         vc_id = c["visible_change"]
         vc = visible_changes[vc_id]
         if vc_id not in tried_cache:
@@ -289,7 +290,9 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
                "faces": faces}
         row["state"] = state_of(row)
         row["proven"] = row["state"] == PASS
-        rows.append(row)
+        all_rows.append(row)
+        if not skipped:
+            rows.append(row)
 
     # 보이는 변화마다 선택된 방법 (현재 버전의 통과한 셀 중에서)
     vc_out = {}
@@ -323,7 +326,136 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
     return {"pass_line": {"rule": PASS_RULE, "key": PASS_LINE_KEY}, "faces_format_key": FACES_FORMAT_KEY,
             "tuning_face": settings.get("tuning_face"), "tuning_face_key": TUNING_FACE_KEY,
             "tuning_face_note_key": TUNING_FACE_NOTE_KEY,
-            "cells": rows, "visible_changes": vc_out, "not_proven": not_proven}
+            "cells": rows, "visible_changes": vc_out, "not_proven": not_proven,
+            "lora_comparison": lora_comparison(all_rows, cells, methods, visible_changes, records, ratings_doc,
+                                               vc_out)}
+
+
+# ---------------- P-01 / P-03 비교 블록 (편집 LoRA, 스펙 이야기 42, 45) ----------------
+# 요약은 가려진 평가가 아니므로 방법 이름과 고정된 LoRA 설정(체크포인트 + 강도)을 보여 준다.
+
+LORA_COMPARISON_KEY = "summary.lora_comparison"
+NOT_FROZEN_KEY = "summary.not_frozen"
+COMPARISON_CHANGES = ("P-01", "P-03")
+# 그대로 쓴 klein 4B, 9B 와 편집 LoRA 를 더한 4B, 9B (이 순서로 줄을 만든다)
+COMPARISON_METHODS = ("FLUX2K4", "FLUX2K9", "FLUX2K4L", "FLUX2K9L")
+LORA_NOTE_FIELDS = ("lora_folder", "lora_file", "lora_strength")
+# 비교 줄의 고정 상태
+C_FROZEN = "frozen"
+C_NOT_FROZEN = "not_frozen"
+C_NO_CELL = "no_cell"
+
+
+def _tuning_answers(ratings_in):
+    """평가 입력 -> 조정(tuning) 라운드의 {id: {"answer", "note"}}. _answer_map 과 같은 입력을 받는다.
+
+    round 가 "tuning" 인 dict 항목만 센다 ({id: 답} 처럼 라운드를 모르는 입력은 아무것도 세지 않는다).
+    """
+    if ratings_in is None:
+        return {}
+    if isinstance(ratings_in, dict) and isinstance(ratings_in.get("entries"), dict):
+        ratings_in = ratings_in["entries"]
+    out = {}
+    for rid, v in ratings_in.items():
+        if isinstance(v, dict) and v.get("round") == ratings.TUNING and v.get("answer") in ratings.ANSWERS:
+            out[rid] = {"answer": v["answer"], "note": v.get("note") or ""}
+    return out
+
+
+def _lora_of_record(rec):
+    """기록의 장면 메모에서 LoRA 설정 {lora_folder, lora_file, lora_strength} 을 꺼낸다 (없으면 값이 None)."""
+    out = {k: None for k in LORA_NOTE_FIELDS}
+    for view in VIEWS:
+        notes = (manifest.view_record(rec, view) or {}).get("notes") or {}
+        for k in LORA_NOTE_FIELDS:
+            if out[k] is None and notes.get(k) is not None:
+                out[k] = notes[k]
+    return out
+
+
+def _tuning_results(cell_id, records, tuning_answer):
+    """한 셀의 조정 기록 목록 (기록 파일 순서, 모든 버전). 요약용이라 LoRA 설정을 그대로 보여 준다.
+
+    기록 id 와 이미지 주소는 넣지 않는다 (조정 라운드의 가려진 항목 id 와 설정을 잇지 못하게, 이야기 37)."""
+    out = []
+    for r in _record_list(records):
+        if r.get("kind") != manifest.TUNING or r.get("cell") != cell_id:
+            continue
+        e = tuning_answer.get(r.get("id"))
+        # 기록 id 는 넣지 않는다: 가려진 평가 항목 id 와 같아서, 평가 중에 요약을 보면 항목과 설정이 이어진다
+        item = {"version": r.get("cell_version"), "face_id": r.get("face_id"),
+                "status": r.get("status"), "status_key": "status." + str(r.get("status")),
+                "answer": e["answer"] if e else None,
+                "answer_key": ("rating.answer." + e["answer"]) if e else "tuning.no_answer",
+                "note": e["note"] if e else ""}
+        item.update(_lora_of_record(r))
+        out.append(item)
+    return out
+
+
+def lora_comparison(all_rows, cells, methods, visible_changes, records, ratings_doc, vc_out):
+    """P-01 과 P-03 마다 네 방법(FLUX2K4, FLUX2K9, FLUX2K4L, FLUX2K9L)의 비교 줄을 만든다.
+
+    셀 버전 고르기: 그 셀의 고정된 버전 중 가장 새 것, 고정된 버전이 없으면 현재 버전 (-> 고정 전).
+    통과한 얼굴 수(yes/tried)는 위 요약 줄과 똑같이 최종 라운드만 센다. 선택된 방법 규칙은 바꾸지 않고
+    vc_out 의 결과를 그대로 읽기만 한다.
+    -> {"title_key": "summary.lora_comparison", "not_frozen_key": "summary.not_frozen",
+        "faces_format_key", "visible_changes": ["P-01","P-03"], "methods": [...],
+        "rows": [{"visible_change","change_key","method","method_name_key","edit_lora","cell","version",
+                  "frozen","frozen_state": "frozen"|"not_frozen"|"no_cell","not_frozen_key",
+                  "yes","tried","faces_tried","display","state","proven","chosen",
+                  "lora_setting": {"folder","file","strength"} | None,   # 고정된 LoRA 셀에서만
+                  "tuning": [{"version","face_id","status","status_key","answer","answer_key","note",
+                              "lora_folder","lora_file","lora_strength"}]}]}   # 고정 전 줄에서만
+    """
+    row_of = {(r["cell"], r["version"]): r for r in all_rows}
+    current = cells_mod.current_cells(cells)
+    tuning_answer = _tuning_answers(ratings_doc)
+    out_rows = []
+    for vc_id in COMPARISON_CHANGES:
+        vc = visible_changes.get(vc_id) or {}
+        chosen = (vc_out.get(vc_id) or {}).get("chosen")
+        for method_id in COMPARISON_METHODS:
+            m = methods.get(method_id) or {}
+            cell_id = "%s.%s" % (vc_id, method_id)
+            # 버린(dropped) 버전은 위 요약처럼 뺀다
+            versions = [c for c in cells if c["cell"] == cell_id and not cells_mod.is_dropped(c)]
+            frozen_versions = [c for c in versions if c.get("frozen")]
+            if frozen_versions:
+                # 목록 순서가 아니라 버전 번호가 가장 큰 고정 버전
+                entry = max(frozen_versions, key=lambda c: c["version"])
+            else:
+                entry = current.get(cell_id)
+                if entry is not None and cells_mod.is_dropped(entry):
+                    entry = None
+            row = {"visible_change": vc_id, "change_key": vc.get("name_key"), "method": method_id,
+                   "method_name_key": m.get("name_key"), "edit_lora": bool(m.get("edit_lora")),
+                   "cell": None, "version": None, "frozen": False, "frozen_state": C_NO_CELL,
+                   "not_frozen_key": NOT_FROZEN_KEY,
+                   "yes": 0, "tried": 0, "faces_tried": 0, "display": None, "state": None, "proven": False,
+                   "chosen": False, "lora_setting": None, "tuning": []}
+            if entry is not None:
+                base = row_of.get((cell_id, entry["version"])) or {}
+                frozen = bool(entry.get("frozen"))
+                row.update(cell=cell_id, version=entry["version"], frozen=frozen,
+                           frozen_state=C_FROZEN if frozen else C_NOT_FROZEN,
+                           yes=base.get("yes", 0), tried=base.get("tried", 0),
+                           faces_tried=base.get("faces_tried", 0), display=base.get("display"),
+                           state=base.get("state"), proven=bool(base.get("proven")),
+                           chosen=bool(chosen and chosen["cell"] == cell_id
+                                       and chosen["version"] == entry["version"]))
+                if frozen and cells_mod.is_lora_cell(entry):
+                    # 고정된 LoRA 셀만 설정을 보여 준다 (요약은 가려진 평가가 아니다)
+                    ck = entry.get("lora_checkpoint") or {}
+                    row["lora_setting"] = {"folder": ck.get("folder"), "file": ck.get("file"),
+                                           "strength": entry.get("lora_strength")}
+                if not frozen:
+                    # 고정을 놓친 셀: 조정 결과를 남겨서 보여 준다 (이야기 45)
+                    row["tuning"] = _tuning_results(cell_id, records, tuning_answer)
+            out_rows.append(row)
+    return {"title_key": LORA_COMPARISON_KEY, "not_frozen_key": NOT_FROZEN_KEY,
+            "faces_format_key": FACES_FORMAT_KEY, "visible_changes": list(COMPARISON_CHANGES),
+            "methods": list(COMPARISON_METHODS), "rows": out_rows}
 
 
 def chosen_methods(summary):

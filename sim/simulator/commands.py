@@ -9,6 +9,8 @@
   measure   AI 방법 하나를 조율 얼굴(설정 tuning_face, 예: face-05)의 두 장면(정면, 측면)에서 재어 본다
             (measure.measure). 장면별 초, 메모리, swap 과 판정에 쓰는 값(더 느린 장면의 초, 세션 전체 swap)을 보여 준다.
   tune      조율 얼굴(설정 tuning_face)로 고정 전 셀을 두 장면에서 돌린다 (runner.run_tune).
+            --lora-strength / --lora-checkpoint (여러 번 줄 수 있음): LoRA 셀 하나를 여러 설정으로 훑는다.
+            설정(체크포인트 x 강도) 하나마다 조율 항목 하나. cells.json 은 바꾸지 않는다.
   freeze    셀의 정면, 측면 편집 프롬프트를 함께 고정한다. 주인이 셀 id 를 직접 쳐야만 고정된다.
             버린(dropped) 셀은 고정하지 않는다.
   batch     평가용 얼굴 x 고정된 셀 일괄 실행, 두 장면 (runner.run_batch).
@@ -512,12 +514,68 @@ def _print_summary(c, summary, root):
         summary["kind"], summary["planned"], summary["ran"], summary["ok"], summary["failed"]))
     for s in summary["skipped"]:
         views = " in %s" % ", ".join(s["views"]) if s.get("views") else ""
-        c.say("skipped  %-14s %s v%s (%s%s)" % (s["face_id"] or "-", s["cell"], s["version"], s["reason"], views))
+        # LoRA 값이 비어서 건너뛰었으면 어떤 필드가 비었는지 보여 준다
+        missing = ": missing %s" % ", ".join(s["missing"]) if s.get("missing") else ""
+        lora = s.get("lora") or {}
+        setting = " [LoRA %s/%s, strength %s]" % (lora["lora_folder"], lora["lora_file"], lora["lora_strength"]) \
+            if lora else ""
+        c.say("skipped  %-14s %s v%s (%s%s%s)%s" % (s["face_id"] or "-", s["cell"], s["version"], s["reason"], views,
+                                                    missing, setting))
     for mid, info in summary["methods"].items():
         c.say("method   %-8s pairs %d, ok %d, failed %d, starts %d" % (
             mid, info["pairs"], info["ok"], info["failed"], info["starts"]))
     c.say("files: %s/{illustrations,originals,overlays}/{front,profile}/<id>.png, records: %s"
           % (root, paths.manifest_path(root)))
+
+
+def parse_lora_strength(text):
+    """--lora-strength 값 하나를 숫자로. 틀리면 (None, 문장)."""
+    try:
+        v = float(text)
+    except (TypeError, ValueError):
+        return None, "--lora-strength %r: must be a number" % (text,)
+    problem = config.lora_strength_problem(v)
+    if problem is not None:
+        return None, "--lora-strength %r: %s" % (text, problem.replace("must be null or a", "must be a"))
+    return v, None
+
+
+def parse_lora_checkpoint(text):
+    """--lora-checkpoint FOLDER/FILE 하나를 {folder, file} 로. 틀리면 (None, 문장)."""
+    parts = text.split("/")
+    if len(parts) != 2:
+        return None, "--lora-checkpoint %r: must be FOLDER/FILE (folder under sim/models/, then the file)" % (text,)
+    ck = {"folder": parts[0], "file": parts[1]}
+    problem = config.lora_checkpoint_problem(ck)
+    if problem is not None:
+        return None, "--lora-checkpoint %r: %s" % (text, problem)
+    return ck, None
+
+
+def lora_sweep_from_args(args, cell_ids):
+    """tune 의 훑기 옵션을 runner 의 lora_sweep 으로. -> (lora_sweep 또는 None, 오류 문장 또는 None).
+
+    체크포인트 x 강도 모든 조합. 한쪽만 주면 다른 쪽은 None (= 셀의 지금 값; runner 가 채우고, null 이면 거절)."""
+    strengths = getattr(args, "lora_strength", None) or []
+    checkpoints = getattr(args, "lora_checkpoint", None) or []
+    if not strengths and not checkpoints:
+        return None, None   # 훑기 아님: 셀의 지금 설정으로 돈다
+    if cell_ids is None or len(set(cell_ids)) != 1:
+        return None, ("--lora-strength / --lora-checkpoint need exactly one named LoRA cell (got %d); e.g. "
+                      "python -m simulator tune P-01.FLUX2K9L --lora-strength 0.8 --lora-strength 1.0"
+                      % (0 if cell_ids is None else len(set(cell_ids))))
+    sts, cks = [], []
+    for t in strengths:
+        v, problem = parse_lora_strength(t)
+        if problem:
+            return None, problem
+        sts.append(v)
+    for t in checkpoints:
+        v, problem = parse_lora_checkpoint(t)
+        if problem:
+            return None, problem
+        cks.append(v)
+    return [(ck, st) for ck in (cks or [None]) for st in (sts or [None])], None
 
 
 def _run(args, env, kind):
@@ -529,6 +587,14 @@ def _run(args, env, kind):
     kw.update(env.get("run_options") or {})
     fn = runner.run_tune if kind == "tune" else runner.run_batch
     cell_ids = list(args.cells_to_run) or None
+    if kind == "tune":
+        # 조율 훑기 옵션: 틀리면 아무것도 돌리지 않고 멈춘다
+        sweep, problem = lora_sweep_from_args(args, cell_ids)
+        if problem:
+            c.error(problem)
+            return NOT_STARTED
+        if sweep is not None:
+            kw["lora_sweep"] = sweep
     try:
         summary = fn(cell_ids, **kw)
     except runner.UnfrozenCellError as ex:
@@ -540,6 +606,8 @@ def _run(args, env, kind):
     except (config.ConfigError, manifest.ManifestFormatError, FileNotFoundError) as ex:
         c.error(str(ex))
         return NOT_STARTED
+    for st in summary.get("lora_sweep") or []:
+        c.say("sweep    LoRA %s/%s, strength %s" % (st["lora_folder"], st["lora_file"], st["lora_strength"]))
     _print_summary(c, summary, p["root"])
     return DONE_WITH_PROBLEMS if summary["failed"] else OK
 
@@ -577,10 +645,23 @@ def cmd_freeze(args, env):
         c.say("%s prompt source: %s" % (label, entry.get(source_key)))
         c.say("%s edit prompt:" % label)
         c.say("  %s" % (prompt if prompt is not None else "(none: this method does not use an edit prompt)"))
+    if cells_mod.is_lora_cell(entry):
+        # LoRA 셀: 체크포인트와 강도도 프롬프트와 함께 고정되므로 같이 보여 준다 (이야기 38)
+        ck = entry.get("lora_checkpoint")
+        c.say("LoRA checkpoint: %s" % ("%s/%s" % (ck["folder"], ck["file"]) if ck else "(null: not set)"))
+        st = entry.get("lora_strength")
+        c.say("LoRA strength:   %s" % (st if st is not None else "(null: not set)"))
     if cells_mod.is_dropped(entry):
         ex = cells_mod.DroppedCellError(entry["cell"])
         c.error("%s [%s]" % (ex, ex.error_key))
         return NOT_STARTED
+    if cells_mod.is_lora_cell(entry):
+        # 체크포인트나 강도가 아직 null 이면 묻지 않고 거절한다 (반쯤 정한 LoRA 셀은 고정하지 않는다)
+        missing = [k for k in cells_mod.LORA_FIELDS if entry.get(k) is None]
+        if missing:
+            ex = cells_mod.LoraNotSetError(entry["cell"], missing)
+            c.error("%s; set them with change_lora first [%s]" % (ex, ex.error_key))
+            return NOT_STARTED
     # 이 버전의 조율 기록을 장면별로 보여 준다 (주인이 결과를 보고 고정하므로)
     from simulator import runner
     try:
@@ -607,9 +688,17 @@ def cmd_freeze(args, env):
         c.say("")
         c.say("not frozen: the typed text did not match; %s is unchanged" % p["cells_path"].name)
         return DONE_WITH_PROBLEMS
-    done = cells_mod.freeze(entry["cell"], p["cells_path"], visible_changes=vcs, methods=methods)
+    try:
+        done = cells_mod.freeze(entry["cell"], p["cells_path"], visible_changes=vcs, methods=methods)
+    except cells_mod.LoraNotSetError as ex:
+        # 안전망: 확인 중에 파일이 바뀌어 LoRA 값이 비었으면 고정하지 않는다 (파일은 그대로)
+        c.error("%s; set them with change_lora first [%s]" % (ex, ex.error_key))
+        return NOT_STARTED
     c.say("frozen %s version %d on %s (front and profile prompts)" % (done["cell"], done["version"],
                                                                        done["frozen_at"]))
+    if cells_mod.is_lora_cell(done):
+        c.say("frozen with LoRA %s/%s, strength %s" % (done["lora_checkpoint"]["folder"],
+                                                       done["lora_checkpoint"]["file"], done["lora_strength"]))
     return OK
 
 
@@ -719,6 +808,12 @@ def build_parser():
     sp.add_argument("cells_to_run", nargs="*", metavar="CELL",
                     help="only these cells (none may be frozen or dropped; default: every unfrozen, not dropped "
                          "cell)")
+    sp.add_argument("--lora-strength", action="append", default=None, metavar="NUMBER",
+                    help="LoRA strength to sweep (repeat for several); needs exactly one LoRA cell. Each checkpoint "
+                         "x strength becomes its own tuning item. Default: the cell's current strength")
+    sp.add_argument("--lora-checkpoint", action="append", default=None, metavar="FOLDER/FILE",
+                    help="LoRA checkpoint to sweep, a folder under sim/models/ and its .safetensors file (repeat for "
+                         "several); needs exactly one LoRA cell. Default: the cell's current checkpoint")
     _common(sp, cells_opt=True)
 
     sp = sub.add_parser("freeze", help="freeze a cell's front and profile edit prompts (you type the cell id "
