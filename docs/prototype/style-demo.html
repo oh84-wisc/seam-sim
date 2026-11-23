@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Style demo</title>
+<style>
+:root{--bg:#0b0d14;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.12);--text:#e8eaf2;--muted:#9aa1b5;--a1:#8b7cff;--a2:#ff8fb1;--a3:#5ad1ff}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;color:var(--text);background:var(--bg);min-height:100vh;overflow-x:hidden}
+.blob{position:fixed;width:520px;height:520px;border-radius:50%;filter:blur(90px);opacity:.35;z-index:-1;animation:float 18s ease-in-out infinite}
+.b1{background:var(--a1);top:-160px;left:-120px}.b2{background:var(--a2);bottom:-200px;right:-140px;animation-delay:-6s}.b3{background:var(--a3);top:40%;left:55%;width:300px;height:300px;animation-delay:-12s}
+@keyframes float{50%{transform:translate(40px,-30px) scale(1.08)}}
+header{display:flex;align-items:center;justify-content:space-between;max-width:980px;margin:0 auto;padding:22px 20px}
+.logo{font-weight:800;letter-spacing:-.02em;font-size:20px;background:linear-gradient(90deg,var(--a1),var(--a2));-webkit-background-clip:text;color:transparent}
+nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);padding:4px;border-radius:999px;backdrop-filter:blur(12px);position:relative}
+nav button{all:unset;cursor:pointer;padding:8px 16px;border-radius:999px;font-size:14px;color:var(--muted);position:relative;z-index:1;transition:color .3s}
+nav button.on{color:#fff}
+.pill{position:absolute;top:4px;bottom:4px;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2));transition:left .35s cubic-bezier(.4,1.4,.5,1),width .35s}
+main{max-width:980px;margin:0 auto;padding:10px 20px 40px;display:grid;grid-template-columns:1.1fr .9fr;gap:20px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:22px;backdrop-filter:blur(16px);padding:20px}
+h2{margin:0 0 14px;font-size:17px}
+.msg{max-width:85%;padding:12px 14px;border-radius:16px;margin:10px 0;font-size:14px;line-height:1.55;opacity:0;transform:translateY(12px);animation:in .5s forwards}
+@keyframes in{to{opacity:1;transform:none}}
+.me{margin-left:auto;background:linear-gradient(135deg,var(--a1),#6a5cff);border-bottom-right-radius:4px}
+.ai{background:rgba(255,255,255,.08);border:1px solid var(--line);border-bottom-left-radius:4px}
+.cite{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(90,209,255,.18);color:var(--a3);margin-left:4px;cursor:pointer;transition:transform .2s}.cite:hover{transform:scale(1.15)}
+.typing span{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin:0 2px;animation:dot 1.2s infinite}.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes dot{40%{transform:translateY(-6px);opacity:1}0%,80%,100%{opacity:.4}}
+.offer{display:flex;gap:8px;margin-top:10px}
+.btn{all:unset;cursor:pointer;padding:9px 16px;border-radius:12px;font-size:13px;font-weight:600;transition:transform .15s,box-shadow .3s}
+.btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.96)}
+.yes{background:linear-gradient(90deg,var(--a1),var(--a2));box-shadow:0 6px 24px -6px var(--a2)}.no{border:1px solid var(--line)}
+.input{display:flex;gap:8px;margin-top:14px}.input input{flex:1;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--text);outline:none;transition:border-color .3s,box-shadow .3s}
+.input input:focus{border-color:var(--a1);box-shadow:0 0 0 4px rgba(139,124,255,.2)}
+.notice{text-align:center;font-size:12px;color:var(--muted);margin-top:10px}
+.compare{position:relative;aspect-ratio:1/1;border-radius:16px;overflow:hidden;background:#d9d6d2}
+.face{position:absolute;inset:0;display:grid;place-items:center}
+.face svg{width:70%}
+.after{clip-path:inset(0 0 0 50%);animation:reveal 3.5s ease-in-out infinite alternate}
+@keyframes reveal{from{clip-path:inset(0 0 0 85%)}to{clip-path:inset(0 0 0 15%)}}
+.handle{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 12px #fff;animation:move 3.5s ease-in-out infinite alternate}
+@keyframes move{from{left:85%}to{left:15%}}
+.label{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.35);font-size:13px;line-height:1.5}
+.badge{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#f5a524;color:#1a1200}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.chip{font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);transition:all .25s;cursor:pointer}.chip.on,.chip:hover{border-color:var(--a2);background:rgba(255,143,177,.14)}
+</style></head><body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<header><div class="logo">성형 정보 도우미</div>
+<nav id="nav"><div class="pill" id="pill"></div><button class="on">상담 준비 채팅</button><button>AI 예시 그림</button><button>내 계정</button></nav></header>
+<main>
+<section class="glass"><h2>상담 준비 채팅</h2>
+<div class="msg me" style="animation-delay:.1s">입술 필러가 뭐예요?</div>
+<div class="msg ai" style="animation-delay:.6s">입술 필러는 주사로 입술에 부피를 더하는 시술로 알려져 있어요.<span class="cite">1</span> 회복 기간은 사람마다 달라서 상담에서 확인하는 게 좋아요.<span class="cite">2</span>
+<div class="offer"><button class="btn yes">예시 그림 보기</button><button class="btn no">아니오</button></div></div>
+<div class="msg ai typing" style="animation-delay:1.2s;width:64px"><span></span><span></span><span></span></div>
+<div class="input"><input placeholder="질문을 입력하세요"><button class="btn yes">보내기</button></div>
+<div class="notice">참고용 정보이며 공식 의료 자문이 아닙니다</div>
+</section>
+<section class="glass"><h2>AI 예시 그림</h2>
+<div class="chips"><span class="chip on">입술 필러</span><span class="chip">쌍꺼풀</span><span class="chip">코</span></div>
+<div class="compare">
+<div class="face"><svg viewBox="0 0 100 120"><ellipse cx="50" cy="60" rx="34" ry="44" fill="#c9a593"/><circle cx="37" cy="50" r="3"/><circle cx="63" cy="50" r="3"/><path d="M41 82 Q50 85 59 82" stroke="#9c5a5a" stroke-width="3" fill="none"/></svg></div>
+<div class="face after" style="background:#dcd8d3"><svg viewBox="0 0 100 120"><ellipse cx="50" cy="60" rx="34" ry="44" fill="#c9a593"/><circle cx="37" cy="50" r="3"/><circle cx="63" cy="50" r="3"/><ellipse cx="50" cy="83" rx="10" ry="4" fill="#b8676b"/></svg></div>
+<div class="handle"></div></div>
+<div class="label">AI가 생성한 예시 이미지이며, 결과를 예측하지 않습니다<br>AI-generated illustration, not a prediction<br><span class="badge">개발용 임시 예시</span></div>
+</section>
+</main>
+<script>
+const nav=document.getElementById('nav'),pill=document.getElementById('pill'),bs=[...nav.querySelectorAll('button')];
+function put(b){pill.style.left=b.offsetLeft+'px';pill.style.width=b.offsetWidth+'px'}
+bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));b.classList.add('on');put(b)});put(bs[0]);
+</script></body></html>
