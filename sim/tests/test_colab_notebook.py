@@ -508,7 +508,10 @@ class SummaryTest(unittest.TestCase):
         path = save / self.ns["RUN_SUMMARY_FILE"]
         path.write_text(json.dumps(s, indent=2) + "\n", encoding="utf-8")
         record = self.dir / "runs.json"
-        shutil.copy(lr.RUNS_PATH, record)
+        # 진짜 기록의 runs 는 비운 사본을 쓴다 (진짜 학습 기록이 이미 들어 있어도 테스트가 흔들리지 않게)
+        doc = json.loads(lr.RUNS_PATH.read_text(encoding="utf-8"))
+        doc["runs"] = []
+        record.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         # 파이프라인 확인을 먼저 기록하고 reviewed 로 표시해야 full 을 받는다 (T4 규칙)
         pc, pc_save = self._summary("pipeline-check-P-01x9B", steps=100)
         pc_path = pc_save / "run-summary.json"
