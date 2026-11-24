@@ -48,7 +48,7 @@ config["clinician_topics"] 순서대로, 키워드(대소문자 무시)가 메�
 
 == 추적 줄의 경로 라벨 ==
 스펙의 경로 라벨에는 "handoff" 가 없다. 그래서 상담 연결 쪽 줄은 모두 "suggest_handoff" 를 쓰고,
-덧붙인 칸 "handoff_event" 로 구별한다: summary_drafted | summary_rewritten | summary_fallback | clinician_reply.
+덧붙인 칸 "handoff_event" 로 구별한다: summary_drafted | summary_rewritten | summary_trimmed | summary_fallback | clinician_reply.
 오류는 "error", open 동안 안전 검사가 걸리면 "crisis" (자해 신호) / "safety".
 """
 import json
@@ -208,10 +208,40 @@ def _unique_citations(blocks):
     return out
 
 
+def _lines_of(blocks):
+    """보인 블록 [{"text","citations"}] -> 줄 목록 [[블록 조각]]. 블록 안의 줄바꿈에서 나눈다 (인용은 조각에 그대로)."""
+    lines, cur = [], []
+    for b in blocks:
+        parts = b["text"].split("\n")
+        for i, part in enumerate(parts):
+            if i > 0:
+                lines.append(cur)
+                cur = []
+            if part:
+                cur.append({"text": part, "citations": b["citations"]})
+    lines.append(cur)
+    return lines
+
+
+def trim_flagged_lines(blocks, flagged):
+    """걸린 글이 든 줄을 뺀 블록 목록 (줄 사이에 줄바꿈 블록). 빈 줄은 뺀다."""
+    out = []
+    for line in _lines_of(blocks):
+        if not line:
+            continue
+        check = [{"text": f["text"], "cited": bool(f["citations"])} for f in line]
+        if citation_check.blocks_flagged(check, flagged):
+            continue
+        if out:
+            out.append({"text": "\n", "citations": []})
+        out += line
+    return out
+
+
 def draft_summary(session, client, *, sources_entries, data_root, prompts, profile, strings, trigger="button"):
     """요약 초안을 만든다 (모듈 설명). ModelError / BudgetReached 는 그대로 올라간다.
 
-    -> {"text": 글, "citations": [{"source_id","title","url","passage"}], "status": "drafted"|"rewritten"|"fallback",
+    -> {"text": 글, "citations": [{"source_id","title","url","passage"}], "status": "drafted"|"rewritten"|"trimmed"|"fallback",
         "checks": [인용 검사 결과 (시도마다)], "blocks": 보인 블록}
     """
     if trigger not in TRIGGERS:
@@ -240,7 +270,14 @@ def draft_summary(session, client, *, sources_entries, data_root, prompts, profi
             # 한 번만 다시 쓴다: 초안은 빼고 마지막 사용자 메시지 뒤에 중간 system 메시지
             note = prompts["cutoff_retry_note"] if cut else agent_turn.retry_note(prompts, result["flagged"])
             messages = req["messages"] + [{"role": "system", "content": note}]
-    # 두 번 걸림 (또는 빈 글): 모델 초안은 버리고 코드가 만든 요약
+        elif not cut:
+            # 다시 써도 걸림: 걸린 글이 든 줄만 빼고, 인용된 내용이 남으면 그 요약을 쓴다 (주인 결정 2026-11-24).
+            # 인용 없는 주장은 여전히 보이지 않는다.
+            kept = trim_flagged_lines(shown, result["flagged"])
+            if any(b["citations"] for b in kept):
+                return {"text": "".join(b["text"] for b in kept), "citations": _unique_citations(kept),
+                        "status": "trimmed", "checks": checks, "blocks": kept}
+    # 두 번 걸림 (또는 빈 글, 잘림, 남은 인용 없음): 모델 초안은 버리고 코드가 만든 요약
     return {"text": fallback_summary(session, strings), "citations": [], "status": "fallback",
             "checks": checks, "blocks": []}
 

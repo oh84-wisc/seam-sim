@@ -140,3 +140,112 @@ class CutOffTest(TurnTestBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------- 셋째 실제 채팅(2026-11-24) 뒤: 검사 묶음, 걸린 줄만 빼기 ----------
+import tempfile  # noqa: E402
+
+from agent import handoff, model_client, notes  # noqa: E402
+from test_agent_notes import NotesBase, all_flags, simple_notes_resp  # noqa: E402
+from test_agent_notes import KO as NOTES_KO  # noqa: E402
+
+
+def flags_by_text(flag_texts):
+    """인용 검사 응답 함수: 받은 항목 중 flag_texts 에 든 글만 의학적 주장으로."""
+    def reply(req):
+        items = json.loads(req["messages"][0]["content"])["sentences"]
+        return F.json_response({"results": [{"index": it["index"], "medical_claim": it["text"] in flag_texts}
+                                            for it in items]})
+    return reply
+
+
+class BatchTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def check(self, script, n):
+        blocks = [{"text": "가상 문장 %d이에요.\n" % i, "cited": False} for i in range(n)]
+        t = F.FakeTransport(script)
+        client = model_client.ModelClient(t, data_root=self._tmp.name)
+        return citation_check.check_answer(client, blocks, PROMPTS), t
+
+    def test_25_items_go_in_three_calls_of_at_most_10(self):
+        r, t = self.check([flags_by_text({"가상 문장 3이에요.", "가상 문장 21이에요."})] * 3, 25)
+        sizes = [len(json.loads(q["messages"][0]["content"])["sentences"]) for q in t.requests]
+        self.assertEqual(sizes, [10, 10, 5])
+        # 묶음마다 번호는 0부터
+        self.assertEqual(json.loads(t.requests[2]["messages"][0]["content"])["sentences"][0]["index"], 0)
+        self.assertEqual(r["flagged"], ["가상 문장 3이에요.", "가상 문장 21이에요."])
+        self.assertEqual(r["status"], "ok")
+        self.assertNotIn("missing", r)
+
+    def test_left_out_items_count_as_claims_and_are_counted(self):
+        partial = F.json_response({"results": [{"index": 0, "medical_claim": False}]})
+        r, t = self.check([partial], 3)
+        self.assertEqual(r["flagged"], ["가상 문장 1이에요.", "가상 문장 2이에요."])
+        self.assertEqual(r["missing"], 2)
+
+    def test_one_bad_batch_marks_status_and_flags_only_that_batch(self):
+        bad = F.text_response("읽을 수 없는 가상 응답")
+        r, t = self.check([flags_by_text(set()), bad], 12)
+        self.assertEqual(r["status"], "bad_response")
+        self.assertEqual(r["flagged"], ["가상 문장 10이에요.", "가상 문장 11이에요."])
+
+
+class TrimSummaryTest(unittest.TestCase):
+    def test_flagged_line_is_dropped_and_cited_lines_stay(self):
+        cit = [{"source_id": "fict-a", "title": "t", "url": "u", "passage": "p"}]
+        blocks = [{"text": "질문: 가상 질문이에요.\n지금까지의 참고 내용: ", "citations": []},
+                  {"text": "가상 설명이에요.", "citations": cit},
+                  {"text": "\n인용 없는 가상 주장이에요.\n", "citations": []}]
+        kept = handoff.trim_flagged_lines(blocks, ["인용 없는 가상 주장이에요."])
+        self.assertEqual("".join(b["text"] for b in kept), "질문: 가상 질문이에요.\n지금까지의 참고 내용: 가상 설명이에요.")
+        self.assertTrue(any(b["citations"] for b in kept))
+
+    def test_shared_ending_drops_every_line_that_has_it(self):
+        blocks = [{"text": "가상 줄 하나 이에요.\n가상 줄 둘 이에요.", "citations": []}]
+        self.assertEqual(handoff.trim_flagged_lines(blocks, ["가상 줄 하나 이에요."]),
+                         [{"text": "가상 줄 둘 이에요.", "citations": []}])
+
+
+class TrimNotesTest(NotesBase):
+    def two_line_note(self):
+        return F.text_response(
+            F.text_block("## %s\n- " % NOTES_KO["notes.cited_points"]),
+            F.cited_text("가상 설명 하나예요.", cited="지어낸 설명 하나.", document_index=0),
+            F.text_block("\n## %s\n- 인용 없는 가상 의학 주장이에요.\n- 회복은 보통 어떻게 되나요?\n"
+                         % NOTES_KO["notes.questions"]))
+
+    def test_flag_twice_keeps_note_without_the_flagged_line(self):
+        flag = flags_by_text({"인용 없는 가상 의학 주장이에요."})
+        self.transport.add(self.two_line_note(), flag, self.two_line_note(), flag)
+        st, r = self.press()
+        self.assertEqual(st, 200, r)
+        md = r["note"]["markdown"]
+        self.assertIn("가상 설명 하나예요.", md)
+        self.assertIn("회복은 보통 어떻게 되나요?", md)
+        self.assertNotIn("인용 없는 가상 의학 주장", md)
+        self.assertEqual(len(self.db_notes()), 1)
+        tr = self.traces()[-1]
+        self.assertEqual(tr["notes_event"], "saved_trimmed")
+        self.assertEqual(tr["dropped"]["flagged_line"], 1)
+
+    def test_all_uncited_lines_flagged_keeps_only_cited_lines(self):
+        self.transport.add(self.two_line_note(), all_flags, self.two_line_note(), all_flags)
+        st, r = self.press()
+        # 인용 줄은 검사에 가지 않으므로 남는다: 인용 줄만 있는 노트가 저장된다
+        self.assertEqual(st, 200, r)
+        self.assertIn("가상 설명 하나예요.", r["note"]["markdown"])
+        self.assertNotIn("회복은 보통", r["note"]["markdown"])
+
+    def test_cut_off_rewrite_is_never_trimmed_into_a_note(self):
+        flag = flags_by_text({"인용 없는 가상 의학 주장이에요."})
+        cut = self.two_line_note()
+        cut.stop_reason = "max_tokens"
+        self.transport.add(self.two_line_note(), flag, cut)
+        st, r = self.press()
+        self.assertEqual((st, r["note"]), (200, None))
+        self.assertEqual(self.db_notes(), [])

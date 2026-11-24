@@ -69,7 +69,7 @@ status "safety_path" (저장 없음). 부르는 쪽은 "notice.safety_path_chat"
 
 == 추적 줄 ==
 노트 초안 한 번 = 한 줄, 경로 "consult_notes", 메시지 "". 덧붙인 칸: notes_event (saved_drafted |
-saved_rewritten | flagged | empty | safety_path), note_id, trigger, dropped (버린 줄 수).
+saved_rewritten | saved_trimmed (다시 써도 걸린 줄만 빼고 저장) | flagged | empty | safety_path), note_id, trigger, dropped (버린 줄 수).
 오류는 경로 "error" (notes_event "error").
 """
 import json
@@ -374,7 +374,7 @@ def build_markdown(sections, strings, today):
 def draft(session, client, *, sources_entries, data_root, prompts, profile, strings, today, trigger="button"):
     """노트 초안 (모듈 설명). 저장하지 않는다. ModelError / BudgetReached 는 그대로 올라간다.
 
-    -> {"status": "drafted"|"rewritten"|"flagged"|"empty"|"safety_path",
+    -> {"status": "drafted"|"rewritten"|"trimmed"|"flagged"|"empty"|"safety_path",
         "markdown": 글|None, "source_ids": [id], "citations": [{"source_id","title","url","passage"}],
         "checks": [인용 검사 결과 (시도마다)], "dropped": {...}|{}}
     markdown 이 None 이 아닐 때 (drafted/rewritten) 만 저장한다.
@@ -419,9 +419,39 @@ def draft(session, client, *, sources_entries, data_root, prompts, profile, stri
             # 한 번만 다시 쓴다: 초안은 빼고 마지막 사용자 메시지 뒤에 중간 system 메시지
             note = prompts["cutoff_retry_note"] if cut else agent_turn.retry_note(prompts, result["flagged"])
             messages = req["messages"] + [{"role": "system", "content": note}]
-    # 두 번 걸림: 모델 글은 모두 버리고 저장하지 않는다
+    # 다시 써도 걸림: 걸린 글이 든 줄만 빼고 남은 줄로 노트를 만든다 (주인 결정 2026-11-24).
+    # 긴 노트는 한 문장만 걸려도 통째로 버려졌기 때문. 인용 없는 주장은 여전히 보이지 않는다.
+    # 잘린 초안은 끝이 없으므로 쓰지 않는다.
+    if not cut:
+        kept, n_dropped = trim_flagged(sections, result["flagged"])
+        if any(kept[k] for k in SECTION_KEYS):
+            dropped = dict(dropped, flagged_line=n_dropped)
+            cits = []
+            for k in SECTION_KEYS:
+                for line in kept[k]:
+                    for c in line["citations"]:
+                        if c not in cits:
+                            cits.append(dict(c))
+            return {"status": "trimmed", "markdown": build_markdown(kept, strings, today),
+                    "source_ids": [s["id"] for s in _sources_of(kept)], "citations": cits,
+                    "checks": checks, "dropped": dropped}
+    # 남은 줄이 없거나 잘림: 모델 글은 모두 버리고 저장하지 않는다
     return {"status": "flagged", "markdown": None, "source_ids": [], "citations": [], "checks": checks,
             "dropped": {}}
+
+
+def trim_flagged(sections, flagged):
+    """걸린 글이 든 줄을 뺀 sections 사본과 뺀 줄 수 -> (kept, n)."""
+    kept, n = {}, 0
+    for k in SECTION_KEYS:
+        kept[k] = []
+        for line in sections[k]:
+            blocks = [{"text": f["text"], "cited": bool(f["citations"])} for f in line["fragments"]]
+            if citation_check.blocks_flagged(blocks, flagged):
+                n += 1
+            else:
+                kept[k].append(line)
+    return kept, n
 
 
 def result_notices(result):

@@ -464,7 +464,7 @@ def register_chat(app, ctx):
 # POST /api/chat/handoff/start {}   (버튼 = 승인)  none|suggested -> summary
 #   모델 없음 503 E_MODEL_NO_CLIENT, 출처 확인 안 됨 503 E_SOURCES_NOT_CHECKED (요약은 출처를 인용하므로). 상태 그대로.
 #   200 {"handoff": "summary", "summary": {"text", "citations": [{"source_id","title","url","passage"}]},
-#        "summary_status": "drafted"|"rewritten"|"fallback", "label_key": "handoff.clinician_label", "notices": []}
+#        "summary_status": "drafted"|"rewritten"|"trimmed"|"fallback", "label_key": "handoff.clinician_label", "notices": []}
 #   모델 오류·비용 한도: 200 {"handoff": 이전 상태, "error_key": 키, "notices": [키]} (상태도 제안도 그대로)
 #   기다리던 handoff 제안은 summary 로 갈 때 지운다. 요약 초안마다 추적 한 줄 (경로 suggest_handoff).
 # POST /api/chat/offer {offer_id, answer} (handoff 제안)

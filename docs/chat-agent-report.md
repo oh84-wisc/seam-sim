@@ -328,3 +328,19 @@ Second session as `demo2` (USD 0.20; USD 0.37 in total, in `SPEND.md`). Better: 
 - **The handoff summary rewrite was cut off at 4,096 tokens.** Limit raised to 8,000.
 
 Tests: 3 more in `sim/tests/test_agent_turn_fixes.py`; the expected sentence in one of this file's own tests (added 2026-11-23) now has the 【 】 marks. No other test changed. Not yet checked: a third real chat.
+
+### Third real chat (2026-11-24) and notes and summary fixes
+
+Third session as `demo2` (USD 0.17; USD 0.54 in total, in `SPEND.md`). Every chat answer took the expected route: cited answers for 쌍꺼풀 and 입술 필러 (with the illustration offer), a cited "not covered" answer plus handoff for 보톡스 효과, refusals with the `[REFUSE]` marker for 코 수술 판단, 보톡스 단위 and 병원 추천, and the safety and crisis paths. Answers took 7-18 s.
+
+Consult notes (pressed twice, about 41 s each) saved nothing, and the handoff summary fell back to the code summary (39 s). Two causes: in a 20-30 sentence document one truly uncited sentence usually slips in, and a rejected draft was thrown away whole; and in checks of 30+ pieces, connecting words such as "입니다." or "와" were flagged again (the trace did not show whether the checker misjudged them or left them out).
+
+**Owner decision (2026-11-24): drop only the flagged lines in notes and summaries.** Changes:
+
+- The citation check sends at most 10 pieces per call (`BATCH_SIZE`), and the trace records `missing` when the checker leaves pieces out (they still count as claims).
+- Consult notes: if the rewrite is still flagged, the lines holding a flagged piece are removed and the rest is saved (`notes_event` `saved_trimmed`, `dropped.flagged_line`). Nothing is saved if no line is left or the rewrite was cut off. This replaces the spec rule "flagged twice: save nothing" for notes; a note never shows a flagged sentence.
+- Handoff summary: the same, line by line (`summary_trimmed`), used only if a cited line is left; otherwise the code summary as before.
+- Chat answers keep the strict rule (flagged twice: "모르겠어요").
+- A flagged piece that appears on several lines (e.g. a shared ending) removes all of them: it errs toward showing less.
+
+Tests: 8 more in `sim/tests/test_agent_turn_fixes.py`; no existing test changed. Not yet checked with the real model: a short chat (2-3 answers, then notes and a summary).

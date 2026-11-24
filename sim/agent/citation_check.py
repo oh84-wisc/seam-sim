@@ -22,7 +22,7 @@ API 는 인용이 달린 부분을 따로 텍스트 블록으로 나눠 준다 (
 인용 없는 문장이 인용된 문장에 섞여 검사를 건너뛰지 않는다 (두 순서 모두).
 
 == 호출 (call_type "citation_check", effort low 는 ModelClient 가 설정에서 채운다) ==
-인용 없는 문장이 하나도 없으면 부르지 않는다.
+인용 없는 문장이 하나도 없으면 부르지 않는다. 항목이 BATCH_SIZE(10)개보다 많으면 10개씩 나눠 여러 번 부른다.
     system   = prompts["citation_check"]
     messages = [{"role": "user", "content": JSON 글 {"sentences": [{"index": i, "text": 문장}]}}]  (인용 없는 문장만)
                조각이면 그 항목에 "sentence": 조각이 든 문장 전체 (인용된 부분은 【 】 로 감쌈) 를 더한다
@@ -33,6 +33,7 @@ ModelError / BudgetReached 는 그대로 위로 올라간다.
 import json
 
 CALL_TYPE = "citation_check"
+BATCH_SIZE = 10   # 한 번의 검사 호출에 보내는 최대 항목 수
 
 _ENDERS = ".?!。…"
 _CLOSERS = "'\"’”)]」』"
@@ -212,7 +213,14 @@ def build_request(sentences, prompts):
 
 def parse_results(response, count):
     """응답 -> [medical_claim bool] (길이 count). 읽을 수 없으면 (모두 True, "bad_response")."""
+    flags, status, _missing = parse_results_counted(response, count)
+    return flags, status
+
+
+def parse_results_counted(response, count):
+    """parse_results 와 같고, 응답에서 빠진 항목 수도 돌려준다 -> (flags, status, missing)."""
     flags = None
+    seen = set()
     if getattr(response, "stop_reason", None) in ("end_turn", "stop_sequence"):
         texts = [b.text for b in (getattr(response, "content", None) or []) if getattr(b, "type", None) == "text"]
         try:
@@ -228,9 +236,10 @@ def parse_results(response, count):
                 i, m = r.get("index"), r.get("medical_claim")
                 if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < count and isinstance(m, bool):
                     flags[i] = m
+                    seen.add(i)
     if flags is None:
-        return [True] * count, "bad_response"
-    return flags, "ok"
+        return [True] * count, "bad_response", count
+    return flags, "ok", count - len(seen)
 
 
 def check_answer(client, blocks, prompts):
@@ -243,7 +252,27 @@ def check_answer(client, blocks, prompts):
     if not sentences:
         # 인용 없는 문장이 없으면 부르지 않는다
         return {"status": "skipped", "uncited": [], "flagged": []}
-    resp = client.create(CALL_TYPE, **build_request(items, prompts))
-    flags, status = parse_results(resp, len(sentences))
-    return {"status": status, "uncited": sentences,
-            "flagged": [s for s, f in zip(sentences, flags) if f]}
+    # 긴 글(노트, 요약)은 항목이 30개가 넘는다. 한 번에 보내면 검사가 일부를 빼먹거나 흐려지므로
+    # BATCH_SIZE 개씩 나눠 부른다 (번호는 묶음마다 0부터). 비용은 거의 같다.
+    flags, status, missing = [], "ok", 0
+    for start in range(0, len(items), BATCH_SIZE):
+        chunk = items[start:start + BATCH_SIZE]
+        resp = client.create(CALL_TYPE, **build_request(chunk, prompts))
+        f, st, miss = parse_results_counted(resp, len(chunk))
+        flags += f
+        missing += miss
+        if st != "ok":
+            status = st
+    result = {"status": status, "uncited": sentences,
+              "flagged": [s for s, f in zip(sentences, flags) if f]}
+    if missing:
+        result["missing"] = missing   # 검사가 답하지 않아 의학적 주장으로 친 항목 수 (추적에서 원인을 보려고)
+    return result
+
+
+def blocks_flagged(blocks, flagged):
+    """블록 [{"text","cited"}] (예: 노트의 한 줄) 안에 걸린 글이 하나라도 있는지.
+
+    같은 글 조각(예: "이에요.")이 여러 줄에 있으면 그 줄들이 모두 걸린 것으로 친다 (덜 보이는 쪽으로 틀린다)."""
+    flagged = set(flagged)
+    return any(item["text"] in flagged for item in uncited_items(blocks))
