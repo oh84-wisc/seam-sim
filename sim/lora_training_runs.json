@@ -1,4 +1,29 @@
 {
   "_note": "Training record of edit-LoRA runs on Google Colab (docs/lora-training-spec.md 'Training record', ADR 0008). One entry per Colab run; no images, no image paths, checkpoint names only (no folders). Written only by `python -m simulator.lora_runs add` / `review-check` (run from sim/); read with `status`. units_before / units_after are the compute-unit BALANCE LEFT shown on Colab's page, typed by the owner before and after each run (owner decision 2026-11-23); units used per run = units_before - units_after, and their sum is shown against the 400-unit cap in sim/lora_config.json. UNVERIFIED that no Colab API reports compute units to a notebook; check https://research.google.com/colaboratory/faq.html.",
-  "runs": []
+  "runs": [
+    {
+      "id": "run-01",
+      "lora": "pipeline-check",
+      "kind": "pipeline_check",
+      "config_name": "pipeline-check-P-01x9B",
+      "config_sha256": "078853614e790b98648e603802143a57ecf18b94d9091fe86424d43948eb2a32",
+      "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-9B",
+      "base_revision": "8e4154e4c94c6eb08644d0761d404e1c28d325c2",
+      "steps": 100,
+      "gpu": "NVIDIA A100-SXM4-80GB",
+      "started": "2026-11-23T07:37:11+00:00",
+      "ended": "2026-11-23T07:48:31+00:00",
+      "units_before": 600,
+      "units_after": 595.89,
+      "checkpoints": [
+        {
+          "file": "pipeline-check-P-01x9B.safetensors",
+          "sha256": "f5c7d62bdd1cdbbb46164efdc9f3414c2f2f1cf12e6bb2298f1f578bbc8a4d42"
+        }
+      ],
+      "reviewed": true,
+      "owner_note": "tiny 9B LoRA loads in mflux unbaked (bake_lora=False; baked kept 52% and swapped 13 GB); 8.6 GB peak, no swap; visible strength-dependent change on face-05, eyebrows stay natural, effect mostly on eyelashes so far. Owner agreed 2026-11-23."
+    }
+  ]
 }

@@ -9,7 +9,9 @@ FLUX2K4 (flux2_klein.py) 와 모든 설정이 같고, LoRA 체크포인트 하�
 - mflux 0.24.0 Flux2KleinEdit.__init__ 의 LoRA 인자 이름 (2026-11-23, .venv 의
   mflux/models/flux2/variants/edit/flux2_klein_edit.py 에서 읽음):
   lora_paths: list[str] | None, lora_scales: list[float] | None, bake_lora: bool = True.
-  bake_lora 는 기본값(True) 그대로 둔다.
+  bake_lora 는 False 로 넘긴다 (파이프라인 확인 2026-11-23): 4-bit 모델에 구워 넣으면(bake) LoRA 변화의 52% 만
+  남고(나머지는 4-bit 반올림 단계보다 작아 사라짐), mflux 가 144 개 층을 8-bit 로 다시 양자화해서 메모리가
+  14.6 GB 까지 늘었다 (swap +13 GB). 굽지 않으면 모델은 4-bit 그대로, LoRA 는 실행할 때 전부 더해진다.
 - LoRA 는 보이는 변화 하나 전용이다: 다른 보이는 변화를 부탁하면 NotSupported.
 - mflux / mlx 는 load() 안에서만 import 한다 (이 파일을 읽어도 무거운 패키지는 import 되지 않는다).
 """
@@ -18,6 +20,7 @@ from simulator.methods.base import MethodError, NotSupported
 from simulator.methods.flux2_klein import Flux2Klein4B
 
 LORA_KEYS = ("folder", "file", "strength", "visible_change")
+LORA_BAKE = False   # mflux bake_lora 값 (False = 실행할 때 LoRA 를 전부 더한다)
 
 
 class LoraPrepareError(MethodError):
@@ -98,7 +101,9 @@ class LoraMethodMixin:
         args = dict(super().extra_init_args())
         if self.lora_path is None:
             raise MethodError("method %s: the LoRA was not checked before loading" % self.method_id)
-        args.update(lora_paths=[str(self.lora_path)], lora_scales=[float(self.lora["strength"])])
+        # 굽지 않는다: 4-bit 모델에 구우면 LoRA 가 반쯤 사라지고 메모리가 크게 는다 (위 설명)
+        args.update(lora_paths=[str(self.lora_path)], lora_scales=[float(self.lora["strength"])],
+                    bake_lora=LORA_BAKE)
         return args
 
     # generate --------------------------------------------------------------

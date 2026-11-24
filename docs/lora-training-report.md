@@ -280,3 +280,17 @@ flowchart TD
   T11b -->|merge step added| T11c[T11: PASS]
   T11c --> F[Final: 1036 OK, screenshots]
 ```
+
+## 15. Pipeline check on Colab and the Mac (2026-11-23)
+
+Done by the owner and Claude after the build. Result: **passed** (`lora_runs review-check`, run-01, owner agreed).
+
+- **Colab run.** `pipeline-check` (9B, P-01, 100 steps) on an A100 80GB: 11 min 20 s, 4.11 units (600 -> 595.89). Checkpoint 663 MB, hash checked on the Mac, registered as `pipeline-check-P-01x9B`.
+- **Notebook fix.** Colab now runs Python 3.13; ai-toolkit pins `scipy==1.12.0`, which has no 3.13 wheel. Section 3 installs `requirements.txt` without that line and keeps Colab's scipy (1.16.3); command output now shows in the cell.
+- **Loading on the Mac.** mflux loads the ai-toolkit file (224/224 keys). Baked into the 4-bit build (`bake_lora=True`) only 52% of the LoRA survived and memory rose to 14.6 GB with 13 GB swap growth (`not_run_locally`). Unbaked (`bake_lora=False`, now the LoRA methods' setting, `test_lora_unbaked.py`): 8.6 GB peak, 0 swap, 143 s per view. No file conversion was needed.
+- **Effect on face-05.** A visible change that grows with strength (0.5 / 1.0 / 1.5); eyebrows stay natural (unlike FLUX2K9 as-is), but the change is mostly darker lashes so far.
+- **Lashes in the training pairs.** About half of the P-01 "after" images also darken or define the lashes. The owner accepted this (2026-11-24): it is subtle next to the eyebrow problem, and real "after" photos often show makeup. To weigh in tuning: prefer the setting with the least lash change that still shows the crease; mention it in the write-up.
+- **LoRA alpha.** The config says `linear_alpha: 64`, but ai-toolkit trained with alpha 128 (log) and stored no alpha in the file, so loaders apply it at full scale; training and loading agree.
+- **Resume option.** Section 6 has `RESUME_FOLDER` to continue a cut-off run from its last saved checkpoint (`test_colab_resume.py`). UNVERIFIED on Colab: that ai-toolkit continues at the right step (read from its code only).
+- **Tests changed (owner-approved 2026-11-23).** `test_lora_runs.py` and `test_lora_register.py` start from an empty copy of the record and register, and check that the committed files are valid instead of empty, because real runs are now recorded there.
+- **For ADR 0008** (next `/grill-with-docs`): the pipeline-check outcome, unbaked loading, and the lash decision.

@@ -269,18 +269,23 @@ class CommittedRegisterTest(unittest.TestCase):
                 self.assertEqual(e["files"], [])
                 self.assertEqual(e["source"], "https://huggingface.co/" + m["base_repo"])
 
-    def test_edit_loras_empty_and_valid(self):
-        self.assertEqual(COMMITTED["edit_loras"], {})
-        self.assertEqual(lr.validate_edit_loras(COMMITTED), {})
-        doc = lr.load_lora_register()
-        self.assertEqual(lr.check_register(doc), [])
+    # 커밋된 등록부에는 진짜 LoRA 가 쌓인다: 비어 있는지가 아니라 올바른지만 본다
+    # (체크포인트 파일은 git 밖 sim/models/ 에 있어서, 파일 확인은 하지 않는다)
+    def test_edit_loras_valid(self):
+        self.assertIsInstance(COMMITTED["edit_loras"], dict)
+        got = lr.validate_edit_loras(COMMITTED)
+        self.assertEqual(set(got), set(COMMITTED["edit_loras"]))
+        lr.load_lora_register()   # 전체 검사를 통과해야 읽힌다
 
 
 class AddTest(TmpModels):
     def setUp(self):
         super().setUp()
         self.reg_path = Path(self._tmp.name) / "model_register.json"
-        self.reg_path.write_text(json.dumps(COMMITTED, indent=2), encoding="utf-8")
+        # 진짜 등록된 LoRA 는 빼고 빈 edit_loras 로 시작한다 (그 파일들은 임시 폴더에 없다)
+        start = copy.deepcopy(COMMITTED)
+        start["edit_loras"] = {}
+        self.reg_path.write_text(json.dumps(start, indent=2), encoding="utf-8")
 
     def _add(self, *extra):
         out = io.StringIO()

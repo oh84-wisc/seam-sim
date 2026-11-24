@@ -52,7 +52,10 @@ class Base(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="lora-runs-test-"))
         # 커밋된 기록의 사본에만 쓴다
         self.record = self.tmp / "lora_training_runs.json"
-        shutil.copyfile(lr.RUNS_PATH, self.record)
+        # 실제 학습 기록(run)은 빼고 빈 기록으로 시작한다 (진짜 run 이 쌓여도 테스트가 흔들리지 않게)
+        doc = json.loads(COMMITTED_BYTES)
+        doc["runs"] = []
+        self.record.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         self.n = 0
 
     def tearDown(self):
@@ -88,15 +91,18 @@ class Base(unittest.TestCase):
 
 
 class CommittedRecordTest(unittest.TestCase):
-    def test_committed_record_validates_with_zero_runs(self):
-        doc = lr.load_runs()
-        self.assertEqual(doc["runs"], [])
+    # 커밋된 기록에는 진짜 run 이 쌓인다: 비어 있는지가 아니라 올바른지만 본다
+    def test_committed_record_validates(self):
+        doc = lr.load_runs()   # 검사를 통과해야 읽힌다
+        self.assertIsInstance(doc["runs"], list)
         self.assertIn("UNVERIFIED", doc["_note"])
         self.assertIn(lr.COLAB_FAQ, doc["_note"])
 
-    def test_committed_status_shows_zero_of_cap(self):
-        lines = lr.status_lines(lr.load_runs(), CFG)
-        self.assertEqual(lines[0], "units used: 0 / 400 units")
+    def test_committed_status_shows_used_of_cap(self):
+        doc = lr.load_runs()
+        lines = lr.status_lines(doc, CFG)
+        # 첫 줄 = 기록된 run 들의 unit 합 / 상한
+        self.assertEqual(lines[0], "units used: %s / 400 units" % lr._num(lr.units_used(doc)))
 
 
 class UnitCapTest(Base):

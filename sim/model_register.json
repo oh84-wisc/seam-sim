@@ -602,5 +602,27 @@
       "files": []
     }
   },
-  "edit_loras": {}
+  "edit_loras": {
+    "pipeline-check-P-01x9B": {
+      "kind": "edit_lora",
+      "name": "Edit LoRA P-01x9B",
+      "base_model_folder": "flux2-klein-9b-4bit",
+      "base_method": "FLUX2K9",
+      "visible_change": "P-01",
+      "trained_on": "black-forest-labs/FLUX.2-klein-base-9B",
+      "base_revision": "8e4154e4c94c6eb08644d0761d404e1c28d325c2",
+      "source": "trained by the owner on Colab",
+      "license": "FLUX Non-Commercial License v2.1",
+      "license_note": "Follows the klein-base 9B license in colab_only. UNVERIFIED legal reading.",
+      "run_summary": "run-summary.json",
+      "added": "2026-11-23",
+      "checkpoints": [
+        {
+          "file": "pipeline-check-P-01x9B.safetensors",
+          "size": 662730176,
+          "sha256": "f5c7d62bdd1cdbbb46164efdc9f3414c2f2f1cf12e6bb2298f1f578bbc8a4d42"
+        }
+      ]
+    }
+  }
 }
