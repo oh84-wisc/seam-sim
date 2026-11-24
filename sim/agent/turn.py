@@ -217,13 +217,18 @@ def _answer_blocks(response, sources_entries, earlier=()):
     그 글은 앞 응답에만 있으므로, 앞 응답들의 글 블록도 순서대로 함께 보인다 (마지막 응답만 보면 글이 사라진다).
     거절 표시는 여기서 지운다 (인용 검사, 화면, 대화 기록보다 먼저). 지운 뒤 글이 비고 인용도 없는 블록은 뺀다.
     """
-    raw = [b for r in list(earlier) + [response]
-           for b in (getattr(r, "content", None) or []) if getattr(b, "type", None) == "text"]
-    texts, refused = strip_refuse_marker([b.text or "" for b in raw])
+    # (글, 인용 목록) 쌍. 응답이 바뀌는 곳에는 줄바꿈 한 줄을 넣는다 (도구 앞뒤 글이 붙어 보이지 않게)
+    raw = []
+    for r in list(earlier) + [response]:
+        blocks = [b for b in (getattr(r, "content", None) or []) if getattr(b, "type", None) == "text"]
+        if raw and blocks:
+            raw.append(("\n", []))
+        raw += [(b.text or "", getattr(b, "citations", None) or []) for b in blocks]
+    texts, refused = strip_refuse_marker([t for t, _c in raw])
     shown, check = [], []
-    for b, text in zip(raw, texts):
+    for (_t, raw_cits), text in zip(raw, texts):
         cits = []
-        for c in getattr(b, "citations", None) or []:
+        for c in raw_cits:
             src = sources.citation_source(sources_entries, getattr(c, "document_index", None))
             if src is None:
                 continue   # 출처를 찾을 수 없는 인용은 버린다 (그 블록은 인용 없음으로 친다)

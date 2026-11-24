@@ -25,7 +25,7 @@ API 는 인용이 달린 부분을 따로 텍스트 블록으로 나눠 준다 (
 인용 없는 문장이 하나도 없으면 부르지 않는다.
     system   = prompts["citation_check"]
     messages = [{"role": "user", "content": JSON 글 {"sentences": [{"index": i, "text": 문장}]}}]  (인용 없는 문장만)
-               조각이면 그 항목에 "sentence": 조각이 든 문장 전체 를 더한다 (조각만으로는 판단할 수 없어서)
+               조각이면 그 항목에 "sentence": 조각이 든 문장 전체 (인용된 부분은 【 】 로 감쌈) 를 더한다
     output_config.format = {"results": [{"index": int, "medical_claim": bool}]} 엄격한 스키마
 응답에서 빠진 문장, 읽을 수 없는 응답은 의학적 주장으로 친다 (모르면 보이지 않게 한다).
 ModelError / BudgetReached 는 그대로 위로 올라간다.
@@ -141,15 +141,34 @@ def uncited_items(blocks):
         if not cover:
             out.append({"text": s["text"], "sentence": None})   # 인용 없는 문장 전체
             continue
-        # 인용이 덮지 않는 조각들: 글자가 있으면 따로 검사한다 (문장 전체를 함께)
+        # 인용이 덮지 않는 조각들: 글자가 있으면 따로 검사한다 (인용 부분을 표시한 문장 전체를 함께)
+        marked = mark_cited(text, s["start"], s["end"], cover)
         pos = s["start"]
         for a, b in cover + [(s["end"], s["end"])]:
             if a > pos:
                 fs, fe = _strip_span(text, pos, a)
                 if fs < fe and _has_word(text[fs:fe]):
-                    out.append({"text": text[fs:fe], "sentence": s["text"]})
+                    out.append({"text": text[fs:fe], "sentence": marked})
             pos = max(pos, b)
     return out
+
+
+CITED_OPEN, CITED_CLOSE = "【", "】"
+
+
+def mark_cited(text, start, end, cover):
+    """문장 [start, end) 의 인용된 부분을 【 】 로 감싼 글. 검사가 어느 부분이 출처에서 온 것인지 알게 한다
+    (표시가 없으면 "입술 필러는 [인용] 이에요." 의 "입술 필러는" 도 주장으로 친다)."""
+    parts, pos = [], start
+    for a, b in cover:
+        if a > pos:
+            parts.append(text[pos:a])
+        a2, b2 = max(a, pos), b
+        if b2 > a2:
+            parts.append(CITED_OPEN + text[a2:b2] + CITED_CLOSE)
+        pos = max(pos, b)
+    parts.append(text[pos:end])
+    return "".join(parts)
 
 
 def uncited_sentences(blocks):

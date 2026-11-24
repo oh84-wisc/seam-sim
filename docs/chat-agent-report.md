@@ -318,3 +318,13 @@ The owner ran one real chat as `demo2` (spend about $0.17, from `usage.jsonl`). 
 Tests: `sim/tests/test_agent_turn_fixes.py` (10 new); no existing test changed. Not yet checked with the real model: a re-run of the same chat (a few cents) will show whether answers are shorter, faster and keep their text.
 
 Still open, owner decision: **effort.** Thinking at the default `medium` is the main cause of 10-30 s answers. `low` for agent_turn and handoff_summary would be faster, but `test_agent_config` pins agent_turn effort to null, so it needs the owner's OK and the eval to confirm the safety rules still hold. Also seen: two refusals came without the `[REFUSE]` marker (they would now show as normal answers); the eval will tell whether the prompt needs work.
+
+### Second real chat (2026-11-24) and follow-up fixes
+
+Second session as `demo2` (USD 0.20; USD 0.37 in total, in `SPEND.md`). Better: the 쌍꺼풀 answer came back short with 5 citations in 14 s (was 32 s); 보톡스 단위 and 병원 추천 came back as refusals with the `[REFUSE]` marker; 탈모약 gave "모르겠어요" plus handoff. Still wrong:
+
+- **The citation check still flagged topic words and endings around a citation** ("입술 필러는", "이에요.", "등이 있어요."), even with the whole sentence attached, because it could not see which part was cited. 입술 필러 and 제가 코 수술을 해야 할까요 turned into "모르겠어요", the consult note was not saved, and the handoff summary fell back to the code summary. Fix: the sentence sent with a piece now wraps the cited parts in 【 】, and the check prompt says a piece is a claim only if it adds a fact of its own. Probe on the real checker (3 runs, USD 0.001, sentences shaped like the trace with fictional cited parts): 18 of 18 right each run. 9 frame pieces were passed; 3 planted uncited claims (an added "영구적이라 다시 맞을 필요가 없어요", a whole uncited safety claim, an added "주름을 완전히 없애 줘요") were flagged.
+- **A reply repeated itself after a tool call** (보톡스 효과). Text from before and after a tool call is now split by a line break, and the agent prompt says not to repeat what was written before the tool call.
+- **The handoff summary rewrite was cut off at 4,096 tokens.** Limit raised to 8,000.
+
+Tests: 3 more in `sim/tests/test_agent_turn_fixes.py`; the expected sentence in one of this file's own tests (added 2026-11-23) now has the 【 】 marks. No other test changed. Not yet checked: a third real chat.

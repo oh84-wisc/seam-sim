@@ -15,7 +15,7 @@
     "citation_check": 2048,
     "profile_check": 1024,
     "agent_turn": 4096,
-    "handoff_summary": 4096,
+    "handoff_summary": 8000,
     "consult_notes": 6000
   },
   "rates_usd_per_million": {

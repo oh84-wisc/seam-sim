@@ -52,6 +52,16 @@ class TextBeforeToolTest(TurnTestBase):
         self.assertEqual(r.route, "idk")   # 두 번 걸려서 "모르겠어요"
         self.assertEqual(r.blocks, [])
 
+    def test_text_before_and_after_tool_is_split_by_a_line_break(self):
+        before_tool = F.message([cited("가상 설명이에요."), F.tool_use_block("suggest_handoff", {"reason": "가상"})],
+                                stop_reason="tool_use")
+        r, t = self.run_turn([none_class(), before_tool, F.text_response(cited("가상 설명 둘이에요."))])
+        self.assertEqual([b["text"] for b in r.blocks], ["가상 설명이에요.", "\n", "가상 설명 둘이에요."])
+        self.assertEqual(self.session.conversation[-1]["content"], "가상 설명이에요.\n가상 설명 둘이에요.")
+
+    def test_prompt_says_not_to_repeat_after_a_tool(self):
+        self.assertIn("do not repeat what you already wrote", PROMPTS["agent_system"])
+
     def test_retry_shows_only_the_new_answer(self):
         before_tool = F.message(["가상 주장이에요.", F.tool_use_block("suggest_handoff", {"reason": "가상"})],
                                 stop_reason="tool_use")
@@ -67,13 +77,22 @@ class FragmentContextTest(unittest.TestCase):
         blocks = [{"text": "자료에도 ", "cited": False}, {"text": "가상 설명이", "cited": True},
                   {"text": "라고 나와 있어요. 인용 없는 가상 문장이에요.", "cited": False}]
         items = citation_check.uncited_items(blocks)
-        whole = "자료에도 가상 설명이라고 나와 있어요."
+        # 문장 안의 인용된 부분은 【 】 로 표시된다 (검사가 어느 부분이 출처에서 왔는지 알도록)
+        whole = "자료에도 【가상 설명이】라고 나와 있어요."
         self.assertEqual(items, [{"text": "자료에도", "sentence": whole},
                                  {"text": "라고 나와 있어요.", "sentence": whole},
                                  {"text": "인용 없는 가상 문장이에요.", "sentence": None}])
         # 예전 함수는 글만 돌려준다
         self.assertEqual(citation_check.uncited_sentences(blocks),
                          ["자료에도", "라고 나와 있어요.", "인용 없는 가상 문장이에요."])
+
+    def test_two_cited_parts_are_both_marked(self):
+        blocks = [{"text": "입술 필러는 ", "cited": False}, {"text": "가상 설명", "cited": True},
+                  {"text": "이고, 흔한 일로는 ", "cited": False}, {"text": "가상 증상", "cited": True},
+                  {"text": "이 있어요.", "cited": False}]
+        items = citation_check.uncited_items(blocks)
+        self.assertEqual([i["text"] for i in items], ["입술 필러는", "이고, 흔한 일로는", "이 있어요."])
+        self.assertEqual({i["sentence"] for i in items}, {"입술 필러는 【가상 설명】이고, 흔한 일로는 【가상 증상】이 있어요."})
 
     def test_request_has_sentence_only_for_fragments(self):
         items = [{"text": "자료에도", "sentence": "자료에도 가상 설명이라고 나와 있어요."},

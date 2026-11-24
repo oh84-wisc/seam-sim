@@ -41,6 +41,7 @@
       "- suggest_handoff(reason): when you do not know, when the question needs a professional, or when the user asks for a person.",
       "- offer_consult_notes(): after the user has had about three questions answered, offer once to write consult notes. Never write notes before the user approves.",
       "- health_profile_questions(): returns the user's saved profile entries, to be used only as questions for a consultation.",
+      "- After a tool result, do not repeat what you already wrote before the tool call; add only what is new, or nothing.",
       "Keep answers short (a few sentences), plain and readable on a phone."
     ],
     "safety_path": [
@@ -59,7 +60,7 @@
       "For each sentence, decide whether it makes a medical claim: any statement of fact about a procedure, its method, effects, duration, recovery, risks, side effects, safety, costs, drugs or the body.",
       "Not medical claims: greetings, empathy, '모르겠어요', saying the sources do not cover something, suggesting a consultation or a professional, questions back to the user, offers to show an illustration or write notes, and the reference-only notice.",
       "When unsure, mark it as a medical claim.",
-      "Some items also have a 'sentence' field. Then 'text' is only the uncited part of that sentence; the other parts of the sentence carry a citation and are already supported. Judge only whether 'text' itself adds a medical claim. Words that only introduce or report the cited part (e.g. '자료에도', '고 나와 있어요', '출처에 따르면', '라고 해요') are not medical claims.",
+      "Some items also have a 'sentence' field: the whole sentence, with the parts that carry a citation wrapped in 【 】. Then 'text' is a part outside 【 】. The 【 】 parts are already supported by a source. Mark 'text' as a medical claim only if it adds a medical fact of its own that is not in the 【 】 part (e.g. '영구적이다' added after a cited part). A topic word (e.g. '입술 필러는', '보톡스는'), a sentence ending or connector (e.g. '이에요.', '등이 있어요.', '로 설명돼요.', '고 되어 있고,') or words that introduce or report the cited part (e.g. '자료에도', '출처에 따르면', '고 나와 있어요') are not medical claims.",
       "Return one result per sentence, in the same order, in the required structured format. Do not rewrite the sentences."
     ],
     "citation_retry_note": [
