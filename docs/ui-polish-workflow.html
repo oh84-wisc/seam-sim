@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Polish Workflow</title>
+<style>
+  /* 색은 모두 변수로: 밝은 화면이 기본, 시스템이 어두우면 어두운 화면 */
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d2024; --muted: #5d636b; --line: #d9d6cf;
+    --accent: #1f7a62; --accent-soft: #dcefe8; --par: #8a5a00; --par-soft: #f6ead0;
+    --arrow: #a3a8ae; --arrow-hi: #1f7a62; --code: #efede8; --warn: #a33a28; --warn-soft: #f7e3de;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #a2a8b1; --line: #343940;
+      --accent: #7cc4ad; --accent-soft: #1f3530; --par: #f0c060; --par-soft: #3a2f17;
+      --arrow: #5c636c; --arrow-hi: #7cc4ad; --code: #262a2f; --warn: #e89a8a; --warn-soft: #3a2420;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #a2a8b1; --line: #343940;
+    --accent: #7cc4ad; --accent-soft: #1f3530; --par: #f0c060; --par-soft: #3a2f17;
+    --arrow: #5c636c; --arrow-hi: #7cc4ad; --code: #262a2f; --warn: #e89a8a; --warn-soft: #3a2420;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", sans-serif; }
+  header, main { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 24px; }
+  h1 { font-size: 1.45rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .85em; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: .85rem; color: var(--muted); margin: 8px 0; }
+  .legend svg { vertical-align: middle; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+  button { font: inherit; font-size: .85rem; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; font-size: .88rem; }
+  .panel summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  .panel ul { margin: 6px 0; padding-left: 20px; }
+  .panel li { margin: 3px 0; }
+  /* 화살표는 왼쪽 여백(레일)에, 카드는 그 오른쪽에 */
+  #board { position: relative; padding-bottom: 40px; }
+  #arrows { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  #cards { position: relative; }
+  .stage-head { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    margin: 22px 0 8px; display: flex; gap: 6px 8px; align-items: baseline; flex-wrap: wrap; }
+  .stage-head .tag { text-transform: none; letter-spacing: 0; background: var(--par-soft); color: var(--par);
+    padding: 1px 8px; border-radius: 10px; font-size: .78rem; }
+  .stage-head .why { text-transform: none; letter-spacing: 0; font-size: .78rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px;
+    transition: border-color .15s, box-shadow .15s; }
+  .card.hi { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .card.dim { opacity: .55; }
+  .card h2 { font-size: 1rem; margin: 0 0 6px; }
+  .card h2 .id { margin-right: 8px; }
+  .id { background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 0 7px; border-radius: 5px; font-size: .9rem; }
+  .row { font-size: .88rem; margin: 4px 0; }
+  .row b { color: var(--muted); font-weight: 600; }
+  .chip { display: inline-block; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; margin: 1px 2px;
+    font-size: .8rem; cursor: pointer; background: none; color: var(--ink); }
+  .chip.par { background: var(--par-soft); color: var(--par); border-color: transparent; }
+  .card details { margin-top: 6px; font-size: .88rem; }
+  .card summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  .card details ul { margin: 6px 0; padding-left: 20px; }
+  .card details li { margin: 3px 0; overflow-wrap: anywhere; }
+  .files { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+  .warn { background: var(--warn-soft); color: var(--warn); font-size: .83rem; padding: 4px 8px; border-radius: 6px; margin: 6px 0; }
+  footer { max-width: 920px; margin: 0 auto; padding: 0 16px 30px; color: var(--muted); font-size: .8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>UI polish: task plan</h1>
+  <p class="sub">Calm clinic look in light and dark, a theme toggle, lively motion only on interaction, and safety texts that never move. Planned units only; nothing is built yet.</p>
+  <div class="meta" id="meta"></div>
+  <div class="legend">
+    <span><svg width="34" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="var(--arrow)" stroke-width="1.6"/><path d="M26 1 L33 5 L26 9 Z" fill="var(--arrow)"/></svg> prerequisite → dependent (implied links hidden)</span>
+    <span>All units run in order (no parallel pairs: see plan notes)</span>
+    <span>Click a card to highlight its links</span>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="expand">Expand all</button>
+    <button type="button" id="collapse">Collapse all</button>
+    <button type="button" id="theme">Light / dark</button>
+  </div>
+  <details class="panel"><summary>Plan notes and decisions</summary><ul id="notes"></ul></details>
+</header>
+<main>
+  <div id="board">
+    <svg id="arrows" aria-hidden="true"></svg>
+    <div id="cards"></div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script type="application/json" id="plan">{"spec": "docs/ui-polish-spec.md", "glossary": "GLOSSARY.md", "adrs": ["docs/adr/0005-handoff-to-placeholder-clinician.md", "docs/adr/0009-sources-in-prompt-with-citations.md", "docs/adr/0010-local-accounts-and-health-profile.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0012-hand-written-agent-turn.md"], "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests", "notes": ["WAIT: do not start /orchestrate-plan until the session 'Orchestrator 3' has finished its full eval (it asked that nothing under sim/ change meanwhile). T1 edits sim/strings.json and adds a file under sim/tests/.", "Plan decision (owner confirms on reading): the whole Seam-1 static test file (AC-1..AC-6) is written once by T1 and is protected from then on. Its AC-3/AC-4 rules are written generically (any Tailwind 'animate-*' or 'transition*' token must sit behind 'motion-safe:'; no such token or opacity/fade token on a [data-safety-text] element), so T2 and T3 must keep it passing without editing it. To make AC-4 pass in T1, T1 also adds the global prefers-reduced-motion safety-net rule to the stylesheet.", "Plan decision (owner confirms on reading): the spec says units 2 and 3 depend on unit 1. This plan also makes T3 depend on T2, because T3 uses the named animations (stagger item, shimmer) that T2 defines in web/src/index.css, both units edit that stylesheet, and T3's static checks need T2's motion classes in place. So the order is strictly T1 -> T2 -> T3 -> T4.", "Only T1 edits sim/strings.json (new 'theme.' keys only; no existing wording changes). A later unit that needs a missing key stops and reports it.", "No existing test may be edited or deleted. No existing static web test checks class names or colors, so restyling is free as long as Hangul, effect hooks, URLs, package.json and string-key rules still hold.", "Browser checks (AC-7..AC-13) run against the dev server ('web-dev' in .claude/launch.json, port 5173) backed by a throwaway local backend with the fake client and a fictional data root in the session scratchpad, as in chat-agent T19. No real model call, no .env read, SPEND.md unchanged.", "Screenshots go to the git-ignored folder sim/data/screens/ui-polish/ (named <unit>_<screen>_<theme>.png). Never committed.", "Uncertain until checked: the exact teal/amber/red shades that reach 4.5:1 in both themes. T1 picks them; AC-7 proves them in T1 and again in T4."], "parallelReasons": {"none": "No two units can run in parallel: T2 and T3 both restyle on top of T1's tokens and shared classes, T2 and T3 both edit web/src/index.css, T3 plugs into T2's motion classes, and T4 checks all of them together."}, "units": [{"id": "T1", "title": "Calm clinic theme base, theme toggle and safety-text marking", "goal": "Every screen (login, signup with demo notice and health-profile step, chat, simulator, account with consult notes) uses the Calm clinic look in both light and dark: cool slate neutrals, one muted teal accent, amber only for safety texts and the signup demo notice, rose kept for the crisis message, raised cards with soft shadows, shared button/input/card/focus styles and the system font stack. The theme follows the Mac setting by default; a three-way header toggle (system / light / dark) overrides it, is saved in localStorage, survives a reload and shows no wrong-theme flash. Every safety text carries the data-safety-text marker with a fixed high-contrast style. The Seam-1 static test file exists and passes. No motion is added yet.", "method": "- web/src/index.css: define color tokens as CSS variables for light and dark (background, surface/card, raised surface, text, muted text, border, accent teal ~600 light / ~400 dark, accent-contrast text, safety amber bg/text/border, crisis rose bg/text/border, error red). Rule: [data-theme=light] and [data-theme=dark] on <html> win; with no attribute, @media (prefers-color-scheme) decides. color-scheme follows the active theme. Expose the tokens to Tailwind v4 with @theme so components use token names (e.g. bg-surface, text-muted, ring-accent), not raw palette classes. Redefine the dark: variant with @custom-variant so it matches 'explicit attribute, else system'. Font stack -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; comfortable Korean line height. Add a global @media (prefers-reduced-motion: reduce) rule that sets animation and transition durations to near zero (safety net for T2/T3). Replace the 2026-11-18 dark-only comment with an English note that the theme is now light + dark + system.\n- web/index.html: remove the hard-coded bg-slate-950 on <body>; the body uses the background token from the stylesheet.\n- New web/src/theme.js (plain functions, no hook): readSavedTheme(), applyTheme(choice) (sets or removes data-theme on document.documentElement), saveTheme(choice) ('system' removes the stored value). localStorage access wrapped in try/catch.\n- web/src/main.jsx: apply the saved theme on the very first lines of the entry module, before loadStrings() and before the first render.\n- New web/src/ThemeToggle.jsx: a three-button segmented control with inline SVG symbols (monitor = system, sun = light, moon = dark), role=group with an accessible group label, each button with aria-label and aria-pressed; local useState for the current choice; onClick calls applyTheme + saveTheme. Labels from new strings keys.\n- web/src/App.jsx: put ThemeToggle in the header for login, signup and the signed-in tabs. When strings failed to load, show only the existing reload button (no toggle); restyle that button with the shared classes.\n- Shared styles: keep the exports in web/src/LoginPage.jsx (primaryButton, inputClass, linkButton) and restyle them; add secondaryButton and card class strings there (same module, so imports do not change). Primary = teal accent; disabled clearly looks disabled; inputs and every control get a visible focus ring (focus-visible) in both themes.\n- Restyle every component in web/src/ to the token names: AccountPage, App, ChatTab, CitationPanel, CompareSlider (line uses the accent token), EmptyState, FacePicker (selected = teal), HandoffPanel, LockedNotice, LoginPage, NeutralNote, NotesList, OfferButtons, ProfileForm, SafetyPathNotice, SignupPage (demo notice amber), SimulatorTab, StatusLine (error red token), TabBar (active tab teal), TreatmentPicker (selected = teal), TreatmentView, ViewSwitcher (selected = teal). Layout and flow stay the same.\n- Safety-text marker: put data-safety-text on the outermost element of all seven safety texts: the disclaimer line (REFERENCE_KEY) in ChatTab, the crisis message, the handoff start and end notices, the illustration label caption in TreatmentView, the placeholder badge (keep data-badge too), SafetyPathNotice, and the placeholder clinician label (ClinicianLabel in HandoffPanel). Their styles use the safety tokens and are fixed per theme.\n- sim/strings.json: add theme.group, theme.system, theme.light, theme.dark in both ko and en. No other key changes.\n- New sim/tests/test_web_polish_static.py (Python, reads the web sources like test_web_static.py / test_web_agent_static.py; Korean comments are fine in this file because it is under sim/tests, not web/): AC-1 every 'theme.' key literal used in web/src exists in ko and en; AC-2 each of the seven safety-text renderers carries data-safety-text (check by file + string key, e.g. ChatTab around REFERENCE_KEY / CRISIS_KEY / handoff start/end keys, TreatmentView caption and badge, SafetyPathNotice, HandoffPanel ClinicianLabel); AC-3 no element whose JSX opening tag has data-safety-text has an animate-*, transition*, opacity-*, fade or duration-* token in its className; AC-4 every 'animate-' and 'transition' token in web/src is prefixed by 'motion-safe:' and index.css has a prefers-reduced-motion: reduce rule; AC-5 one small guard that ThemeToggle.jsx/theme.js exist and use no effect hook and no URL (do not duplicate the Hangul/URL/package tests, which already cover all of web/); AC-6 index.css defines the same token names for both light and dark and defines the dark custom variant on the explicit-attribute-then-system rule.\n- Comments in web/ are English only, simple, on key code (theme rule, early apply, toggle).", "verification": ["Baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests` with every existing test file unchanged (`git diff --stat sim/tests` shows only the new test_web_polish_static.py).", "The new file sim/tests/test_web_polish_static.py covers AC-1..AC-6 and passes; deleting data-safety-text from any one of the seven safety texts makes AC-2 fail (critic checks by a temporary local edit, then reverts).", "`npm --prefix web run build` succeeds; `git diff web/package.json web/package-lock.json` is empty.", "`git diff sim/strings.json` adds only the four theme.* keys in both ko and en; no existing wording changed.", "No Hangul in web/ (existing test), no use*Effect, no http(s) URL to another host.", "Browser, AC-9: set the toggle to light, reload -> light; dark, reload -> dark; system -> localStorage key removed and the page follows an emulated prefers-color-scheme change (light and dark) with no reload. The pressed state matches the active choice; each toggle button has an accessible name (read_page).", "Browser: no wrong-theme flash: with dark saved and the OS emulated light, the first painted frame is dark (check data-theme is set on <html> before #root has children, e.g. via a script in the reloaded page or by reading the attribute right after navigation).", "Browser, AC-7 (theme part): in light and dark, every [data-safety-text] element reaches at least 4.5:1 text/background contrast (compute from getComputedStyle color and effective background); also check body text, muted text, error line and the teal primary button text reach 4.5:1. List the measured ratios in the unit's final message.", "Browser: visible focus ring when tabbing through controls on login and chat, in both themes; disabled buttons look disabled.", "Screenshots saved to sim/data/screens/ui-polish/ (git-ignored): login, signup (demo notice and profile step), chat (disclaimer, a cited answer), simulator (face list, illustration with label), account (with notes), each in light and dark, plus the toggle close-up.", "Scope: no motion classes added beyond the reduced-motion safety-net rule; no layout or flow change; no backend file changed."], "files": ["web/index.html", "web/src/index.css", "web/src/main.jsx", "web/src/theme.js (new)", "web/src/ThemeToggle.jsx (new)", "web/src/*.jsx (restyle only)", "sim/strings.json (theme.* keys only)", "sim/tests/test_web_polish_static.py (new)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/ui-polish-spec.md", "sim/tests/ existing files (add the new file only)", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "web/package.json", "web/package-lock.json", "web/vite.config.js", "sim/agent/", "sim/simulator/", "web/src/api.js", "web/src/chatApi.js", "web/src/accountApi.js", "web/src/strings.js"], "dependsOn": [], "parallelWith": [], "adrs": ["docs/adr/0005-handoff-to-placeholder-clinician.md", "docs/adr/0009-sources-in-prompt-with-citations.md", "docs/adr/0010-local-accounts-and-health-profile.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0012-hand-written-agent-turn.md"], "stories": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 28, 34, 35, 36, "36a", 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 53]}, {"id": "T2", "title": "Motion system and chat/shell motion", "goal": "A small named set of animations exists once in the stylesheet and is used only behind motion-safe:. Buttons (shared ones and offer buttons) lift on hover and press on click; inputs soften into their focus ring; the active-tab marker slides; tab content fades in; new chat messages spring in only when first created; typing dots show only while the agent is thinking; citation panels and the handoff panel open with a gentle motion. Safety texts and any message containing one never animate. With reduced motion everything is still and the thinking state shows a static label.", "method": "- web/src/index.css: define named animations once with @theme --animate-* and @keyframes: message-enter (spring-like overshoot cubic-bezier, translateY + opacity, ~300 ms), fade-in (~200 ms), stagger-item (translateY + opacity, delay read from a CSS variable such as --stagger-i * 50ms, capped so a list finishes in about 0.5 s), shimmer (background-position loop, for T3), typing-dot (three-dot bounce loop), panel-open (scaleY/translateY + opacity from the top). Only transform and opacity on ordinary content. Durations 150-400 ms.\n- Shared classes in web/src/LoginPage.jsx: add motion-safe: transition + hover lift (translate-y) + active press (scale/translate) to primaryButton and secondaryButton, and motion-safe: transition to inputClass focus ring; disabled buttons do not lift.\n- web/src/OfferButtons.jsx and other chat buttons (handoff / consult-notes buttons in ChatTab): use the shared button classes so they respond the same way.\n- web/src/TabBar.jsx: one marker element under the tab list whose transform/width follows the active tab, computed in render from the tab index (equal-width or measured in the click handler; no effect hook, no layout-property animation: use transform translateX and scaleX). motion-safe: transition only.\n- web/src/App.jsx: wrap the simulator and account tab bodies so they fade in when they mount (motion-safe:animate-fade-in). The chat wrapper stays mounted and hidden (unchanged contract); do NOT re-trigger its animation on tab return.\n- web/src/ChatTab.jsx: give each transcript item element the message-enter animation once, at creation (the class is on the element when React first creates it; since the chat stays mounted, returning never replays it). Do not give the entry animation to any item that contains a safety text (crisis message, handoff start/end notices) or to its ancestors; the disclaimer line under the chat never animates. Replace the static 'thinking' line with typing dots that exist in the DOM only while busy (removed when the answer arrives), with an accessible label from the existing loading key; under motion-reduce the dots are hidden and the existing static label is shown.\n- web/src/CitationPanel.jsx and web/src/HandoffPanel.jsx: motion-safe:animate-panel-open on the panel container; the ClinicianLabel inside keeps data-safety-text and is not itself animated. If a panel's own animation would move the clinician label (an animated ancestor), move the label out of the animated element or skip the animation on that panel; AC-7 decides (ancestors must have opacity 1 from the first frame).\n- web/src/StatusLine.jsx: unchanged in behavior; only restyle if needed (shimmer is T3's).\n- Comments in English, simple, on the motion rules (why safety texts are skipped, why the class is set only at creation).", "verification": ["Baseline passes, every existing test unchanged; sim/tests/test_web_polish_static.py (written by T1) passes without being edited.", "`npm --prefix web run build` succeeds; package.json and lock unchanged; no effect hook, Hangul or URL.", "Every animation/transition token in web/src is behind motion-safe: (AC-4, static) and no [data-safety-text] element carries one (AC-3, static).", "Browser, AC-7 (motion part): send a message whose fake reply includes the crisis message, and start and end a handoff; sample each [data-safety-text] element every animation frame from insertion for 500 ms: animation-name is none and opacity is 1 on the element and on every ancestor in every sample, in light and dark.", "Browser, AC-11: send two messages, go to the simulator and back to chat: the same number of messages is shown and getAnimations() on the transcript items returns none running (no replay).", "Browser, AC-12: while the fake reply is pending, typing dots are in the DOM; after it arrives they are gone and document.getAnimations() has no running infinite animation.", "Browser, AC-8 (chat/shell part): with prefers-reduced-motion emulated, send a message and switch tabs: no running animation, every element's computed transition-duration and animation-duration are effectively zero, and the thinking state shows the static label instead of dots.", "Browser: hovering a primary button raises it, mousedown presses it (computed transform differs); a disabled button does not move; the tab marker ends under the active tab after each click.", "Screenshots saved to sim/data/screens/ui-polish/: chat with typing dots (light, dark), chat with an open handoff panel (light, dark), reduced-motion chat with the static label.", "Scope: no simulator-component motion (FacePicker, TreatmentPicker, TreatmentView, CompareSlider untouched)."], "files": ["web/src/index.css", "web/src/LoginPage.jsx (shared classes only)", "web/src/App.jsx", "web/src/TabBar.jsx", "web/src/ChatTab.jsx", "web/src/CitationPanel.jsx", "web/src/HandoffPanel.jsx", "web/src/OfferButtons.jsx", "web/src/StatusLine.jsx"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/ui-polish-spec.md", "sim/tests/ existing files, including test_web_polish_static.py", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/package.json", "web/package-lock.json", "web/vite.config.js", "sim/agent/", "sim/simulator/", "web/src/FacePicker.jsx", "web/src/TreatmentPicker.jsx", "web/src/TreatmentView.jsx", "web/src/CompareSlider.jsx", "web/src/SimulatorTab.jsx", "web/src/theme.js", "web/src/ThemeToggle.jsx"], "dependsOn": ["T1"], "parallelWith": [], "adrs": ["docs/adr/0005-handoff-to-placeholder-clinician.md", "docs/adr/0009-sources-in-prompt-with-citations.md", "docs/adr/0012-hand-written-agent-turn.md"], "stories": [11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, "36a", 37, 39, 47]}, {"id": "T3", "title": "Simulator motion and the one-time slider hint", "goal": "In the simulator tab, sample faces and treatments come in one after another when their list loads; a face card tilts and lifts slightly on hover; a shimmer placeholder shows only while an illustration is loading; the compare-slider line glides 50 -> 30 -> 70 -> 50 once per page load after the first illustration loads, stops at once when the user grabs the slider or uses its keyboard control, never replays on another treatment or view, and is skipped under reduced motion or when the slider is locked. The illustration label, placeholder badge and safety-path notice never move.", "method": "- web/src/FacePicker.jsx and web/src/TreatmentPicker.jsx: each item gets motion-safe:animate-stagger-item with its index in a CSS variable (style={{'--stagger-i': i}}), using T2's named animation. Face cards get motion-safe: hover rotate (~1-2 deg) + lift, transform only; image and label strip unchanged.\n- web/src/TreatmentView.jsx / web/src/CompareSlider.jsx: while the illustration image has not fired its load event, show a shimmer placeholder (motion-safe:animate-shimmer) over the image area; the shimmer element is removed on load. Under motion-reduce the shimmer is replaced by the existing static loading label. The caption with the illustration label and badge (data-safety-text) stays outside the moving/shimmering part and keeps no motion classes.\n- New web/src/sliderHint.js (plain module): a module-level flag hintPlayed (once per page load, survives slider remounts per view and treatment); startHint(setPos, isLocked) runs a requestAnimationFrame loop along 50 -> 30 -> 70 -> 50 with ease-in-out over about 1.5 s, ending exactly at 50; cancelHint() stops it at once and leaves the position where the user puts it. startHint returns immediately when the flag is set, when the slider is locked, or when matchMedia('(prefers-reduced-motion: reduce)').matches at that moment; it sets the flag when it starts.\n- web/src/CompareSlider.jsx: call startHint from the illustration <img> onLoad handler (no hook). Call cancelHint in onPointerDown, onKeyDown and the range input's onChange/onInput before applying the user's value. The moving line uses the accent token.\n- web/src/SimulatorTab.jsx: only if needed to pass locked state or loading state to the slider/shimmer; no change to the data flow or safety-path logic.\n- web/src/index.css: only if a simulator-specific keyframe is missing (add, never change T1/T2 tokens or animations).\n- English comments on the hint rules (why a module-level flag, why it is cancelled on any input).", "verification": ["Baseline passes, every existing test unchanged; sim/tests/test_web_polish_static.py passes without being edited.", "`npm --prefix web run build` succeeds; package.json and lock unchanged; no effect hook, Hangul or URL.", "Browser, AC-10: after the first illustration loads, sampling the slider value every frame shows it moving through about 30 and about 70 and ending at 50 within about 2 s; it plays exactly once.", "Browser, AC-10: reload, and while the hint is running, pointer-down on the slider (or press an arrow key on the range input): the next frames show no more hint movement and the value stays where the user put it.", "Browser, AC-10: after the hint played, pick another treatment and switch view front -> profile: the slider stays at 50 with no movement (no replay until reload).", "Browser, AC-8 (simulator part): with prefers-reduced-motion emulated, open a face and a treatment: the slider never moves by itself, no running animation (document.getAnimations()), lists appear without stagger, and loading shows a still label, not shimmer.", "Browser, AC-12: after all images loaded, document.getAnimations() has no running infinite animation (shimmer removed).", "Browser, AC-7 (simulator part): the illustration label caption, the placeholder badge (when a placeholder illustration exists in the fictional data) and the safety-path notice have animation-name none and opacity 1 on themselves and their ancestors from insertion, in light and dark.", "Browser: hovering a face card changes only its transform; its image src and label are unchanged.", "Screenshots saved to sim/data/screens/ui-polish/: face list, shimmer while loading, illustration with label (and badge if present), safety-path notice, each in light and dark.", "Scope: no change to chat/shell files or to images and their baked label strip; no other self-moving motion on illustrations."], "files": ["web/src/FacePicker.jsx", "web/src/TreatmentPicker.jsx", "web/src/TreatmentView.jsx", "web/src/CompareSlider.jsx", "web/src/SimulatorTab.jsx", "web/src/sliderHint.js (new)", "web/src/index.css (add simulator keyframes only, if missing)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/ui-polish-spec.md", "sim/tests/ existing files, including test_web_polish_static.py", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/package.json", "web/package-lock.json", "web/vite.config.js", "sim/agent/", "sim/simulator/", "web/src/ChatTab.jsx", "web/src/App.jsx", "web/src/TabBar.jsx", "web/src/HandoffPanel.jsx", "web/src/CitationPanel.jsx", "web/src/LoginPage.jsx", "web/src/theme.js", "web/src/ThemeToggle.jsx"], "dependsOn": ["T1", "T2"], "parallelWith": [], "adrs": ["docs/adr/0006-two-fixed-views-not-3d.md", "docs/adr/0011-placeholder-illustrations.md"], "stories": [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 47]}, {"id": "T4", "title": "Integrated browser check, screenshot set and feature report", "goal": "All three units work together in the running app with the fake client and fictional data; every acceptance check AC-1..AC-13 is re-run and recorded; the full screenshot set exists in the git-ignored folder; docs/ui-polish-report.md maps every user story (1-53 and 36a) to how it was verified and lists what stays unverified.", "method": "Run the full suite and `npm --prefix web run build`. Start the throwaway fake-client backend (scratchpad data root, fictional accounts and profile) and the 'web-dev' preview. Re-run AC-7..AC-12 in one pass in light and dark (and AC-8 with reduced motion emulated), using small JavaScript probes (getComputedStyle, getAnimations, per-frame sampling) and record the numbers. Take the AC-13 screenshot set: login, signup (demo notice, profile step), chat (disclaimer, cited answer, open handoff), simulator (face list, illustration with label, placeholder badge if one exists), account (with notes), each in light and dark, plus reduced-motion chat and simulator. Write docs/ui-polish-report.md: unit results, the AC table with the measured values (contrast ratios per safety text and theme, animation/opacity samples, hint samples), the story -> verification table, the screenshot list with paths, UNVERIFIED items (e.g. real Mac live theme switch vs emulation, real reduced-motion setting vs emulation, look on a real display), and a confirmation that git status shows no image, log, DB or .env.", "verification": ["The full baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests` (every existing test unchanged plus test_web_polish_static.py).", "`npm --prefix web run build` succeeds; `git diff web/package.json web/package-lock.json` is empty.", "docs/ui-polish-report.md records AC-1..AC-13 with measured values; every [data-safety-text] element in both themes has a contrast ratio >= 4.5 listed, and animation none / opacity 1 from the first frame recorded (AC-7).", "The report maps all user stories 1-53 and 36a; any story only shown by emulation or by eye is marked so, not claimed beyond what was checked.", "The AC-13 screenshots exist in sim/data/screens/ui-polish/ (git-ignored) and are listed in the report and shown to the owner.", "`git status` shows no PNG/JPG, log, DB, trace, saved source text or .env; SPEND.md unchanged; no paid call made.", "No web/ or sim/ source file is changed by this unit."], "files": ["docs/ui-polish-report.md (new)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/ui-polish-spec.md", "sim/tests/", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "sim/agent/", "sim/simulator/", "web/"], "dependsOn": ["T1", "T2", "T3"], "parallelWith": [], "adrs": ["docs/adr/0005-handoff-to-placeholder-clinician.md", "docs/adr/0009-sources-in-prompt-with-citations.md", "docs/adr/0010-local-accounts-and-health-profile.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0012-hand-written-agent-turn.md"], "stories": [51, 52, 53, "all (integrated re-check)"]}]}</script>
+<script>
+"use strict";
+// 계획 데이터는 위 <script id="plan"> 안의 JSON 이다 (외부 파일, 외부 라이브러리 없음)
+const plan = JSON.parse(document.getElementById("plan").textContent);
+const units = plan.units;
+const byId = {};
+units.forEach(u => { byId[u.id] = u; });
+
+// 작은 도우미: 태그 만들기
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// 단계 계산: 선행 단위의 가장 늦은 단계 + 1
+const stageOf = {};
+units.forEach(u => { stageOf[u.id] = 1 + Math.max(0, ...u.dependsOn.map(d => stageOf[d])); });
+
+// 조상 집합 (화살표를 줄일 때 쓴다)
+const ancCache = {};
+function ancestors(id) {
+  if (ancCache[id]) return ancCache[id];
+  const s = new Set();
+  byId[id].dependsOn.forEach(d => { s.add(d); ancestors(d).forEach(x => s.add(x)); });
+  ancCache[id] = s;
+  return s;
+}
+
+// 화살표 줄이기: 다른 선행 단위를 거쳐 이미 이어지는 선은 그리지 않는다
+const edges = [];
+units.forEach(u => {
+  u.dependsOn.forEach(d => {
+    const implied = u.dependsOn.some(o => o !== d && ancestors(o).has(d));
+    if (!implied) edges.push({ from: d, to: u.id });
+  });
+});
+
+// 머리 정보
+const meta = document.getElementById("meta");
+[["Spec", plan.spec], ["Glossary", plan.glossary || "none"], ["Baseline", plan.baseline]].forEach(([k, v]) => {
+  const s = el("span"); s.append(k + ": "); s.append(el("code", "", v)); meta.append(s);
+});
+meta.append(el("span", "", units.length + " units, " + Math.max(...Object.values(stageOf)) + " stages"));
+const adrSpan = el("span"); adrSpan.append("ADRs: ");
+plan.adrs.forEach(a => adrSpan.append(el("code", "", a.split("/").pop().slice(0, 4)), " "));
+meta.append(adrSpan);
+const notesUl = document.getElementById("notes");
+plan.notes.forEach(n => notesUl.append(el("li", "", n)));
+
+// 단계별 병렬 이유 찾기 (plan.parallelReasons 의 키는 "T2 | T3 | T13" 모양)
+function reasonFor(ids) {
+  for (const [k, v] of Object.entries(plan.parallelReasons || {})) {
+    const ks = k.split("|").map(x => x.trim());
+    if (ids.some(i => ks.includes(i))) return { key: k, text: v };
+  }
+  return null;
+}
+
+// 카드 그리기
+const cardsBox = document.getElementById("cards");
+const cardEl = {};
+const maxStage = Math.max(...Object.values(stageOf));
+for (let s = 1; s <= maxStage; s++) {
+  const inStage = units.filter(u => stageOf[u.id] === s);
+  const head = el("div", "stage-head");
+  head.append(el("span", "", "Stage " + s));
+  const parIds = inStage.filter(u => u.parallelWith.length).map(u => u.id);
+  if (parIds.length) {
+    const r = reasonFor(parIds);
+    head.append(el("span", "tag", "∥ " + (r ? r.key.replace(/\|/g, "∥") : parIds.join(" ∥ "))));
+    if (r) head.append(el("span", "why", r.text));
+  }
+  if (!parIds.length && s === 1 && plan.parallelReasons && plan.parallelReasons.none) head.append(el("span", "why", plan.parallelReasons.none));
+  cardsBox.append(head);
+  inStage.forEach(u => {
+    const c = el("article", "card");
+    c.id = "card-" + u.id;
+    const h = el("h2"); h.append(el("span", "id", u.id), el("span", "", u.title)); c.append(h);
+    const g = el("div", "row"); g.append(el("b", "", "Goal: "), u.goal); c.append(g);
+    const pre = el("div", "row"); pre.append(el("b", "", "Prerequisites: "));
+    if (!u.dependsOn.length) pre.append("none");
+    u.dependsOn.forEach(d => { const b = el("button", "chip", d); b.type = "button"; b.dataset.go = d; pre.append(b); });
+    if (u.parallelWith.length) {
+      pre.append("  ");
+      u.parallelWith.forEach(p => { const b = el("button", "chip par", "∥ " + p); b.type = "button"; b.dataset.go = p; pre.append(b); });
+    }
+    c.append(pre);
+    // 이 단위가 다루는 사용자 이야기 번호
+    if (u.stories) { const st = el("div", "row"); st.append(el("b", "", "User stories: "), u.stories.join(", ")); c.append(st); }
+    (u.existingTestChanges || []).forEach(t => c.append(el("div", "warn", "Existing test change: " + t)));
+    const dm = el("details"); dm.append(el("summary", "", "Method"));
+    const ml = el("ul"); u.method.split("\n").forEach(line => ml.append(el("li", "", line.replace(/^- /, "")))); dm.append(ml); c.append(dm);
+    const dv = el("details"); dv.append(el("summary", "", "Verification (" + u.verification.length + ")"));
+    const vl = el("ul"); u.verification.forEach(v => vl.append(el("li", "", v))); dv.append(vl); c.append(dv);
+    const df = el("details"); df.append(el("summary", "", "Files, forbidden paths, ADRs"));
+    df.append(el("p", "files", "May change: " + u.files.join(", ")));
+    df.append(el("p", "files", "Forbidden: " + u.forbidden.join(", ")));
+    df.append(el("p", "files", "ADRs: " + u.adrs.map(a => a.split("/").pop()).join(", ")));
+    c.append(df);
+    cardsBox.append(c);
+    cardEl[u.id] = c;
+  });
+}
+document.getElementById("foot").textContent = "Generated from docs/ui-polish-plan.json. Next step: /orchestrate-plan docs/ui-polish-plan.json";
+
+// ---------- 화살표 ----------
+// 레일 폭: 화면이 좁으면 칸 사이를 좁힌다
+const svg = document.getElementById("arrows");
+const NS = "http://www.w3.org/2000/svg";
+let selected = null;
+
+function draw() {
+  const narrow = window.innerWidth < 600;
+  const gap = narrow ? 6 : 10;      // 칸(레인) 사이 간격
+  const board = document.getElementById("board");
+  const top0 = board.getBoundingClientRect().top;
+  // 카드마다 들어오는/나가는 선의 높이를 나눠 준다 (겹치지 않게)
+  const inCount = {}, outCount = {}, inIdx = {}, outIdx = {};
+  edges.forEach(e => { inCount[e.to] = (inCount[e.to] || 0) + 1; outCount[e.from] = (outCount[e.from] || 0) + 1; });
+  const geo = edges.map(e => {
+    const a = cardEl[e.from].getBoundingClientRect(), b = cardEl[e.to].getBoundingClientRect();
+    const oi = outIdx[e.from] = (outIdx[e.from] || 0) + 1;
+    const ii = inIdx[e.to] = (inIdx[e.to] || 0) + 1;
+    // 나가는 선은 카드 아래쪽, 들어오는 선은 카드 위쪽에 붙는다
+    const y1 = a.bottom - top0 - 8 - (outCount[e.from] - oi) * 8;
+    const y2 = b.top - top0 + 14 + (ii - 1) * 10;
+    return { e, y1, y2 };
+  });
+  // 레인 정하기: 짧은 선부터 카드에 가까운 칸을 쓴다. 세로 구간이 겹치면 다른 칸
+  const lanes = [];
+  geo.slice().sort((p, q) => (p.y2 - p.y1) - (q.y2 - q.y1)).forEach(g => {
+    let k = 0;
+    while ((lanes[k] || []).some(([s, t]) => !(g.y2 + 3 < s || g.y1 - 3 > t))) k++;
+    (lanes[k] = lanes[k] || []).push([g.y1, g.y2]);
+    g.lane = k;
+  });
+  const rail = (lanes.length + 1) * gap + 8;
+  // 레일 폭이 바뀌면 카드 글줄이 바뀌어 높이가 달라진다: 폭을 먼저 정하고 처음부터 다시 잰다
+  const cardsBoxEl = document.getElementById("cards");
+  if (cardsBoxEl.style.marginLeft !== rail + "px" && (draw.depth || 0) < 3) {
+    cardsBoxEl.style.marginLeft = rail + "px";
+    draw.depth = (draw.depth || 0) + 1;
+    draw();
+    draw.depth = 0;
+    return;
+  }
+  // 높이는 카드 상자 기준 (svg 자신의 높이를 다시 재면 계속 커진다)
+  const box = document.getElementById("cards");
+  const h = box.offsetTop + box.offsetHeight + 20;
+  svg.setAttribute("width", rail);
+  svg.setAttribute("height", h);
+  svg.replaceChildren();
+  // 화살촉 두 개 (보통, 강조)
+  const defs = document.createElementNS(NS, "defs");
+  [["tip", "var(--arrow)"], ["tip-hi", "var(--arrow-hi)"]].forEach(([id, col]) => {
+    const m = document.createElementNS(NS, "marker");
+    m.setAttribute("id", id); m.setAttribute("markerWidth", "7"); m.setAttribute("markerHeight", "8");
+    m.setAttribute("refX", "6"); m.setAttribute("refY", "4"); m.setAttribute("orient", "auto");
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0 0 L7 4 L0 8 Z"); p.setAttribute("fill", col);
+    m.append(p); defs.append(m);
+  });
+  svg.append(defs);
+  // 강조된 선을 나중에 그려서 위에 오게 한다
+  const hiOf = g => selected && (g.e.from === selected || g.e.to === selected);
+  geo.sort((p, q) => (hiOf(p) ? 1 : 0) - (hiOf(q) ? 1 : 0)).forEach(g => {
+    const x = rail - 6 - (g.lane + 1) * gap;   // 이 선의 세로 칸
+    const r = Math.min(5, gap / 2);
+    const d = `M${rail} ${g.y1} H${x + r} Q${x} ${g.y1} ${x} ${g.y1 + r} V${g.y2 - r} Q${x} ${g.y2} ${x + r} ${g.y2} H${rail - 1}`;
+    const p = document.createElementNS(NS, "path");
+    const hi = hiOf(g);
+    p.setAttribute("d", d); p.setAttribute("fill", "none");
+    p.setAttribute("stroke", hi ? "var(--arrow-hi)" : "var(--arrow)");
+    p.setAttribute("stroke-width", hi ? "2.2" : "1.4");
+    p.setAttribute("opacity", selected && !hi ? "0.35" : "1");
+    p.setAttribute("marker-end", hi ? "url(#tip-hi)" : "url(#tip)");
+    svg.append(p);
+  });
+}
+
+// 카드를 누르면 그 카드와 이어진 카드, 선을 강조한다 (다시 누르면 해제)
+function select(id) {
+  selected = selected === id ? null : id;
+  const linked = new Set();
+  if (selected) {
+    linked.add(selected);
+    edges.forEach(e => { if (e.from === selected) linked.add(e.to); if (e.to === selected) linked.add(e.from); });
+  }
+  units.forEach(u => {
+    cardEl[u.id].classList.toggle("hi", u.id === selected);
+    cardEl[u.id].classList.toggle("dim", !!selected && !linked.has(u.id));
+  });
+  draw();
+}
+cardsBox.addEventListener("click", ev => {
+  const chip = ev.target.closest("[data-go]");
+  if (chip) {   // 칩: 그 카드로 이동하고 강조
+    ev.stopPropagation();
+    cardEl[chip.dataset.go].scrollIntoView({ behavior: "smooth", block: "center" });
+    if (selected !== chip.dataset.go) select(chip.dataset.go);
+    return;
+  }
+  if (ev.target.closest("summary") || ev.target.closest("details")) return;   // 펼치기는 강조와 상관없다
+  const card = ev.target.closest(".card");
+  if (card) select(card.id.slice(5));
+});
+// 펼치거나 접으면 카드 높이가 바뀌므로 선을 다시 그린다
+cardsBox.addEventListener("toggle", draw, true);
+window.addEventListener("resize", draw);
+document.getElementById("expand").onclick = () => { document.querySelectorAll(".card details").forEach(d => { d.open = true; }); draw(); };
+document.getElementById("collapse").onclick = () => { document.querySelectorAll(".card details").forEach(d => { d.open = false; }); draw(); };
+// 밝은/어두운 화면 바꾸기: 지금 보이는 쪽의 반대로
+document.getElementById("theme").onclick = () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+};
+draw();
+if (document.fonts) document.fonts.ready.then(draw);
+</script>
+</body>
+</html>

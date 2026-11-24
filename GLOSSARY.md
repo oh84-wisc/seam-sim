@@ -70,6 +70,10 @@ _Avoid_: crisis mode, refusal
 The fixed, pre-written text added to the safety path when a message suggests possible self-harm, giving the suicide-prevention line and emergency numbers. Never written by the model.
 _Avoid_: hotline popup, emergency mode
 
+**Safety text**:
+One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the safety-path notice that replaces illustrations, and the placeholder clinician label. Always shown at full strength from the moment it appears; never animated, faded or dimmed.
+_Avoid_: disclaimer (for the whole set), warning, banner
+
 ## Treatments and changes
 
 **Treatment**:
