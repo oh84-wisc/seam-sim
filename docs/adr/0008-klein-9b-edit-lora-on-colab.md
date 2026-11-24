@@ -1,5 +1,5 @@
 ---
-status: accepted (resumed 2026-11-22; paused 2026-11-20 to 2026-11-22)
+status: accepted (resumed 2026-11-22; paused 2026-11-20 to 2026-11-22; updated 2026-11-24 after the pipeline check and the first full run)
 ---
 
 # Improve illustrations with FLUX.2 klein 9B and 4B edit LoRAs trained on Colab, capped by compute units
@@ -16,9 +16,9 @@ klein 9B was run as it is on face-05 in blind tuning rounds. The nose (P-06) bec
 
 ## Plan (revised 2026-11-22)
 Four edit LoRAs: P-01 and P-03, each for klein 4B and klein 9B. Stages run in order, without day slots:
-1. **Setup and pipeline check.** Buy Colab Pro+, set up ostris ai-toolkit, download klein-base 4B and 9B on Colab only (licenses read and recorded first). Train a tiny 9B run, load it with mflux on the Mac and edit face-05. If mflux cannot load it or it has no or a bad effect on the 4-bit distilled build, try one file conversion, time-boxed to about 1 hour; if that fails, **LoRA cells generate on Colab** with the full-precision model and the images are downloaded and rated as usual.
+1. **Setup and pipeline check.** Buy Colab Pro+, set up ostris ai-toolkit, download klein-base 4B and 9B on Colab only (licenses read and recorded first). Train a tiny 9B run, load it with mflux on the Mac and edit face-05. If mflux cannot load it or it has no or a bad effect on the 4-bit distilled build, try one file conversion, time-boxed to about 1 hour; if that fails, **LoRA cells generate on Colab** with the full-precision model and the images are downloaded and rated as usual. **Passed 2026-11-23; see "Pipeline check result" below.** Generation stays on the Mac, and neither the conversion nor the Colab fallback was needed.
 2. **Train.** Both models train on Colab with the same tool and the same pairs (generation stays on the Mac where the pipeline check passed). One LoRA per change and model, trained on all 50 pairs of that change, front and profile together. The rated faces are never in training, so they are the held-out test. Each pair's caption is one short English instruction per change and view (the profile one names the side view); the LoRA cell's edit prompts are exactly these captions.
-3. **Tune and freeze.** Blind tuning rounds on face-05, as for every cell. Each run saves a few checkpoints; tuning picks the checkpoint and the LoRA strength. If every checkpoint fails, one retrain per LoRA with changed settings is allowed. A frozen LoRA cell fixes the checkpoint, the strength and the edit prompts together.
+3. **Tune and freeze.** Blind tuning rounds on face-05, as for every cell. They start only after the remade face-05 is registered (ADR 0013). Each run saves a few checkpoints; tuning picks the checkpoint and the LoRA strength. If every checkpoint fails, one retrain per LoRA with changed settings is allowed. Among the settings that show the change, tuning prefers the one with the **least side effect** (see "Accepted side effects" below). A frozen LoRA cell fixes the checkpoint, the strength and the edit prompts together.
 4. **Final round and write-up.** One final round for the whole simulator (ADR 0001): the LoRA cells plus every other cell (P-01/P-03 as-is, P-06, P-07, P-08) the owner freezes before it starts. Unfrozen cells are dropped from it.
 
 **Stop rule:** training stops once Colab use reaches about **400 units**, or earlier when the owner calls the freeze. A LoRA cell not frozen by then is dropped from the final round; its tuning results still go in the presentation. No training once the final round starts.
@@ -37,10 +37,30 @@ Four edit LoRAs: P-01 and P-03, each for klein 4B and klein 9B. Stages run in or
 - **Training on the distilled klein, or with Hugging Face diffusers' script.** Not chosen: BFL's guide trains on klein-base with ai-toolkit, distilled models train less well, and the diffusers route means more own code.
 
 ## Consequences
-- Four new methods become new cells and follow ADR 0001 unchanged: klein 9B with the P-01 or P-03 edit LoRA, and the same for klein 4B. klein 9B as it is (FLUX2K9) already has its cells.
+- **Two new methods and four new cells**, which follow ADR 0001: klein 4B with an edit LoRA and klein 9B with an edit LoRA, each with a P-01 cell and a P-03 cell. The LoRA is chosen per cell. klein 9B as it is (FLUX2K9) already has its cells. (Corrected 2026-11-24: this line said "four new methods"; the spec and glossary count the same model with an edit LoRA as one method.)
 - Licenses for klein-base 4B/9B are read and recorded in `sim/model_register.json` before download, as for every model (klein 9B is likely non-commercial; unverified). If the download is gated, the owner accepts the terms on Hugging Face.
 - **klein 9B runs locally (measured 2026-11-20).** The ready-made build `mflux-community/flux2-klein-9b-mflux-q4` (rev `fcbc7528d6b4193cca919390a2a8b5b59e601f65`, 9.54 GB, 4-bit text encoder, transformer and VAE; a community build like QWEN21 and FLUX3K, chosen by the owner over downloading the official weights and quantizing locally) was tested on face-05 front, 1024, 4 steps, guidance 1.0, 1 GB MLX cache limit. Plain mode: 133 s, MLX peak 10.7 GB, swap +2.7 GB (over the 2 GB limit). Low-RAM mode (mflux `MemorySaver`, as QWEN21 uses): 133.6 s, MLX peak 7.6 GB, swap +0 MB, confirmed after a restart; same pixels as plain mode for the same seed. So the 9B methods run on the Mac in low-RAM mode, and Colab is needed only for training (unless the pipeline check fails).
-- Unverified until the pipeline check: whether a LoRA trained on klein-base works on the 4-bit distilled builds the Mac runs, and whether mflux loads ai-toolkit's LoRA files.
+- ~~Unverified until the pipeline check~~ (resolved 2026-11-23): a LoRA trained on klein-base works on the Mac's 4-bit distilled build, and mflux loads ai-toolkit's LoRA files.
 - The training faces fit only P-01 and P-03, so a LoRA for another change needs new pairs (ADR 0003).
+
+## Pipeline check result (2026-11-23)
+Passed (`lora_runs review-check`, run-01; details in `docs/lora-training-report.md` section 15).
+- **Colab:** `pipeline-check`, 9B, P-01, 100 steps, on an A100 80GB: 11 min 20 s, 4.11 units.
+- **Loading:** mflux loads the ai-toolkit file (224/224 keys) with no conversion. The LoRA methods load it **unbaked** (`bake_lora=False`). Baked into the 4-bit build, only 52% of the LoRA survived and memory rose to 14.6 GB with 13 GB of swap. Unbaked, the peak was 8.6 GB with no swap, at 143 s per view.
+- **Effect on the old face-05:** a visible change that grows with strength (0.5 / 1.0 / 1.5). The eyebrows stay natural (unlike FLUX2K9 as it is), but so far the change is mostly darker lashes.
+- **Alpha:** ai-toolkit trained with alpha 128 and stored no alpha in the file, so loaders apply it at full scale. Training and loading agree.
+- **Notebook:** Colab now runs Python 3.13, so ai-toolkit's `scipy==1.12.0` pin is skipped and Colab's scipy is kept. A cut-off run can resume from its last checkpoint (UNVERIFIED on Colab that ai-toolkit resumes at the right step).
+
+## First full run (2026-11-24)
+run-02, P-01x9B: 2000 steps on an A100 40GB, 3 h 11 min, 24.21 units, 8 checkpoints (steps 250-1750 and final), hashes checked and registered. Units used so far: 28.32 of the 400 cap.
+
+## Accepted side effects (owner, 2026-11-24)
+- **P-01:** about half of the P-01 "after" training images also darken or define the lashes.
+- **P-03:** about 4 of 25 front "after" images (tf-09, 12, 16, 18) have pinker or glossier lips, and 3 (tf-16, 18, 23) slightly warmer skin.
+
+The owner accepted both: they are subtle next to the eyebrow and lip-overshoot problems they replace, and real "after" photos often show makeup.
+- **Tuning** prefers the checkpoint and strength with the least lash change (P-01), or the least colour change (P-03), that still shows the crease or the fuller lips.
+- **Rating:** ADR 0001 is clarified, for every method's P-01 and P-03 illustrations. A slight lash darkening or lip tint does not by itself make a no; a mascara or lipstick look does.
+- **The write-up** mentions both effects.
 
 Sources (read 2026-11-20): [Qwen/Qwen3.8-27B model card](https://huggingface.co/Qwen/Qwen3.8-27B), [BFL: training FLUX.2 klein LoRAs](https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora), [ostris ai-toolkit](https://github.com/ostris/ai-toolkit), [mflux](https://github.com/filipstrand/mflux), [Colab FAQ](https://research.google.com/colaboratory/faq.html), [Colab GPU unit rates (third-party)](https://mccormickml.com/2024/04/23/colab-gpus-features-and-pricing/).

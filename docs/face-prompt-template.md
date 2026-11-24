@@ -1,5 +1,7 @@
 # Face prompt template (ChatGPT sample faces)
 
+> **2026-11-24 (ADR 0013):** face-05 and face-06 are being remade with the short, free prompts in `docs/sample-face-prompts-v2.md`. This file still describes face-02 (kept) and the archived old face-05 and face-06. It stays unchanged until a later spec moves the registry and its tests to v2.
+
 Face prompts make the sample faces. They are not edit prompts (see `GLOSSARY.md`). One template, with six slots: fill `{PERSON}` and pick one line per trait slot. A "fits" line gives the face the trait a visible change starts from. An "already has" line means that treatment does not fit this face.
 
 Updated 2026-11-18 after the instructor's feedback. The sections **Template**, **Trait lines** and **The six faces** describe the current registry (`sim/face_registry.json`; `sim/tests/test_registry_fit.py` checks them) and stay until the new spec replaces them. Every face, woman or man, uses the template exactly as written, including the Hair line (the original men, face-01, face-04 and the practice face, were made this way); only `{PERSON}` and the trait slots change. The new parts are below them: the **90° profile** view, the **new face set** (to be confirmed in the next `/grill-with-docs` session) and the generation steps for both views.

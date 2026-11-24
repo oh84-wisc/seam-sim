@@ -73,3 +73,6 @@ Recorded in ADR 0009-0012 and `GLOSSARY.md`.
 Still open:
 - What the instructor meant by "개인 건강 프로필에 대한 검증". Our reading (check the profile, never judge it) is in ADR 0010; the owner checks it with the instructor.
 - The crisis numbers (109, 112/119) are re-checked on the official site before they go into the strings file.
+
+## From the sample-face and ADR 0008 grill (2026-11-24)
+- **More rated faces?** The set stays at three (face-02, face-05, face-06). Decide before the final round starts whether to add faces: more faces give more evidence per cell (contouring has 2 fitting faces, skin smoother 1), but each one adds a face to make and register and more final-round rating. Only the tuning face (face-05) is needed before then. If faces are added, they use `docs/sample-face-prompts-v2.md`.

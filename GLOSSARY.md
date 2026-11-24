@@ -95,7 +95,7 @@ An AI-edited image showing one visible change on a sample face, always labeled "
 _Avoid_: result, prediction, after photo, simulation result
 
 **Sample face**:
-An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations, with one image per view. Never a real person.
+An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations, with one image per view. Never a real person. A sample face that is remade keeps its id; the replaced images become an archived face, which keeps its tuning history but is never rated or shown again.
 _Avoid_: patient photo, user photo, test subject
 
 **View**:
@@ -161,7 +161,7 @@ The owner's single answer for one sample face and one cell, looking at the front
 _Avoid_: score, scale, grade
 
 **Yes (rating)**:
-The visible change can be seen at 1x side by side in at least one view, and in every view: it is in the stated region and the stated direction, no other feature visibly changes shape, size or colour (small whole-photo differences in tone, light or skin texture are fine), and the image looks like a real photo. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
+The visible change can be seen at 1x side by side in at least one view, and in every view: it is in the stated region and the stated direction, no other feature visibly changes shape, size or colour (small whole-photo differences in tone, light or skin texture are fine), and the image looks like a real photo. For P-01, slightly darker lashes, and for P-03, a slightly pinker or glossier lip, do not by themselves make a no; a mascara or lipstick look does. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
 _Avoid_: good, pass, intended change
 
 **Not sure (rating)**:
@@ -169,7 +169,7 @@ The owner cannot decide one of the four conditions. Counts as no in every summar
 _Avoid_: maybe, skip
 
 **Tuning face**:
-The rated sample face every cell's edit prompt is improved on: face-05, because all five treatments fit it. It is rated again in the final round.
+The rated sample face every cell's edit prompt is improved on: face-05, because all five treatments fit it. It is rated again in the final round. Tuning on a remade face-05 starts its own record; earlier tuning on the archived face-05 is history only.
 _Avoid_: practice face, test face, dev face
 
 **Tuning round**:

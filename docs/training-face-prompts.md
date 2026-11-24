@@ -2,7 +2,7 @@
 
 **Status: approved by the owner, 2026-11-22 (short, free style).** This replaces the first version of the same day, which followed the sample-face template line by line with option lists.
 
-Training faces are fictional faces used only to build training pairs for the P-01 (upper-eyelid crease appears) and P-03 (lips fuller) edit LoRAs. They are never rated and never shown to users. The rated faces (face-02, face-05, face-06) keep `docs/face-prompt-template.md` unchanged.
+Training faces are fictional faces used only to build training pairs for the P-01 (upper-eyelid crease appears) and P-03 (lips fuller) edit LoRAs. They are never rated and never shown to users. The rated faces (face-02, face-05, face-06) are never training faces. Since 2026-11-24, face-05 and face-06 are remade with these same prompts plus all five traits (`docs/sample-face-prompts-v2.md`, ADR 0013); face-02 keeps `docs/face-prompt-template.md`.
 
 ## Why short and free (owner's decision)
 

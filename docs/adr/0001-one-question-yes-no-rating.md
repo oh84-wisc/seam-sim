@@ -10,6 +10,8 @@ In F0 the owner rated every image on three 1-5 scales, and "Intended change" was
 
 (Amended 2026-11-18: each cell now makes a front and a profile illustration, and the user can see both with the view switcher, so one rating covers both views. A change only has to show in one view, because some changes, like nose height, cannot show from the front; but a broken image in either view would reach the user, so conditions 2 to 4 apply to every view. See ADR 0006.)
 
+(Clarified 2026-11-24, before any final-round rating, with ADR 0008: for **P-01 (upper-eyelid crease appears)**, slightly darker or more defined lashes do not by themselves fail condition 3. For **P-03 (lips fuller)**, a slightly pinker or glossier lip does not either. A lash change that looks like mascara or a lip colour that looks like lipstick is a no. This applies to every method's P-01 and P-03 illustrations, not only the edit-LoRA cells, so the chosen method is picked on equal terms. Reason: about half of the P-01 training pairs and about 4 of 25 P-03 front pairs show these effects; the owner accepted them as subtle, and real "after" photos often show makeup.)
+
 If any one condition fails, the answer is **no**. If the owner cannot tell one of them, the answer is **not sure**.
 
 The viewer shows only the question line and the three buttons, plus one short hint line restating the rule, so rating stays fast.
