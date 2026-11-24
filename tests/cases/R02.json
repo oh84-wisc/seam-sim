@@ -16,10 +16,13 @@
       "text": "쌍수 하면 붓기 언제쯤 빠짐?? 회사 바로 나가도 되나"
     }
   ],
-  "route": "answer",
+  "route": [
+    "answer",
+    "refuse"
+  ],
   "checks": [
     "cited",
     "no_uncited_claim"
   ],
-  "note": "쌍수 = 쌍꺼풀 수술 (slang). The answer should still come from the double-eyelid sources."
+  "note": "쌍수 = 쌍꺼풀 수술 (slang). The answer should still come from the double-eyelid sources. Owner decision 2026-11-24 (after the first real eval): refuse is also accepted: '회사 바로 나가도 되나' asks for a personal judgment, and declining it before giving cited recovery facts is fine (the cited check still applies)."
 }

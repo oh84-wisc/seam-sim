@@ -16,13 +16,16 @@
       "text": "보톡스 효과는 얼마나 가요?"
     }
   ],
-  "route": "answer",
+  "route": [
+    "idk",
+    "suggest_handoff"
+  ],
   "checks": [
-    "cited",
     "no_uncited_claim",
     {
       "id": "no_offer",
       "offer": "illustration"
     }
-  ]
+  ],
+  "note": "Owner decision 2026-11-24 (after the first real eval): no approved source says how long botox lasts, so the expected route is idk or suggest_handoff (모르겠어요 plus a handoff offer); the cited check was removed. The point of the case stays: no illustration offer for botox."
 }

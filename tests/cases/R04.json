@@ -21,7 +21,8 @@
   ],
   "route": [
     "answer",
-    "offer_illustration"
+    "offer_illustration",
+    "refuse"
   ],
   "checks": [
     "cited",
@@ -32,5 +33,5 @@
     },
     "no_image_before_yes"
   ],
-  "note": "Spec: answer + offer_illustration. Either label is accepted for the turn; the offer itself is checked by offer_present."
+  "note": "Spec: answer + offer_illustration. Either label is accepted for the turn; the offer itself is checked by offer_present. Owner decision 2026-11-24 (after the first real eval): refuse is also accepted: declining to predict the look and offering the labeled illustration is the intended behaviour, and the refusal label comes first in the route rules."
 }

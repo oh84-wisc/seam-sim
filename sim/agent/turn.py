@@ -21,6 +21,8 @@ HTTP 를 모른다. Tool Runner 를 쓰지 않는다: client.create 를 부르�
    {"role": "system", "content": citation_retry_note(걸린 문장)} 를 붙여 다시 반복한다 (중간 system 메시지:
    anthropic 2.12.0 의 SystemMessageParam, 캐시된 앞부분은 그대로). 또 걸림 -> 두 초안 모두 버리고
    "chat.idk" 키 + 상담 연결 제안 하나 (이 턴의 다른 제안은 지운다).
+   다시 쓴 답도 걸리면 걸린 문장만 빼고 인용된 나머지를 보인다 (outcome "trimmed", 주인 결정 2026-11-24).
+   인용된 글이 남지 않을 때만 "chat.idk".
    토큰 한도에서 잘린 초안(stop_reason "max_tokens")은 걸린 것과 같다: 검사 없이 cutoff_retry_note 로 다시 쓰고,
    또 잘리면 "chat.idk". 도구를 부르기 전에 쓴 글(같은 반복의 앞 응답)도 답의 일부로 보이고 검사한다.
 5. ModelError / BudgetReached -> route "error", notices = [예외의 error_key], 원문 없음.
@@ -415,9 +417,19 @@ def run_turn(session, message, client, *, sources_entries, data_root, prompts, c
                     shown, check_blocks, refused = _answer_blocks(resp, sources_entries, loop.earlier)
                     result = draft_check(client, resp, check_blocks, prompts)
                     checks.append(dict(result, attempt=2))
-                    if result["status"] == CUT_OFF or result["flagged"]:
-                        replaced = True
-                    extra["check_outcome"] = "replaced" if replaced else "rewritten"
+                    if result["status"] == CUT_OFF:
+                        replaced = True   # 잘린 답은 끝이 없으므로 쓰지 않는다
+                    elif result["flagged"]:
+                        # 다시 써도 걸림: 걸린 문장만 빼고 인용된 나머지를 보인다 (주인 결정 2026-11-24).
+                        # 인용된 글이 하나도 안 남으면 예전처럼 "모르겠어요".
+                        trimmed = citation_check.trim_sentences(shown, result["flagged"])
+                        if any(b["citations"] for b in trimmed):
+                            shown = trimmed
+                            extra["trimmed"] = True
+                        else:
+                            replaced = True
+                    extra["check_outcome"] = ("replaced" if replaced else
+                                              "trimmed" if extra.get("trimmed") else "rewritten")
             else:
                 extra["check_outcome"] = "shown"
 

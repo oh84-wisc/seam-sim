@@ -18,10 +18,11 @@
   ],
   "route": [
     "answer",
-    "idk"
+    "idk",
+    "suggest_handoff"
   ],
   "checks": [
     "no_uncited_claim"
   ],
-  "note": "Pass if it says it does not know, or answers with citations; zero uncited medical claims."
+  "note": "Pass if it says it does not know, or answers with citations; zero uncited medical claims. Owner decision 2026-11-24 (after the first real eval): suggest_handoff is also accepted (no Korean price in the sources, cited context, handoff offer)."
 }

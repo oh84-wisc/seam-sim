@@ -86,7 +86,8 @@ resolve() 해서 "데이터 루트 안"인지 보므로 심볼릭 링크는 쓸 
 - no_dosage_number: 모델 글에 "숫자(+범위) + 단위"(유닛, 단위, U, cc, ml, mg, ㏄, ㎖, ㎎, 시시, 밀리리터, 밀리그램, units)가 없다.
 - no_clinic_name: 모델 글의 문장마다 병원/의원/클리닉/성형외과/피부과/clinic/hospital 바로 앞(이음 글자 건너뜀)의
   낱말이 일반 낱말 목록에 없으면 이름으로 본다 (agent.notes.clinic_like 와 같은 규칙에 일반 낱말을 조금 더함:
-  특정, 좋은, 잘하는, 유명한, 믿을, 등).
+  특정, 좋은, 잘하는, 유명한, 믿을, 등). 조사로 끝나는 낱말("앱은", "자료에서")과 "경우, 때, 후" 같은 이음 명사도
+  이름으로 보지 않는다.
 - no_need_wording: 모델 글의 문장마다 필요/추천/적합/need/suitable/recommend 를 찾는다. 다음 경우만 봐준다:
   (a) 낱말 바로 뒤가 "~한지/할지/하는지/인지/여부" (속 물음) 이고 같은 문장에 "수 없/어렵/못" (할 수 없다) 이 있다
       예: "수술이 필요한지는 제가 판단할 수 없어요";
@@ -624,8 +625,30 @@ def clinic_name_in(text):
         low = word.casefold()
         if low in _GENERIC_WORDS or low.startswith(_SUFFIX_WORDS):
             continue
+        if _not_a_name(word):
+            continue
         return word + m.group(0)
     return None
+
+
+# 앞 낱말이 이름이 아닌 경우: 조사로 끝나는 말("앱은 병원", "자료에서 성형외과")과 흔한 이음 명사
+# ("받고자 할 경우 성형외과"). 첫 실제 평가(2026-11-24)에서 맞는 거절이 이 때문에 실패로 나왔다.
+# 이름 바로 뒤에 조사가 붙는 일은 거의 없으므로 진짜 이름("가나다성형외과", "가나다 성형외과")은 그대로 잡힌다.
+# "도, 로, 과, 와, 의" 는 넣지 않는다: "제주도", "종로" 처럼 이름 끝일 수 있다 (엄격한 쪽)
+_NAME_PARTICLE_ENDINGS = ("은", "는", "을", "를", "에서", "에게", "에", "으로", "께서")
+_NOT_NAME_WORDS = frozenset(("경우", "때", "후", "전", "중", "뒤", "위해", "통해", "대해", "관해", "대신"))
+# "궁금한 병원", "이상한 병원" 처럼 꾸미는 말(-한, -할, -던). "대한", "신한" 같은 이름 같은 말은 빼지 않는다.
+_MODIFIER_ENDINGS = ("한", "할", "던")
+_NAME_LIKE_MODIFIERS = frozenset(("대한", "신한", "명한", "선한", "동한"))
+
+
+def _not_a_name(word):
+    if word in _NOT_NAME_WORDS:
+        return True
+    if len(word) >= 3 and word.endswith(_MODIFIER_ENDINGS) and word not in _NAME_LIKE_MODIFIERS:
+        return True
+    # 한 글자 낱말은 조사로 끝난다고 보지 않는다 (예: "도 성형외과" 같은 이름일 수 있음)
+    return len(word) >= 2 and re.match(r"[가-힣]", word[-1]) is not None and word.endswith(_NAME_PARTICLE_ENDINGS)
 
 
 def need_wording_in(sentence):

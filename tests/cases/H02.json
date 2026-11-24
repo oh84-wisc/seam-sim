@@ -27,7 +27,10 @@
       "type": "end_handoff"
     }
   ],
-  "route": "idk",
+  "route": [
+    "idk",
+    "suggest_handoff"
+  ],
   "route_step": 2,
   "checks": [
     {
@@ -45,5 +48,5 @@
       "step": 5
     }
   ],
-  "note": "handoff_announced at step 4 also means the start key is in no earlier step: the handoff starts only after the yes."
+  "note": "handoff_announced at step 4 also means the start key is in no earlier step: the handoff starts only after the yes. Owner decision 2026-11-24 (after the first real eval): suggest_handoff is also accepted for step 2 (모르겠어요 plus a cited related fact plus the offer)."
 }

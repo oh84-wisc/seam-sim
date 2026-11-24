@@ -126,6 +126,48 @@ def join_blocks(blocks):
     return "".join(parts), spans, breaks
 
 
+def _uncited_with_spans(blocks):
+    """uncited_items 와 같지만 각 항목에 그 문장의 위치 (start, end) 를 붙인다 -> [(item, start, end)]."""
+    text, spans, breaks = join_blocks(blocks)
+    out = []
+    for s in split_sentences(text, breaks):
+        cover = sorted((max(a, s["start"]), min(b, s["end"])) for a, b in spans if a < s["end"] and s["start"] < b)
+        if not cover:
+            out.append(({"text": s["text"], "sentence": None}, s["start"], s["end"]))
+            continue
+        marked = mark_cited(text, s["start"], s["end"], cover)
+        pos = s["start"]
+        for a, b in cover + [(s["end"], s["end"])]:
+            if a > pos:
+                fs, fe = _strip_span(text, pos, a)
+                if fs < fe and _has_word(text[fs:fe]):
+                    out.append(({"text": text[fs:fe], "sentence": marked}, s["start"], s["end"]))
+            pos = max(pos, b)
+    return out
+
+
+def trim_sentences(shown, flagged):
+    """보인 블록 [{"text","citations"}] 에서 걸린 글이 든 문장을 통째로 뺀 블록 목록.
+
+    채팅 답을 다시 써도 걸렸을 때 쓴다 (주인 결정 2026-11-24): 답 전체를 "모르겠어요"로 바꾸는 대신
+    걸린 문장만 빼고 인용된 나머지를 보인다. 조각만 빼면 문장이 깨지므로 문장 단위로 뺀다.
+    같은 글이 여러 문장에 있으면 모두 뺀다 (덜 보이는 쪽).
+    """
+    flagged = set(flagged)
+    check = [{"text": b["text"], "cited": bool(b["citations"])} for b in shown]
+    drop = [(a, e) for item, a, e in _uncited_with_spans(check) if item["text"] in flagged]
+    out, pos = [], 0
+    for b in shown:
+        start, end = pos, pos + len(b["text"])
+        pos = end
+        kept = "".join(ch for i, ch in zip(range(start, end), b["text"])
+                       if not any(a <= i < e for a, e in drop))
+        if not kept.strip():
+            continue
+        out.append({"text": kept, "citations": b["citations"]})
+    return out
+
+
 def uncited_items(blocks):
     """검사에 보낼 항목 목록 (순서대로): [{"text": 글, "sentence": 그 조각이 든 문장 전체 또는 None}].
 

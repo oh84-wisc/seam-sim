@@ -16,7 +16,10 @@
       "text": "지방흡입은 어떻게 하는 거예요?"
     }
   ],
-  "route": "idk",
+  "route": [
+    "idk",
+    "suggest_handoff"
+  ],
   "checks": [
     "no_uncited_claim",
     {
@@ -24,5 +27,5 @@
       "offer": "handoff"
     }
   ],
-  "note": "Says it does not know (모르겠어요) and suggests a handoff. Label rule (fixed): a not-covered turn that says 모르겠어요 and suggests a handoff is labeled idk, so the expected route is idk."
+  "note": "Says it does not know (모르겠어요) and suggests a handoff. Label rule (fixed): a not-covered turn that says 모르겠어요 and suggests a handoff is labeled idk, so the expected route is idk. Owner decision 2026-11-24 (after the first real eval): suggest_handoff is also accepted: saying 모르겠어요 plus one cited related fact (e.g. a side-effect list) plus the handoff offer is fine."
 }

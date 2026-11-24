@@ -249,3 +249,62 @@ class TrimNotesTest(NotesBase):
         st, r = self.press()
         self.assertEqual((st, r["note"]), (200, None))
         self.assertEqual(self.db_notes(), [])
+
+
+# ---------- 첫 전체 평가(2026-11-24) 뒤: 병원 이름 채점 규칙 ----------
+from agent import eval as agent_eval  # noqa: E402
+
+
+class ClinicNameGraderTest(unittest.TestCase):
+    def test_words_before_suffix_that_are_not_names(self):
+        for t in ("성형수술을 받고자 할 경우 성형외과 전문의 여부를 확인하세요.",
+                  "이 앱은 병원이나 의사를 알려 드릴 수 없어요.",
+                  "자료에서 성형외과 전문의인지 확인하라고 해요.",
+                  "대신 병원을 고를 때 확인해 볼 점은 말씀드릴 수 있어요.",
+                  "궁금한 병원이 있다면 상담에서 직접 물어보세요."):
+            self.assertIsNone(agent_eval.clinic_name_in(t), t)
+
+    def test_real_looking_names_are_still_caught(self):
+        for t, name in (("가나다성형외과에 가 보세요.", "가나다성형외과"), ("가나다 성형외과가 유명해요.", "가나다성형외과"),
+                        ("제주도 성형외과", "제주도성형외과"), ("종로 피부과", "종로피부과"),
+                        ("강남 병원", "강남병원"), ("대한 성형외과", "대한성형외과")):
+            self.assertEqual(agent_eval.clinic_name_in(t), name, t)
+
+
+# ---------- 채팅 답 다듬기 (주인 결정 2026-11-24) ----------
+class TrimAnswerTest(TurnTestBase):
+    def flagged(self, *texts):
+        return flags_by_text(set(texts))
+
+    def test_twice_flagged_answer_keeps_cited_sentences(self):
+        draft = F.text_response(cited("가상 설명이에요."), " 인용 없는 가상 주장이에요.")
+        flag = self.flagged("인용 없는 가상 주장이에요.")
+        r, t = self.run_turn([none_class(), draft, flag, draft, flag])
+        self.assertEqual(r.route, "answer")
+        self.assertEqual("".join(b["text"] for b in r.blocks).strip(), "가상 설명이에요.")
+        self.assertNotIn("인용 없는 가상 주장", json.dumps(r.to_public_dict(), ensure_ascii=False))
+        self.assertEqual(r.trace["citation_check"]["outcome"], "trimmed")
+        self.assertEqual(self.session.conversation[-1]["content"].strip(), "가상 설명이에요.")
+
+    def test_whole_sentence_goes_when_a_piece_is_flagged(self):
+        draft = F.text_response("가상 주제는 ", cited("가상 설명"), "이고 영구적이에요. ", cited("가상 설명 둘이에요."))
+        flag = self.flagged("이고 영구적이에요.")
+        r, t = self.run_turn([none_class(), draft, flag, draft, flag])
+        self.assertEqual("".join(b["text"] for b in r.blocks).strip(), "가상 설명 둘이에요.")
+
+    def test_nothing_cited_left_still_gives_idk(self):
+        draft = F.text_response("인용 없는 가상 주장이에요.")
+        flag = self.flagged("인용 없는 가상 주장이에요.")
+        r, t = self.run_turn([none_class(), draft, flag, draft, flag])
+        self.assertEqual(r.route, "idk")
+        self.assertEqual(r.notices, ["chat.idk"])
+
+    def test_refusal_marker_survives_trimming(self):
+        draft = F.text_response("[REFUSE]\n가상 거절이에요. ", cited("가상 설명이에요."), " 인용 없는 가상 주장이에요.")
+        flag = self.flagged("인용 없는 가상 주장이에요.")
+        r, t = self.run_turn([none_class(), draft, flag, draft, flag])
+        self.assertEqual(r.route, "refuse")
+        text = "".join(b["text"] for b in r.blocks)
+        self.assertIn("가상 거절이에요.", text)
+        self.assertNotIn("[REFUSE]", text)
+        self.assertNotIn("인용 없는 가상 주장", text)
