@@ -24,6 +24,56 @@
       ],
       "reviewed": true,
       "owner_note": "tiny 9B LoRA loads in mflux unbaked (bake_lora=False; baked kept 52% and swapped 13 GB); 8.6 GB peak, no swap; visible strength-dependent change on face-05, eyebrows stay natural, effect mostly on eyelashes so far. Owner agreed 2026-11-23."
+    },
+    {
+      "id": "run-02",
+      "lora": "P-01x9B",
+      "kind": "full",
+      "config_name": "P-01x9B",
+      "config_sha256": "29f0186e8371a7bdaa92d024dcad926e351b9cc1fbd78926351082cb14105df3",
+      "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-9B",
+      "base_revision": "8e4154e4c94c6eb08644d0761d404e1c28d325c2",
+      "steps": 2000,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "started": "2026-11-24T01:31:48+00:00",
+      "ended": "2026-11-24T04:42:27+00:00",
+      "units_before": 595.15,
+      "units_after": 570.94,
+      "checkpoints": [
+        {
+          "file": "P-01x9B.safetensors",
+          "sha256": "3a09313261368634f7d811478a37ec54021ebc9bf2032cbcf58ebfdaffa38877"
+        },
+        {
+          "file": "P-01x9B_000000250.safetensors",
+          "sha256": "ffc560477dbdcca73be36d6d659bff147e547a09a6ffb09b96ed3284bd4b891d"
+        },
+        {
+          "file": "P-01x9B_000000500.safetensors",
+          "sha256": "1951c3e9592f0b50600af7a059882ca54f712e2dd813bfb44b1b1faa32ea9a58"
+        },
+        {
+          "file": "P-01x9B_000000750.safetensors",
+          "sha256": "522159700b290b709a25429b7d0dd2037f0446a7b7efb15969179d44d9e9ac1f"
+        },
+        {
+          "file": "P-01x9B_000001000.safetensors",
+          "sha256": "aa969ce4e3272d5e412fd36e0553ef4c8309bf3652fa60b2d424cc2b5e78ee15"
+        },
+        {
+          "file": "P-01x9B_000001250.safetensors",
+          "sha256": "1d5bc10fdb7e316535cbb07f1bbea5d6bdca205216ca06d8a38efdc7e15a7224"
+        },
+        {
+          "file": "P-01x9B_000001500.safetensors",
+          "sha256": "1ab8f86731b57c2a242e029f6857278ebcbe44028284c2d48f0814e06cf1965b"
+        },
+        {
+          "file": "P-01x9B_000001750.safetensors",
+          "sha256": "c4ac2a48f126f1a903655d8ad1ad969f85de11975e8d5c94358061c6dfc6c7ab"
+        }
+      ]
     }
   ]
 }

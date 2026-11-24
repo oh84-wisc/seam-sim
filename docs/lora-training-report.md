@@ -293,4 +293,9 @@ Done by the owner and Claude after the build. Result: **passed** (`lora_runs rev
 - **LoRA alpha.** The config says `linear_alpha: 64`, but ai-toolkit trained with alpha 128 (log) and stored no alpha in the file, so loaders apply it at full scale; training and loading agree.
 - **Resume option.** Section 6 has `RESUME_FOLDER` to continue a cut-off run from its last saved checkpoint (`test_colab_resume.py`). UNVERIFIED on Colab: that ai-toolkit continues at the right step (read from its code only).
 - **Tests changed (owner-approved 2026-11-23).** `test_lora_runs.py` and `test_lora_register.py` start from an empty copy of the record and register, and check that the committed files are valid instead of empty, because real runs are now recorded there.
-- **For ADR 0008** (next `/grill-with-docs`): the pipeline-check outcome, unbaked loading, and the lash decision.
+- **For ADR 0008** (next `/grill-with-docs`): the pipeline-check outcome, unbaked loading, and the lash and lip-tint decisions.
+
+## 16. Full training runs (from 2026-11-24)
+
+- **run-02, P-01x9B.** 2000 steps on an A100 40GB, 3 h 11 min, 24.21 units (595.15 -> 570.94). 8 checkpoints (steps 250-1750 and final), hashes match the run summary; in `sim/models/P-01x9B/`, registered. `optimizer.pt` was not kept on the Mac (only needed to resume). Units used so far: 28.32 / 400.
+- **Lip tint in the P-03 training pairs.** Checked before training P-03 (`sim/results/screenshots/p03-training-pairs-mouth.jpg`, git-ignored): hair, eyes and background do not change and lips get fuller, but about 4 of 25 front "after" images (tf-09, 12, 16, 18) also have pinker or glossier lips, and 3 (tf-16, 18, 23) slightly warmer skin. The owner accepted this (2026-11-24), the same way as the lashes. To weigh in tuning: prefer the setting with the least colour change that still shows fuller lips; mention it in the write-up.
