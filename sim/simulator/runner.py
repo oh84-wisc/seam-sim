@@ -518,15 +518,13 @@ def _save_files(ctx, record_id, done, vc):
     -> {장면: {"illustration", "original", "overlay"}}: 데이터 루트 기준 상대 경로.
     """
     root, strings, font = ctx["root"], ctx["strings"], ctx["font"]
-    widen = ctx["settings"]["profile_widen_frac_of_W"]
     written, out = [], {}
     view = FRONT
     try:
         for view in VIEWS:
             d = done[view]
-            # 윤곽선은 그 장면의 부위 (측면은 넓힌 부위)
-            outline = regions.draw_view_outline(d["original"], vc, d["lm"], view,
-                                                widen if view == PROFILE else None)
+            # 윤곽선은 그 장면의 부위. 측면도 넓히지 않은 부위로 그린다 (사용자에게 보이는 그림)
+            outline = regions.draw_shown_outline(d["original"], vc, d["lm"], view)
             images = {
                 "illustration": labels.add_label(d["result"], "result", strings, font=font)[0],
                 "original": labels.add_label(d["original"], "original", strings, font=font)[0],

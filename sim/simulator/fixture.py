@@ -357,8 +357,8 @@ class RecordMaker:
     def _labelled(self, face_id, vc_id, view, n, rid):
         """장면 하나의 (라벨 붙은 예시 그림, 라벨 붙은 원본, 라벨 붙은 윤곽선).
 
-        원본과 윤곽선은 얼굴 x 변화 x 장면마다 한 번만 만든다. 윤곽선은 러너처럼 regions.draw_view_outline
-        (측면은 profile_widen_frac_of_W 만큼 넓힌 부위). 예시 그림은 기록마다 조금씩 다르다
+        원본과 윤곽선은 얼굴 x 변화 x 장면마다 한 번만 만든다. 윤곽선은 러너처럼 regions.draw_shown_outline
+        (측면도 넓히지 않은 부위). 예시 그림은 기록마다 조금씩 다르다
         (id 로 정한 작은 점을 부위 안에 찍는다) -> 파일 내용으로도 기록을 구별할 수 있다.
         """
         key = (face_id, vc_id, view)
@@ -370,7 +370,7 @@ class RecordMaker:
             mask = regions.view_mask(vc, lm, img.shape[:2], view, widen)
             self._cache[key] = (img, mask,
                                 labels.add_label(img, "original", self.strings, font=self.font)[0],
-                                labels.add_label(regions.draw_view_outline(img, vc, lm, view, widen), "overlay",
+                                labels.add_label(regions.draw_shown_outline(img, vc, lm, view), "overlay",
                                                  self.strings, font=self.font)[0])
         img, mask, orig, over = self._cache[key]
         ill = fixture_illustration(img, mask, n)

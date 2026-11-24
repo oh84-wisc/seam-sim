@@ -1,5 +1,6 @@
 // Drag slider: the original sits underneath, the illustration on top is cut at the slider position.
-// Left of the line = original, right of the line = illustration.
+// Left of the line = illustration, right of the line = original, so dragging the line to the right
+// shows more of the illustration (0 = only the original, 100 = only the illustration).
 // While the illustration has not loaded yet, a shimmer placeholder covers the image area
 // (a still loading label under reduced motion); it is removed from the page once the image loads.
 // The first illustration load of the page starts the one-time slider hint (see sliderHint.js).
@@ -66,7 +67,8 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
           src={illustrationSrc}
           alt={t("tab.illustration")}
           className="absolute inset-0 block h-full w-full"
-          style={{ clipPath: "inset(0 0 0 " + pos + "%)" }}
+          // Keep only the part left of the line: a bigger value shows more illustration.
+          style={{ clipPath: "inset(0 " + (100 - pos) + "% 0 0)" }}
           draggable="false"
           onLoad={onIllustrationLoad}
           onError={onIllustrationError}

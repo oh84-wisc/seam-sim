@@ -240,6 +240,24 @@ def draw_outline(image, region, lm, color=(255, 255, 0), thickness=None, view=FR
 
 
 def draw_view_outline(image, vc, lm, view=FRONT, widen_frac_of_W=None, color=(255, 255, 0), thickness=None):
-    """보이는 변화 하나의 장면별 부위 윤곽 (측면은 넓힌 마스크). 새 이미지를 돌려준다."""
+    """보이는 변화 하나의 장면별 부위 윤곽 (측면은 넓힌 마스크). 새 이미지를 돌려준다.
+
+    방법 A 가 실제로 쓰는 넓힌 부위를 보여 준다 -> intake 확인 그림용.
+    """
     h, w = np.asarray(image).shape[:2]
     return draw_mask_outline(image, view_mask(vc, lm, (h, w), view, widen_frac_of_W), color, thickness)
+
+
+# 사용자 화면의 윤곽선 색: 눈이 덜 아픈 차분한 노랑 (주인 결정 2026-11-24, 예전 (255, 255, 0) 대신)
+SHOWN_OUTLINE_COLOR = (235, 210, 85)
+
+
+def draw_shown_outline(image, vc, lm, view=FRONT, color=SHOWN_OUTLINE_COLOR, thickness=None):
+    """사용자 화면(시뮬레이터 탭)에 보이는 부위 윤곽. 새 이미지를 돌려준다.
+
+    측면도 넓히지 않은 부위 그대로 그린다 (주인 결정 2026-11-24): 넓힌 부위는 배경까지 들어가서
+    "사람들이 흔히 문의하는 부위"보다 커 보였다. 넓히기는 방법 A 와 검사에만 쓴다 (view_mask).
+    색은 SHOWN_OUTLINE_COLOR (덜 밝은 노랑).
+    """
+    h, w = np.asarray(image).shape[:2]
+    return draw_mask_outline(image, region_mask(region_for(vc, view), lm, (h, w), view), color, thickness)

@@ -465,7 +465,9 @@ class SimulatorViewsTest(unittest.TestCase):
         for kind in ("original", "outline", "illustration"):
             self.assertNotEqual(got[("front", kind)], got[("profile", kind)])
 
-    def test_profile_outline_uses_the_widened_profile_region(self):
+    def test_profile_outline_uses_the_plain_profile_region(self):
+        # 주인 결정 (2026-11-24): 화면의 측면 윤곽선은 넓히지 않은 부위를 그린다.
+        # 넓힌 부위는 방법 A 와 검사에만 쓴다 (이 테스트는 예전에 넓힌 부위를 요구했다).
         st, _, b = self.s.req("/api/sim/faces/face-02/treatments/rhinoplasty/profile/outline")
         self.assertEqual(st, 200)
         img = np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(int)
@@ -481,9 +483,9 @@ class SimulatorViewsTest(unittest.TestCase):
         plain_right = np.nonzero(plain)[1].max()
         wide_right = np.nonzero(wide)[1].max()
         self.assertGreater(wide_right, plain_right + 5)
-        # 윤곽선의 오른쪽 끝은 넓힌 부위의 오른쪽 끝이다 (넓히지 않은 부위보다 오른쪽)
-        self.assertGreater(xs.max(), plain_right + 5)
-        self.assertLessEqual(abs(int(xs.max()) - int(wide_right)), 4)
+        # 윤곽선의 오른쪽 끝은 넓히지 않은 부위의 오른쪽 끝이다 (넓힌 부위까지 가지 않는다)
+        self.assertLessEqual(abs(int(xs.max()) - int(plain_right)), 4)
+        self.assertLess(xs.max(), wide_right - 5)
 
     def test_ac_b7_no_method_prompt_round_seed_or_practice_in_simulator_responses(self):
         words, mids = forbidden_words(self.info)
