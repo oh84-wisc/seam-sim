@@ -124,6 +124,56 @@
           "sha256": "b09793f08246464dee9792d5da3bc9e86f045490b819e8bd6cd9c13b7136b2ed"
         }
       ]
+    },
+    {
+      "id": "run-04",
+      "lora": "P-01x4B",
+      "kind": "full",
+      "config_name": "P-01x4B",
+      "config_sha256": "d6352508b74d593969655aedb3f6f4a084a1af099c18b2d97980dac2e2ca602b",
+      "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "base_revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "steps": 2000,
+      "gpu": "NVIDIA A100-SXM4-80GB",
+      "started": "2026-11-24T09:11:45+00:00",
+      "ended": "2026-11-24T10:53:35+00:00",
+      "units_before": 541.28,
+      "units_after": 524.26,
+      "checkpoints": [
+        {
+          "file": "P-01x4B.safetensors",
+          "sha256": "56fa3d47b66a81b403785ecd881d5b08b55f59c39f81eaf6c17b57953c6ad886"
+        },
+        {
+          "file": "P-01x4B_000000250.safetensors",
+          "sha256": "47e743539b1f780b0cf59ce518d33ef336f6c36a8e427587164489817dd67c20"
+        },
+        {
+          "file": "P-01x4B_000000500.safetensors",
+          "sha256": "1ae5bfbec35c9f36997a2337b4d3744af6e6da20cecac00ee6dbea6c40fb1674"
+        },
+        {
+          "file": "P-01x4B_000000750.safetensors",
+          "sha256": "30d37e7ccdadef2329f435b3853a66fdf6c3498e6e866f811c603bdd50325c0c"
+        },
+        {
+          "file": "P-01x4B_000001000.safetensors",
+          "sha256": "4b61c6d25a2d1e1919c40f274fa609548354b3821f3b52307c917cd14c14dfae"
+        },
+        {
+          "file": "P-01x4B_000001250.safetensors",
+          "sha256": "b2f379772f6addeef09d1b71fc5ddc5355afff6a6c371f7feb92f2f91bd4db70"
+        },
+        {
+          "file": "P-01x4B_000001500.safetensors",
+          "sha256": "d217553502f365e900fcd9602e92151f29b6824bfb1950b220b5ef4664911acc"
+        },
+        {
+          "file": "P-01x4B_000001750.safetensors",
+          "sha256": "80e141b58b9b14a471f5ac25f125781075763fc1c6955e0ab416fc8341989cbb"
+        }
+      ]
     }
   ]
 }

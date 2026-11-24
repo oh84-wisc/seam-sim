@@ -735,6 +735,62 @@
           "sha256": "b09793f08246464dee9792d5da3bc9e86f045490b819e8bd6cd9c13b7136b2ed"
         }
       ]
+    },
+    "P-01x4B": {
+      "kind": "edit_lora",
+      "name": "Edit LoRA P-01x4B",
+      "base_model_folder": "flux2-klein-4b-4bit",
+      "base_method": "FLUX2K4",
+      "visible_change": "P-01",
+      "trained_on": "black-forest-labs/FLUX.2-klein-base-4B",
+      "base_revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "source": "trained by the owner on Colab",
+      "license": "Apache-2.0",
+      "license_note": "Follows the klein-base 4B license in colab_only. UNVERIFIED legal reading.",
+      "run_summary": "run-summary.json",
+      "added": "2026-11-24",
+      "checkpoints": [
+        {
+          "file": "P-01x4B.safetensors",
+          "size": 369644624,
+          "sha256": "56fa3d47b66a81b403785ecd881d5b08b55f59c39f81eaf6c17b57953c6ad886"
+        },
+        {
+          "file": "P-01x4B_000000250.safetensors",
+          "size": 369644616,
+          "sha256": "47e743539b1f780b0cf59ce518d33ef336f6c36a8e427587164489817dd67c20"
+        },
+        {
+          "file": "P-01x4B_000000500.safetensors",
+          "size": 369644616,
+          "sha256": "1ae5bfbec35c9f36997a2337b4d3744af6e6da20cecac00ee6dbea6c40fb1674"
+        },
+        {
+          "file": "P-01x4B_000000750.safetensors",
+          "size": 369644616,
+          "sha256": "30d37e7ccdadef2329f435b3853a66fdf6c3498e6e866f811c603bdd50325c0c"
+        },
+        {
+          "file": "P-01x4B_000001000.safetensors",
+          "size": 369644624,
+          "sha256": "4b61c6d25a2d1e1919c40f274fa609548354b3821f3b52307c917cd14c14dfae"
+        },
+        {
+          "file": "P-01x4B_000001250.safetensors",
+          "size": 369644624,
+          "sha256": "b2f379772f6addeef09d1b71fc5ddc5355afff6a6c371f7feb92f2f91bd4db70"
+        },
+        {
+          "file": "P-01x4B_000001500.safetensors",
+          "size": 369644624,
+          "sha256": "d217553502f365e900fcd9602e92151f29b6824bfb1950b220b5ef4664911acc"
+        },
+        {
+          "file": "P-01x4B_000001750.safetensors",
+          "size": 369644624,
+          "sha256": "80e141b58b9b14a471f5ac25f125781075763fc1c6955e0ab416fc8341989cbb"
+        }
+      ]
     }
   }
 }
