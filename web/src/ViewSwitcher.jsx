@@ -16,8 +16,10 @@ export default function ViewSwitcher({ t, view, locked, onPick }) {
             aria-pressed={pressed}
             onClick={() => onPick(name)}
             className={
-              "min-w-20 rounded-md border px-4 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 " +
-              (pressed ? "border-sky-700 bg-sky-700 text-white" : "border-slate-600 bg-slate-900 text-slate-200")
+              "min-w-20 rounded-lg border px-4 py-1.5 text-sm shadow-sm disabled:cursor-not-allowed disabled:opacity-40 " +
+              (pressed
+                ? "border-accent bg-accent font-semibold text-on-accent"
+                : "border-line-strong bg-surface text-fg hover:bg-raised")
             }
           >
             {t(VIEW_KEYS[name])}

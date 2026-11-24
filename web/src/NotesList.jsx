@@ -4,6 +4,7 @@
 // (same-origin GET with the session cookie; the server sends a .md file).
 import { useState } from "react";
 import { noteDate, noteDownloadPath } from "./accountApi.js";
+import { card, secondaryButton } from "./LoginPage.jsx";
 
 // Props: t, notes ([{ id, created, markdown, source_ids }] or null while loading), error (string key or null).
 export default function NotesList({ t, notes, error }) {
@@ -12,18 +13,18 @@ export default function NotesList({ t, notes, error }) {
 
   let body;
   if (error) {
-    body = <p className="text-sm text-slate-400">{t(error)}</p>;
+    body = <p className="text-sm text-muted">{t(error)}</p>;
   } else if (notes === null || notes === undefined) {
-    body = <p className="text-sm text-slate-400">{t("tab.loading")}</p>;
+    body = <p className="text-sm text-muted">{t("tab.loading")}</p>;
   } else if (notes.length === 0) {
-    body = <p className="text-sm text-slate-400">{t("account.notes_empty")}</p>;
+    body = <p className="text-sm text-muted">{t("account.notes_empty")}</p>;
   } else {
     body = (
       <ul className="space-y-2">
         {notes.map((note) => {
           const opened = openId === note.id;
           return (
-            <li key={note.id} className="rounded-lg border border-slate-700 p-3 text-sm">
+            <li key={note.id} className="rounded-xl border border-line bg-raised p-4 text-sm">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span>{t("account.note_created", { date: noteDate(note.created) })}</span>
                 <div className="flex flex-wrap gap-2">
@@ -31,7 +32,7 @@ export default function NotesList({ t, notes, error }) {
                   <button
                     type="button"
                     aria-expanded={opened}
-                    className="rounded border border-slate-500 px-3 py-1.5"
+                    className={secondaryButton}
                     onClick={() => setOpenId(opened ? null : note.id)}
                   >
                     {t("account.note_open")}
@@ -39,14 +40,14 @@ export default function NotesList({ t, notes, error }) {
                   <a
                     href={noteDownloadPath(note.id)}
                     download
-                    className="rounded border border-slate-500 px-3 py-1.5 underline-offset-2 hover:underline"
+                    className={secondaryButton}
                   >
                     {t("account.note_download")}
                   </a>
                 </div>
               </div>
               {opened && (
-                <pre className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded bg-slate-900 p-3 font-mono text-xs leading-relaxed">
+                <pre className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-surface p-3 font-mono text-xs leading-relaxed">
                   {note.markdown}
                 </pre>
               )}
@@ -58,8 +59,8 @@ export default function NotesList({ t, notes, error }) {
   }
 
   return (
-    <section className="mb-6">
-      <h3 className="mb-2 text-base font-semibold">{t("account.notes_title")}</h3>
+    <section className={card + " mb-6"}>
+      <h3 className="mb-3 text-base font-semibold tracking-tight">{t("account.notes_title")}</h3>
       {body}
     </section>
   );

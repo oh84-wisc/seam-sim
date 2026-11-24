@@ -2,6 +2,12 @@
 // Props: t, offer = { id, kind, data }, answer ("yes" | "no" | "done" | undefined), disabled, onAnswer(offer, answer).
 // The text comes only from fixed string keys. The offer's data is never shown as text
 // (for an illustration only the treatment id is used, to look up the treatment name).
+import { primaryButton, secondaryButton } from "./LoginPage.jsx";
+
+// The chosen answer stays marked in teal after the buttons are disabled.
+const chosenButton =
+  "inline-flex items-center justify-center rounded-lg border border-accent bg-accent-soft px-4 py-2 text-sm " +
+  "font-semibold text-accent-soft-fg ring-2 ring-accent/40 disabled:cursor-not-allowed";
 
 // Offer kind -> its question key.
 const OFFER_KEYS = {
@@ -32,17 +38,14 @@ export default function OfferButtons({ t, offer, answer, disabled, onAnswer }) {
   }
   const answered = !!answer;
   return (
-    <div className="max-w-[85%] rounded-lg border border-slate-600 bg-slate-800 p-3 text-sm">
-      <p className="mb-2 leading-relaxed">{question}</p>
+    <div className="max-w-[85%] rounded-2xl border border-line bg-surface p-4 text-sm shadow-card">
+      <p className="mb-3 leading-relaxed">{question}</p>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={disabled || answered}
           aria-pressed={answer === "yes"}
-          className={
-            "rounded px-4 py-1.5 font-semibold disabled:opacity-50 " +
-            (answer === "yes" ? "bg-sky-300 text-slate-900" : "bg-slate-100 text-slate-900")
-          }
+          className={answer === "yes" ? chosenButton : primaryButton}
           onClick={() => onAnswer(offer, "yes")}
         >
           {t("offer.yes")}
@@ -51,10 +54,7 @@ export default function OfferButtons({ t, offer, answer, disabled, onAnswer }) {
           type="button"
           disabled={disabled || answered}
           aria-pressed={answer === "no"}
-          className={
-            "rounded border px-4 py-1.5 disabled:opacity-50 " +
-            (answer === "no" ? "border-sky-300 text-sky-200" : "border-slate-500")
-          }
+          className={answer === "no" ? chosenButton : secondaryButton}
           onClick={() => onAnswer(offer, "no")}
         >
           {t("offer.no")}

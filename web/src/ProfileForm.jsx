@@ -4,6 +4,7 @@
 // ABOVE the saved profile. The findings never judge risk, suitability or need.
 import { useState } from "react";
 import { saveProfile } from "./api.js";
+import { inputClass, primaryButton, secondaryButton } from "./LoginPage.jsx";
 
 // Same order as the backend's PROFILE_FIELDS. Keys are written out so the static test can check them.
 export const PROFILE_FIELDS = [
@@ -69,9 +70,9 @@ function toProfile(state) {
 export function FindingsList({ t, findings }) {
   const list = findings || [];
   return (
-    <section className="mb-4 rounded-lg border border-slate-600 bg-slate-800 p-3 text-sm">
+    <section className="mb-4 rounded-xl border border-line bg-raised p-4 text-sm">
       <h3 className="mb-1 font-semibold">{t("profile.findings_title")}</h3>
-      <p className="mb-2 text-slate-400">{t("profile.findings_hint")}</p>
+      <p className="mb-2 text-muted">{t("profile.findings_hint")}</p>
       {list.length === 0 ? (
         <p>{t("profile.no_findings")}</p>
       ) : (
@@ -88,7 +89,7 @@ export function FindingsList({ t, findings }) {
 // Read-only view of a saved profile: every field shows "none", the text, or "not answered".
 export function ProfileSummary({ t, profile }) {
   return (
-    <dl className="mb-4 divide-y divide-slate-700 rounded-lg border border-slate-700 text-sm">
+    <dl className="mb-4 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
       {PROFILE_FIELDS.map((f) => {
         const entry = profile ? profile[f.name] : null;
         let shown = t("profile.not_answered");
@@ -100,8 +101,8 @@ export function ProfileSummary({ t, profile }) {
         }
         return (
           <div key={f.name} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:gap-4">
-            <dt className="text-slate-400 sm:w-48 sm:shrink-0">{t(f.key)}</dt>
-            <dd className={entry ? "" : "text-slate-500"}>{shown}</dd>
+            <dt className="text-muted sm:w-48 sm:shrink-0">{t(f.key)}</dt>
+            <dd className={entry ? "" : "text-muted"}>{shown}</dd>
           </div>
         );
       })}
@@ -154,7 +155,7 @@ export default function ProfileForm({ t, initialProfile, saveLabel, onSaved, ext
         <ProfileSummary t={t} profile={result.profile} />
         <div className="flex flex-wrap gap-2">
           {editLabel && (
-            <button type="button" className="rounded border border-slate-500 px-4 py-2 text-sm" onClick={() => setResult(null)}>
+            <button type="button" className={secondaryButton} onClick={() => setResult(null)}>
               {t(editLabel)}
             </button>
           )}
@@ -168,12 +169,12 @@ export default function ProfileForm({ t, initialProfile, saveLabel, onSaved, ext
     <form onSubmit={onSubmit} noValidate>
       <div className="mb-4 space-y-3">
         {PROFILE_FIELDS.map((f) => (
-          <fieldset key={f.name} className="rounded-lg border border-slate-700 p-3">
+          <fieldset key={f.name} className="rounded-xl border border-line bg-surface p-3">
             <legend className="px-1 text-sm font-medium">{t(f.key)}</legend>
             <label className="mb-2 flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
-                className="h-4 w-4"
+                className="h-4 w-4 accent-accent"
                 checked={form[f.name].none}
                 onChange={(e) => setField(f.name, { none: e.target.checked })}
               />
@@ -182,7 +183,7 @@ export default function ProfileForm({ t, initialProfile, saveLabel, onSaved, ext
             <input
               type="text"
               aria-label={t(f.key)}
-              className="w-full rounded border border-slate-600 bg-slate-900 px-3 py-2 text-sm placeholder:text-slate-500"
+              className={inputClass}
               placeholder={t("profile.text_placeholder")}
               value={form[f.name].text}
               maxLength={2000}
@@ -191,13 +192,9 @@ export default function ProfileForm({ t, initialProfile, saveLabel, onSaved, ext
           </fieldset>
         ))}
       </div>
-      {error && <p className="mb-3 text-sm text-red-300">{t(error)}</p>}
+      {error && <p className="mb-3 text-sm text-danger">{t(error)}</p>}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-900 disabled:opacity-50"
-        >
+        <button type="submit" disabled={busy} className={primaryButton}>
           {busy ? t("tab.loading") : t(saveLabel)}
         </button>
         {extraButton}

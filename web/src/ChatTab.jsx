@@ -13,7 +13,7 @@ import { useState } from "react";
 import CitationPanel from "./CitationPanel.jsx";
 import OfferButtons from "./OfferButtons.jsx";
 import HandoffPanel from "./HandoffPanel.jsx";
-import { inputClass, primaryButton } from "./LoginPage.jsx";
+import { inputClass, primaryButton, secondaryButton } from "./LoginPage.jsx";
 import {
   CRISIS_KEY,
   REFERENCE_KEY,
@@ -39,6 +39,22 @@ function itemId() {
   return lastItemId;
 }
 
+// Does this transcript item hold a safety text? Such an item never gets the entry animation:
+// a safety text must be at full strength from its first frame, so nothing around it may fade or slide.
+//   - clinician reply: carries the placeholder clinician label;
+//   - consult notes: the note's first line is always the reference-only disclaimer;
+//   - notices: the crisis message, the handoff start/end notices, the reference-only line,
+//     and (to stay calm) the chat's safety-path notice.
+function holdsSafetyText(item) {
+  if (item.kind === "clinician" || item.kind === "note") return true;
+  if (item.kind === "notice") {
+    const tone = noticeTone(item.key);
+    if (tone === "crisis" || tone === "system") return true;
+    return item.key === REFERENCE_KEY || item.key === "notice.safety_path_chat";
+  }
+  return false;
+}
+
 // Server handoff state -> what this tab shows ("suggested" looks like "none": the offer buttons ask).
 function viewMode(handoff) {
   return handoff === "summary" || handoff === "open" ? handoff : "none";
@@ -62,6 +78,8 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
   const [citation, setCitation] = useState(null);
   // Has this tab read the session's chat state yet?
   const [synced, setSynced] = useState(false);
+  // Item id -> true once that item's entry animation has had its one run.
+  const [settled, setSettled] = useState({});
 
   // --- Building transcript items (pure helpers on a local list) ---------------
 
@@ -325,6 +343,45 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
 
   // --- Rendering --------------------------------------------------------------
 
+  // Entry animation, once per message:
+  //   - the class is on the item when React first creates its element, so it plays right then;
+  //   - shortly after it started (it lasts 320 ms) the item is marked settled and loses the class.
+  // Why remove it: the chat is hidden with display:none on other tabs, and a browser starts a
+  // CSS animation again when a hidden element is shown. Without the class nothing can replay.
+  function onItemAnimationStart(e, id) {
+    if (e.target !== e.currentTarget) return; // an animation inside the item, not its entry
+    setTimeout(() => setSettled((prev) => ({ ...prev, [id]: true })), 400);
+  }
+
+  function itemClass(item) {
+    if (settled[item.id] || holdsSafetyText(item)) return "flex flex-col";
+    return "flex flex-col motion-safe:animate-message-enter";
+  }
+
+  // Waiting for an answer: three typing dots (they exist only while busy, so no loop is left
+  // running afterwards). With "reduce motion" the dots are hidden and the still label shows.
+  function renderBusy() {
+    const label = t(busy === "notes" ? "notes.writing" : "chat.thinking");
+    return (
+      <div
+        role="status"
+        className="mb-3 flex w-fit items-center gap-2 rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 shadow-card motion-safe:animate-fade-in"
+      >
+        <span aria-hidden="true" data-typing-dots className="flex items-center gap-1 motion-reduce:hidden">
+          <span className="h-2 w-2 rounded-full bg-muted motion-safe:animate-typing-dot" />
+          <span className="h-2 w-2 rounded-full bg-muted motion-safe:animate-typing-dot motion-safe:[animation-delay:160ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted motion-safe:animate-typing-dot motion-safe:[animation-delay:320ms]" />
+        </span>
+        {/* The one accessible name: read by screen readers always, shown on screen only with "reduce motion". */}
+        <span data-busy-label className="text-sm text-muted motion-safe:sr-only">
+          {label}
+        </span>
+      </div>
+    );
+  }
+
+  // Safety texts (crisis message, handoff start/end, clinician label, reference-only line) carry
+  // data-safety-text and a fixed high-contrast style per theme. They never get motion classes.
   function renderNotice(item) {
     const tone = noticeTone(item.key);
     if (tone === "crisis") {
@@ -332,7 +389,8 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
       return (
         <div
           role="alert"
-          className="whitespace-pre-line rounded-lg border-2 border-rose-300 bg-rose-950 p-4 text-base leading-relaxed text-rose-50"
+          data-safety-text
+          className="whitespace-pre-line rounded-xl border-2 border-crisis-line bg-crisis p-4 text-base font-medium leading-relaxed text-crisis-fg"
         >
           {t(item.key)}
         </div>
@@ -340,28 +398,31 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
     }
     if (tone === "system") {
       return (
-        <p className="mx-auto max-w-[95%] rounded-full border border-amber-300/60 bg-slate-900 px-4 py-1.5 text-center text-xs font-medium text-amber-100">
+        <p
+          data-safety-text
+          className="mx-auto max-w-[95%] rounded-full border border-safety-line bg-safety px-4 py-1.5 text-center text-xs font-semibold text-safety-fg"
+        >
           {t(item.key)}
         </p>
       );
     }
     if (tone === "error") {
       return (
-        <p role="status" className="max-w-[85%] rounded-lg border border-amber-400/40 bg-slate-800 p-3 text-sm text-amber-100">
+        <p role="status" className="max-w-[85%] rounded-xl border border-line border-l-4 border-l-danger bg-surface p-3 text-sm text-fg shadow-card">
           {t(item.key)}
         </p>
       );
     }
     return (
-      <p className="max-w-[85%] rounded-lg bg-slate-800 p-3 text-sm leading-relaxed text-slate-200">{t(item.key)}</p>
+      <p className="max-w-[85%] rounded-xl bg-raised p-3 text-sm leading-relaxed text-fg">{t(item.key)}</p>
     );
   }
 
   function renderAgent(item) {
     const { citations, markers } = numberCitations(item.blocks);
     return (
-      <div className="max-w-[85%] rounded-lg bg-slate-800 p-3 text-sm leading-relaxed">
-        <p className="mb-1 text-xs font-medium text-slate-400">{t("chat.agent")}</p>
+      <div className="max-w-[85%] rounded-2xl rounded-tl-md border border-line bg-surface p-3.5 text-sm leading-relaxed shadow-card">
+        <p className="mb-1 text-xs font-medium text-muted">{t("chat.agent")}</p>
         <p className="whitespace-pre-wrap break-words">
           {item.blocks.map((block, i) => (
             <span key={i}>
@@ -370,7 +431,7 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
                 <button
                   key={n}
                   type="button"
-                  className="mx-0.5 rounded bg-sky-900 px-1 align-super text-xs font-semibold text-sky-200 underline-offset-2 hover:underline"
+                  className="mx-0.5 rounded bg-accent-soft px-1 align-super text-xs font-semibold text-accent-soft-fg underline-offset-2 hover:underline"
                   aria-label={t("chat.citation_open") + " " + n}
                   onClick={() => setCitation(citations[n - 1])}
                 >
@@ -387,8 +448,8 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
   function renderItem(item) {
     if (item.kind === "user") {
       return (
-        <div className="ml-auto max-w-[85%] rounded-lg bg-sky-800 p-3 text-sm leading-relaxed">
-          <p className="mb-1 text-xs font-medium text-sky-200">{t("chat.you")}</p>
+        <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-accent-soft p-3.5 text-sm leading-relaxed text-fg">
+          <p className="mb-1 text-xs font-medium text-accent-soft-fg">{t("chat.you")}</p>
           <p className="whitespace-pre-wrap break-words">{item.text}</p>
         </div>
       );
@@ -417,9 +478,12 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
     }
     if (item.kind === "clinician") {
       return (
-        <div className="max-w-[85%] rounded-lg border border-amber-300/60 bg-slate-800 p-3 text-sm leading-relaxed">
+        <div className="max-w-[85%] rounded-2xl rounded-tl-md border border-line bg-surface p-3.5 text-sm leading-relaxed shadow-card">
           <p className="mb-1">
-            <span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs font-semibold text-slate-900">
+            <span
+              data-safety-text
+              className="rounded-full border border-safety-line bg-safety-strong px-2 py-0.5 text-xs font-semibold text-on-safety-strong"
+            >
               {t("handoff.clinician_label")}
             </span>
           </p>
@@ -429,9 +493,9 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
     }
     if (item.kind === "note") {
       return (
-        <div className="rounded-lg border border-slate-600 bg-slate-800 p-3 text-sm">
+        <div className="rounded-2xl border border-line bg-surface p-4 text-sm shadow-card">
           <p className="mb-2 font-semibold">{t("notes.title")}</p>
-          <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded bg-slate-900 p-3 font-mono text-xs leading-relaxed">
+          <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-raised p-3 font-mono text-xs leading-relaxed">
             {item.markdown}
           </pre>
         </div>
@@ -442,22 +506,18 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
 
   return (
     <section className="pb-4">
-      <h2 className="mb-3 text-lg font-semibold">{t("chat.title")}</h2>
-      <p className="mb-3 rounded-lg bg-slate-800 p-3 text-sm leading-relaxed">{t("chat.welcome")}</p>
+      <h2 className="mb-3 text-lg font-semibold tracking-tight">{t("chat.title")}</h2>
+      <p className="mb-4 rounded-2xl border border-line bg-surface p-4 text-sm leading-relaxed shadow-card">{t("chat.welcome")}</p>
 
-      <ol className="mb-3 flex flex-col gap-3" aria-live="polite">
+      <ol className="mb-4 flex flex-col gap-3" aria-live="polite">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-col">
+          <li key={item.id} className={itemClass(item)} onAnimationStart={(e) => onItemAnimationStart(e, item.id)}>
             {renderItem(item)}
           </li>
         ))}
       </ol>
 
-      {busy && (
-        <p role="status" className="mb-3 text-sm text-slate-400">
-          {t(busy === "notes" ? "notes.writing" : "chat.thinking")}
-        </p>
-      )}
+      {busy && renderBusy()}
 
       <HandoffPanel
         t={t}
@@ -471,11 +531,11 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
         onEnd={onHandoffEnd}
       />
 
-      <div className="mb-2 flex flex-wrap gap-2">
+      <div className="mb-3 flex flex-wrap gap-2">
         {mode === "none" && (
           <button
             type="button"
-            className="rounded border border-amber-300/70 px-3 py-1.5 text-sm disabled:opacity-50"
+            className={secondaryButton}
             disabled={!!busy}
             onClick={onHandoffClick}
           >
@@ -485,7 +545,7 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
         {mode !== "summary" && (
           <button
             type="button"
-            className="rounded border border-slate-500 px-3 py-1.5 text-sm disabled:opacity-50"
+            className={secondaryButton}
             disabled={!!busy}
             onClick={onNotesClick}
           >
@@ -509,8 +569,13 @@ export default function ChatTab({ strings, t, onOpenIllustration }) {
           </button>
         </form>
       )}
-      {/* The fixed reference-only line, always visible under the input. */}
-      <p className="mt-2 text-center text-xs text-slate-400">{t(REFERENCE_KEY)}</p>
+      {/* The fixed reference-only line (a safety text), always visible under the input. */}
+      <p
+        data-safety-text
+        className="mx-auto mt-3 w-fit max-w-full rounded-full border border-safety-line bg-safety px-3 py-1 text-center text-xs font-medium text-safety-fg"
+      >
+        {t(REFERENCE_KEY)}
+      </p>
 
       <CitationPanel t={t} citation={citation} onClose={() => setCitation(null)} />
     </section>

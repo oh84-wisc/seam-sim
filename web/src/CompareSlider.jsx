@@ -1,9 +1,18 @@
 // Drag slider: the original sits underneath, the illustration on top is cut at the slider position.
 // Left of the line = original, right of the line = illustration.
+// While the illustration has not loaded yet, a shimmer placeholder covers the image area
+// (a still loading label under reduced motion); it is removed from the page once the image loads.
+// The first illustration load of the page starts the one-time slider hint (see sliderHint.js).
 import { useState } from "react";
+import { startHint, cancelHint } from "./sliderHint.js";
+
+// Keys that change a range input's value.
+const SLIDER_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
 
 export default function CompareSlider({ t, originalSrc, illustrationSrc, locked }) {
   const [pos, setPos] = useState(50);
+  // false until the illustration image fires its load event.
+  const [loaded, setLoaded] = useState(false);
 
   // Move the line to where the pointer is (only while a button is pressed).
   function moveTo(e) {
@@ -15,11 +24,35 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
     setPos(Math.max(0, Math.min(100, Math.round(pct))));
   }
 
+  // The illustration is ready: drop the shimmer and (only the first time per page) play the hint.
+  function onIllustrationLoad() {
+    setLoaded(true);
+    startHint(setPos, locked);
+  }
+
+  // The illustration failed: still drop the shimmer, so no endless animation stays on the page.
+  // No hint here (there is nothing to compare).
+  function onIllustrationError() {
+    setLoaded(true);
+  }
+
+  // Only keys that move the range input stop the hint (Tab only moves focus, so the hint goes on).
+  function onSliderKey(e) {
+    if (SLIDER_KEYS.includes(e.key)) {
+      cancelHint();
+    }
+  }
+
   return (
     <div>
       <div
-        className="relative w-full touch-none select-none overflow-hidden rounded-lg border border-slate-700 bg-slate-900"
+        className={
+          "relative w-full touch-none select-none overflow-hidden rounded-xl border border-line bg-raised shadow-card " +
+          (loaded ? "" : "min-h-64")
+        }
         onPointerDown={(e) => {
+          // The user grabs the slider: stop the hint first, then use the user's position.
+          cancelHint();
           if (locked) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           moveTo(e);
@@ -35,8 +68,12 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
           className="absolute inset-0 block h-full w-full"
           style={{ clipPath: "inset(0 0 0 " + pos + "%)" }}
           draggable="false"
+          onLoad={onIllustrationLoad}
+          onError={onIllustrationError}
         />
-        <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-sky-500" style={{ left: pos + "%" }} />
+        {/* The slider line uses the teal accent. */}
+        <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent" style={{ left: pos + "%" }} />
+        {loaded ? null : <LoadingCover t={t} />}
       </div>
       <label className="mt-2 block text-sm">
         <span className="font-medium">{t("tab.slider")}</span>
@@ -44,17 +81,44 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
           type="range"
           min="0"
           max="100"
-          value={pos}
+          value={Math.round(pos)}
           disabled={locked}
-          onChange={(e) => setPos(Number(e.target.value))}
-          className="mt-1 block w-full disabled:opacity-40"
+          // Any keyboard or range input stops the hint before the user's value is applied.
+          onKeyDown={onSliderKey}
+          onInput={cancelHint}
+          onChange={(e) => {
+            cancelHint();
+            setPos(Number(e.target.value));
+          }}
+          className="mt-1 block w-full accent-accent disabled:cursor-not-allowed disabled:opacity-40"
         />
       </label>
-      <p className="text-xs text-slate-400">{t("tab.slider_hint")}</p>
-      <div className="mt-1 flex justify-between text-xs text-slate-400">
+      <p className="text-xs text-muted">{t("tab.slider_hint")}</p>
+      <div className="mt-1 flex justify-between text-xs text-muted">
         <span>{t("tab.original")}</span>
         <span>{t("tab.illustration")}</span>
       </div>
+    </div>
+  );
+}
+
+// The placeholder over the image area while the illustration loads.
+// Normal motion: a moving light band (shimmer). Reduced motion: the band is hidden and the
+// still loading label shows instead. Exported so the tab can show the same cover while it
+// still downloads the images; there withLabel is false, because the loading line above the
+// box already says it (so screen readers hear it only once).
+export function LoadingCover({ t, withLabel = true }) {
+  return (
+    <div className="absolute inset-0 bg-raised" role={withLabel ? "status" : undefined} aria-hidden={withLabel ? undefined : "true"}>
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 hidden bg-linear-to-r from-raised via-line to-raised bg-size-[200%_100%] motion-safe:block motion-safe:animate-shimmer"
+      />
+      {withLabel ? (
+        <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted motion-safe:sr-only">
+          {t("tab.loading")}
+        </p>
+      ) : null}
     </div>
   );
 }

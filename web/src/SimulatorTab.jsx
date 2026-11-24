@@ -14,6 +14,7 @@ import EmptyState from "./EmptyState.jsx";
 import StatusLine from "./StatusLine.jsx";
 import ViewSwitcher from "./ViewSwitcher.jsx";
 import SafetyPathNotice from "./SafetyPathNotice.jsx";
+import { LoadingCover } from "./CompareSlider.jsx";
 import {
   loadFaces,
   requestJson,
@@ -234,14 +235,14 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
 
   return (
     <div>
-      <h2 className="mb-3 text-lg font-semibold">{t("tab.title")}</h2>
+      <h2 className="mb-3 text-lg font-semibold tracking-tight">{t("tab.title")}</h2>
       <NeutralNote t={t} />
 
       <StatusLine t={t} status={facesStatus} onRetry={fetchFaces} />
       {facesStatus === "ok" && faceList.length === 0 && <EmptyState t={t} />}
       {faceList.length > 0 && <FacePicker t={t} faces={faceList} selectedId={faceId} onPick={pickFace} />}
 
-      {faceList.length > 0 && !faceId && <p className="mb-4 text-sm text-slate-400">{t("tab.choose_face_first")}</p>}
+      {faceList.length > 0 && !faceId && <p className="mb-4 text-sm text-muted">{t("tab.choose_face_first")}</p>}
       {faceId && <StatusLine t={t} status={faceStatus} onRetry={() => pickFace(faceId)} />}
 
       {safetyNotice && <SafetyPathNotice t={t} noticeKey={safetyNotice} />}
@@ -258,7 +259,7 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
       )}
       {showTreatments && treatments && !anyAvailable && <EmptyState t={t} />}
       {showTreatments && anyAvailable && !selected && !reasonFor && (
-        <p className="mb-4 text-sm text-slate-400">{t("tab.choose_treatment")}</p>
+        <p className="mb-4 text-sm text-muted">{t("tab.choose_treatment")}</p>
       )}
 
       {/* An unavailable treatment: the switcher still shows which view is chosen; the reason is the same. */}
@@ -270,6 +271,13 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
           status={detailStatus}
           onRetry={() => pickTreatment({ treatment: selected, state: "available" })}
         />
+      )}
+      {/* While the detail and its images download: a shimmer box where the illustration will be.
+          Hidden under reduced motion, where the still loading line above is enough. */}
+      {showTreatments && selected && detailStatus === "loading" && (
+        <div className="relative mb-4 h-64 max-w-sm overflow-hidden rounded-xl border border-line shadow-card motion-reduce:hidden">
+          <LoadingCover t={t} withLabel={false} />
+        </div>
       )}
       {showTreatments && detail && (
         <TreatmentView strings={strings} t={t} detail={detail} view={view} onView={pickView} />

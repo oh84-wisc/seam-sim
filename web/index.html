@@ -4,8 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title></title>
+    <!-- Put the saved theme on <html> before the stylesheet paints anything (no wrong-theme flash).
+         Same key and rule as src/theme.js: "light" or "dark" is an override, anything else = follow the OS. -->
+    <script>
+      try {
+        var saved = window.localStorage.getItem("ui-theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-slate-950">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

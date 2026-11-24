@@ -12,7 +12,8 @@ import TabBar from "./TabBar.jsx";
 import SimulatorTab from "./SimulatorTab.jsx";
 import ChatTab from "./ChatTab.jsx";
 import AccountPage from "./AccountPage.jsx";
-import LoginPage from "./LoginPage.jsx";
+import LoginPage, { secondaryButton } from "./LoginPage.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 import SignupPage from "./SignupPage.jsx";
 import { loadFaces, logout, setUnauthorizedHandler } from "./api.js";
 import { text } from "./strings.js";
@@ -31,6 +32,10 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
   const [simKey, setSimKey] = useState(0);
   // A string key shown on the login page (e.g. after the session ended).
   const [loginNotice, setLoginNotice] = useState(null);
+  // The tab whose body should fade in right now ("simulator" or "account"), or null.
+  // Set when the user opens that tab; cleared shortly after the fade has started (see onFadeStart),
+  // so a later change inside the tab can never replay the fade.
+  const [fadingTab, setFadingTab] = useState(null);
 
   // Session gone (any 401): forget the account and show the login page.
   function onUnauthorized() {
@@ -43,11 +48,12 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
   // Hand the latest function to api.js on every render (a plain assignment, nothing else).
   setUnauthorizedHandler(onUnauthorized);
 
-  // Without strings there is no text to show; offer only a symbol button to try again.
+  // Without strings there is no text to show; offer only a symbol button to try again
+  // (no theme toggle either, because it has no labels without strings).
   if (!strings) {
     return (
       <main className="p-4">
-        <button type="button" className="rounded border px-3 py-1 text-lg" onClick={onReload} aria-label="reload">
+        <button type="button" className={secondaryButton} onClick={onReload} aria-label="reload">
           {"↻"}
         </button>
       </main>
@@ -81,16 +87,32 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
 
   // Tab bar click. Opening the simulator by hand starts without a preselected illustration.
   function openTab(id) {
+    if (id === tab) return; // already open: nothing changes, nothing moves
     if (id === "simulator") {
       setSimSelection(null);
     }
+    // The chat is never faded: it stays mounted and must look exactly as it was left.
+    setFadingTab(id === "chat" ? null : id);
     setTab(id);
+  }
+
+  // The fade has started on a tab body: drop its class once the fade is surely over (it lasts 200 ms).
+  // The body keeps no animation class afterwards, so nothing can start it again.
+  function onFadeStart(e, id) {
+    if (e.target !== e.currentTarget) return; // an animation inside the tab, not the fade
+    setTimeout(() => setFadingTab((current) => (current === id ? null : current)), 300);
+  }
+
+  // Class for a tab body: the fade only while that tab is the one fading in.
+  function fadeClass(id) {
+    return fadingTab === id ? "motion-safe:animate-fade-in" : "";
   }
 
   // Chat's illustration offer "yes": switch to the simulator with that face and treatment.
   function onOpenIllustration(faceId, treatment) {
     setSimSelection({ faceId, treatment });
     setSimKey(simKey + 1);
+    setFadingTab("simulator");
     setTab("simulator");
   }
 
@@ -136,18 +158,29 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
         <div className={tab === "chat" ? "" : "hidden"}>
           <ChatTab strings={strings} t={t} onOpenIllustration={onOpenIllustration} />
         </div>
+        {/* Simulator and account bodies are created when their tab opens, so they fade in then.
+            A safety text inside never fades: index.css stops any animation on an element that
+            contains one (it appears at full strength even if it shows up during the fade). */}
         {tab === "simulator" && (
-          <SimulatorTab key={simKey} strings={strings} t={t} initialFaces={faces} initialSelection={simSelection} />
+          <div className={fadeClass("simulator")} onAnimationStart={(e) => onFadeStart(e, "simulator")}>
+            <SimulatorTab key={simKey} strings={strings} t={t} initialFaces={faces} initialSelection={simSelection} />
+          </div>
         )}
-        {tab === "account" && <AccountPage strings={strings} t={t} account={account} onLogout={onLogout} />}
+        {tab === "account" && (
+          <div className={fadeClass("account")} onAnimationStart={(e) => onFadeStart(e, "account")}>
+            <AccountPage strings={strings} t={t} account={account} onLogout={onLogout} />
+          </div>
+        )}
       </>
     );
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-10 text-slate-100">
-      <header className="pt-4 pb-2">
-        <h1 className="text-xl font-semibold">{t("app.title")}</h1>
+    <div className="mx-auto max-w-5xl px-4 pb-10 text-fg">
+      {/* The header (title + theme toggle) is shown on login, signup and the signed-in tabs. */}
+      <header className="flex items-center justify-between gap-3 pt-5 pb-3">
+        <h1 className="text-xl font-semibold tracking-tight">{t("app.title")}</h1>
+        <ThemeToggle t={t} />
       </header>
       {body}
     </div>

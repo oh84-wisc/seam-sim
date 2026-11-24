@@ -1,11 +1,12 @@
 // Treatment picker: one button per treatment the backend lists for the face.
 // "available" opens the illustration; the other states are greyed and show their neutral reason on tap.
+// The buttons come in one after another when the list loads (stagger, only with motion allowed).
 export default function TreatmentPicker({ t, treatments, selected, reasonFor, view, locked, onPick }) {
   return (
     <section className="mb-4">
-      <h2 className="mb-2 font-semibold">{t("tab.treatment_picker")}</h2>
+      <h2 className="mb-3 font-semibold tracking-tight">{t("tab.treatment_picker")}</h2>
       <div className="flex flex-wrap gap-2">
-        {treatments.map((item) => {
+        {treatments.map((item, index) => {
           const available = item.state === "available";
           const picked = available && item.treatment === selected;
           return (
@@ -15,13 +16,14 @@ export default function TreatmentPicker({ t, treatments, selected, reasonFor, vi
               disabled={locked}
               onClick={() => onPick(item)}
               aria-pressed={picked || item.treatment === reasonFor}
+              style={{ "--stagger-i": index }}
               className={
-                "rounded-full border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 " +
+                "rounded-full border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 motion-safe:animate-stagger-item " +
                 (available
                   ? picked
-                    ? "border-sky-700 bg-sky-700 text-white"
-                    : "border-sky-500 bg-slate-900 text-sky-300"
-                  : "border-slate-700 bg-slate-800 text-slate-400")
+                    ? "border-accent bg-accent font-semibold text-on-accent shadow-sm"
+                    : "border-accent bg-surface text-accent shadow-sm hover:bg-accent-soft"
+                  : "border-line bg-raised text-muted")
               }
             >
               {t(item.treatment_key)}
@@ -31,7 +33,7 @@ export default function TreatmentPicker({ t, treatments, selected, reasonFor, vi
         })}
       </div>
       <ReasonLine t={t} treatments={treatments} reasonFor={reasonFor} view={view} />
-      <p className="mt-2 text-xs text-slate-400">
+      <p className="mt-2 text-xs text-muted">
         {treatments.some((x) => x.state !== "available") ? t("tab.tap_for_reason") : ""}
       </p>
     </section>
@@ -48,7 +50,7 @@ function ReasonLine({ t, treatments, reasonFor, view }) {
   const perView = item.views && item.views[view] ? item.views[view] : null;
   const reasonKey = (perView && perView.reason_key) || item.reason_key || "fit.reason.no_example";
   return (
-    <p className="mt-3 rounded-md bg-slate-800 p-2 text-sm text-slate-200" role="status">
+    <p className="mt-3 rounded-xl bg-raised p-3 text-sm text-fg" role="status">
       <span className="font-medium">{t(item.treatment_key)}</span>
       {" · "}
       {t(item.state_key)}

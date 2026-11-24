@@ -9,9 +9,7 @@ import { useRef, useState } from "react";
 import ProfileForm, { ProfileSummary } from "./ProfileForm.jsx";
 import NotesList from "./NotesList.jsx";
 import { loadAccountData } from "./accountApi.js";
-import { primaryButton } from "./LoginPage.jsx";
-
-const outlineButton = "rounded border border-slate-500 px-4 py-2 text-sm disabled:opacity-50";
+import { card, primaryButton, secondaryButton } from "./LoginPage.jsx";
 
 // True when the profile has no answered field.
 function isEmptyProfile(profile) {
@@ -74,7 +72,7 @@ export default function AccountPage({ t, account, onLogout }) {
 
   let profileBody;
   if (profile === undefined) {
-    profileBody = <p className="text-sm text-slate-400">{t("tab.loading")}</p>;
+    profileBody = <p className="text-sm text-muted">{t("tab.loading")}</p>;
   } else if (mode === "edit") {
     profileBody = (
       <ProfileForm
@@ -85,18 +83,18 @@ export default function AccountPage({ t, account, onLogout }) {
         editLabel="account.edit"
         onSaved={onSaved}
         extraButton={
-          <button type="button" className={outlineButton} onClick={() => setMode("view")}>
+          <button type="button" className={secondaryButton} onClick={() => setMode("view")}>
             {t("account.cancel")}
           </button>
         }
       />
     );
   } else if (profileError) {
-    profileBody = <p className="text-sm text-slate-400">{t(profileError)}</p>;
+    profileBody = <p className="text-sm text-muted">{t(profileError)}</p>;
   } else if (isEmptyProfile(profile)) {
     profileBody = (
       <div>
-        <p className="mb-3 text-sm text-slate-400">{t("account.profile_empty")}</p>
+        <p className="mb-3 text-sm text-muted">{t("account.profile_empty")}</p>
         <button type="button" className={primaryButton} onClick={startEdit}>
           {t("account.edit")}
         </button>
@@ -106,7 +104,7 @@ export default function AccountPage({ t, account, onLogout }) {
     profileBody = (
       <div>
         <ProfileSummary t={t} profile={profile} />
-        <button type="button" className={outlineButton} onClick={startEdit}>
+        <button type="button" className={secondaryButton} onClick={startEdit}>
           {t("account.edit")}
         </button>
       </div>
@@ -115,17 +113,17 @@ export default function AccountPage({ t, account, onLogout }) {
 
   return (
     <section>
-      <h2 className="mb-1 text-lg font-semibold">{t("account.title")}</h2>
-      <p className="mb-5 text-sm text-slate-300">{t("account.signed_in_as", { id: account ? account.id : "" })}</p>
+      <h2 className="mb-1 text-lg font-semibold tracking-tight">{t("account.title")}</h2>
+      <p className="mb-5 text-sm text-muted">{t("account.signed_in_as", { id: account ? account.id : "" })}</p>
 
-      <section className="mb-6">
-        <h3 className="mb-2 text-base font-semibold">{t("account.profile_title")}</h3>
+      <section className={card + " mb-6"}>
+        <h3 className="mb-3 text-base font-semibold tracking-tight">{t("account.profile_title")}</h3>
         {profileBody}
       </section>
 
       <NotesList t={t} notes={notes} error={notesError} />
 
-      <button type="button" disabled={busy} className={outlineButton} onClick={logoutClick}>
+      <button type="button" disabled={busy} className={secondaryButton} onClick={logoutClick}>
         {t("account.logout")}
       </button>
     </section>

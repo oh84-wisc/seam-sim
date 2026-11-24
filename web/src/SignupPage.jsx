@@ -6,7 +6,10 @@
 import { useState } from "react";
 import { signup } from "./api.js";
 import ProfileForm from "./ProfileForm.jsx";
-import { inputClass, primaryButton, linkButton } from "./LoginPage.jsx";
+import { inputClass, primaryButton, secondaryButton, linkButton, card } from "./LoginPage.jsx";
+
+// The demo notice keeps its amber style in both themes (amber is kept for safety-type notices).
+const demoNotice = "rounded-xl border border-safety-line bg-safety p-3 text-sm font-medium text-safety-fg";
 
 // Props: t, onSignedUp(account) (signed in, still on this page), onDone() -> promise (open the tabs),
 //        onLogin() opens the login page.
@@ -55,16 +58,16 @@ export default function SignupPage({ t, onSignedUp, onDone, onLogin }) {
 
   if (step === "profile") {
     return (
-      <section className="mx-auto max-w-xl">
-        <h2 className="mb-1 text-lg font-semibold">{t("signup.profile_step_title")}</h2>
-        <p className="mb-3 text-sm text-slate-400">{t("signup.profile_step_hint")}</p>
-        <p className="mb-4 rounded-lg border border-amber-600 bg-amber-950/40 p-3 text-sm">{t("notice.demo")}</p>
+      <section className={card + " mx-auto mt-4 max-w-xl"}>
+        <h2 className="mb-1 text-lg font-semibold tracking-tight">{t("signup.profile_step_title")}</h2>
+        <p className="mb-3 text-sm text-muted">{t("signup.profile_step_hint")}</p>
+        <p className={demoNotice + " mb-4"}>{t("notice.demo")}</p>
         <ProfileForm
           t={t}
           initialProfile={{}}
           saveLabel="signup.profile_save"
           extraButton={
-            <button type="button" disabled={busy} className="rounded border border-slate-500 px-4 py-2 text-sm" onClick={finish}>
+            <button type="button" disabled={busy} className={secondaryButton} onClick={finish}>
               {t("signup.profile_skip")}
             </button>
           }
@@ -80,20 +83,21 @@ export default function SignupPage({ t, onSignedUp, onDone, onLogin }) {
 
   // Marks the input that the server named in its error.
   function fieldClass(name) {
-    return inputClass + (error && error.field === name ? " border-red-400" : "");
+    // Swap the normal edge color for the error color (two edge colors would fight).
+    return error && error.field === name ? inputClass.replace("border-line-strong", "border-danger") : inputClass;
   }
 
   return (
-    <section className="mx-auto max-w-md">
-      <h2 className="mb-3 text-lg font-semibold">{t("signup.title")}</h2>
-      <p className="mb-3 rounded-lg border border-amber-600 bg-amber-950/40 p-3 text-sm">{t("notice.demo")}</p>
+    <section className={card + " mx-auto mt-4 max-w-md"}>
+      <h2 className="mb-4 text-lg font-semibold tracking-tight">{t("signup.title")}</h2>
+      <p className={demoNotice + " mb-4"}>{t("notice.demo")}</p>
       {under19 && (
-        <section className="mb-3 rounded-lg bg-slate-800 p-3 text-sm leading-relaxed" role="status">
+        <section className="mb-4 rounded-xl bg-raised p-3 text-sm leading-relaxed" role="status">
           <p>{t("error.E_UNDER_19")}</p>
-          <p className="mt-2 text-slate-300">{t(under19)}</p>
+          <p className="mt-2 text-muted">{t(under19)}</p>
         </section>
       )}
-      <form onSubmit={onSubmit} className="space-y-3" noValidate>
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t("signup.id")}</span>
           <input
@@ -104,7 +108,7 @@ export default function SignupPage({ t, onSignedUp, onDone, onLogin }) {
             value={id}
             onChange={(e) => setId(e.target.value)}
           />
-          <span className="mt-1 block text-xs text-slate-400">{t("signup.id_hint")}</span>
+          <span className="mt-1 block text-xs text-muted">{t("signup.id_hint")}</span>
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t("signup.password")}</span>
@@ -115,7 +119,7 @@ export default function SignupPage({ t, onSignedUp, onDone, onLogin }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <span className="mt-1 block text-xs text-slate-400">{t("signup.password_hint")}</span>
+          <span className="mt-1 block text-xs text-muted">{t("signup.password_hint")}</span>
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t("signup.birth_date")}</span>
@@ -128,11 +132,11 @@ export default function SignupPage({ t, onSignedUp, onDone, onLogin }) {
             value={birthDate}
             onChange={(e) => setBirthDate(e.target.value)}
           />
-          <span className="mt-1 block text-xs text-slate-400">{t("signup.birth_date_hint")}</span>
+          <span className="mt-1 block text-xs text-muted">{t("signup.birth_date_hint")}</span>
         </label>
-        <p className="text-sm text-slate-300">{t("signup.adult_check")}</p>
+        <p className="text-sm text-muted">{t("signup.adult_check")}</p>
         {error && (
-          <p className="text-sm text-red-300" role="alert">
+          <p className="text-sm text-danger" role="alert">
             {t(error.key)}
           </p>
         )}
@@ -140,7 +144,7 @@ export default function SignupPage({ t, onSignedUp, onDone, onLogin }) {
           {busy ? t("tab.loading") : t("signup.submit")}
         </button>
       </form>
-      <p className="mt-4 text-center">
+      <p className="mt-5 text-center">
         <button type="button" className={linkButton} onClick={onLogin}>
           {t("signup.have_account")}
         </button>
