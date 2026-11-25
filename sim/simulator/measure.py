@@ -544,7 +544,8 @@ def slowest_view(views):
 def tuning_face_inputs(settings, root=None, registry_doc=None, registry_path=None):
     """설정의 조율 얼굴(tuning_face) 과 그 두 장면 얼굴 입력을 찾는다. -> (얼굴 id, {"front": .., "profile": ..}).
 
-    조율 얼굴이 설정에 없거나, 등록부에 승인된 평가용 얼굴로 없거나, 장면의 얼굴 입력이 없으면 MeasureError
+    조율 얼굴이 설정에 없거나, 등록부에 승인된 평가용 얼굴로 없거나, 장면의 얼굴 입력이 없거나,
+    얼굴 입력이 등록부 해시와 다른 그림에서 만들어졌으면 MeasureError
     (무엇이 없는지 이름을 댄다). 얼굴 id 는 코드에 적지 않고 설정에서 읽는다.
     """
     from simulator import face_input, registry
@@ -559,7 +560,8 @@ def tuning_face_inputs(settings, root=None, registry_doc=None, registry_path=Non
         reg = registry_doc
     else:
         reg = registry.validate_registry(registry_doc)
-    if not any(f["id"] == face_id for f in registry.approved_rated_faces(reg)):
+    entry = next((f for f in registry.approved_rated_faces(reg) if f["id"] == face_id), None)
+    if entry is None:
         raise MeasureError("tuning face %r (simulator_config.json tuning_face) is not an approved rated face in the "
                            "face registry" % (face_id,))
     inputs = {}
@@ -567,6 +569,9 @@ def tuning_face_inputs(settings, root=None, registry_doc=None, registry_path=Non
         if not face_input.face_input_exists(face_id, root, view=view):
             raise MeasureError("tuning face %s has no %s face input (%s); run intake first"
                                % (face_id, view, paths.face_input_dir(face_id, view, root)))
+        # 얼굴 입력이 등록부의 지금 그림(해시)에서 만들어졌는지 본다: 다르면 옛 얼굴의 랜드마크다 (이야기 30)
+        if not face_input.face_input_matches(face_id, view, entry["views"][view]["image_sha256"], root):
+            raise MeasureError("face input for %s %s is from a different image; run intake again" % (face_id, view))
         inputs[view] = face_input.load_face_input(face_id, root, view=view)
     return face_id, inputs
 

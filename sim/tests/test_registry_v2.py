@@ -19,6 +19,9 @@ from simulator.config import ConfigError
 
 REGISTRY_PATH = S.SIM_DIR / "face_registry.json"
 TEMPLATE_PATH = S.REPO_ROOT / "docs" / "face-prompt-template.md"
+# face-05, face-06 은 v2 얼굴 프롬프트 문서를 따른다 (ADR 0013). face-02 는 옛 템플릿 그대로.
+V2_PATH = S.REPO_ROOT / "docs" / "sample-face-prompts-v2.md"
+V2_FACES = ["face-05", "face-06"]
 FACES_DIR = S.SIM_DIR / "data" / "faces"
 NEW_FACES = ["face-02", "face-05", "face-06"]
 # 특징 이름 <-> 정면/측면 템플릿 슬롯 이름, "Already has" 칸의 단어
@@ -80,6 +83,65 @@ def expected_prompts(t, fid):
     # 템플릿 규칙: 문장 처음의 {THEY} 는 대문자
     profile = re.sub(r"(^|\. )\{THEY\}", lambda m: m.group(1) + they.capitalize(), profile, flags=re.M)
     profile = profile.replace("{THEY}", they)
+    return front, profile, values
+
+
+# ---------------- v2 얼굴 프롬프트 문서 읽기 ----------------
+# 테스트가 문서를 직접 읽는다 (face_prompts_v2.py 를 쓰지 않는다): 그래서 문서와 등록부가 어긋나면 바로 걸린다.
+# v2 표의 특징 이름 -> 등록부 특징 이름 (문서의 순서 그대로: eyelid, nose, jaw, skin, lips)
+V2_TRAIT = {"eyelid": "eyelid", "nose": "nose_bridge", "jaw": "jaw", "skin": "skin", "lips": "lips"}
+
+
+def md_table(md, header):
+    """마크다운 문서에서 header 아래 첫 표의 줄들 (머리줄 제외)."""
+    rows = []
+    for line in md.split(header, 1)[1].splitlines()[1:]:
+        if not line.startswith("|"):
+            if rows:
+                break
+            continue
+        if line.startswith("|---"):
+            continue
+        rows.append([c.strip() for c in line.strip().strip("|").split("|")])
+    return rows[1:]
+
+
+def parse_v2():
+    """v2 문서: 정면/측면 틀, 특징 문구 표, 두 얼굴 표, 채워진 face-05 예시 두 개."""
+    md = V2_PATH.read_text(encoding="utf-8")
+    blocks = re.findall(r"```text\n(.*?)\n```", md, re.S)
+    phrases = {}
+    for name, fit_front, fit_profile, has_front, has_profile in md_table(md, "## Trait phrases"):
+        phrases[V2_TRAIT[name.lower()]] = {"fits": (fit_front, fit_profile), "has": (has_front, has_profile)}
+    faces = {}
+    for f, person, scene, has, fits in md_table(md, "## The two faces"):
+        faces[f] = {"person": person.strip("`"), "scene": scene.strip("`"), "has": has.lower(), "fits": fits.lower()}
+    return {"front": blocks[0], "profile": blocks[1], "phrases": phrases, "faces": faces,
+            "example_front": blocks[2], "example_profile": blocks[3]}
+
+
+def join_and(parts):
+    """문서 규칙: 쉼표로 잇고 마지막 앞에 'and', 첫 글자는 대문자."""
+    text = ", ".join(parts[:-1]) + ", and " + parts[-1]
+    return text[0].upper() + text[1:]
+
+
+def expected_prompts_v2(v2, fid):
+    """v2 얼굴 표의 줄로 틀을 채운다 -> (정면, 측면, 특징 값)."""
+    row = v2["faces"][fid]
+    values, front_parts, profile_parts = {}, [], []
+    for name, k in V2_TRAIT.items():
+        # 'Already has' 칸에 그 특징 문구가 있으면 이미 가진 쪽, 아니면 맞는 쪽
+        side = "has" if v2["phrases"][k]["has"][0] in row["has"] else "fits"
+        # 'Fits' 칸과도 서로 맞아야 한다
+        in_fits = "all five" in row["fits"] or name in row["fits"]
+        assert in_fits == (side == "fits"), (fid, k)
+        values[k] = config.TRAIT_VALUES[k][0 if side == "fits" else 1]
+        front_parts.append(v2["phrases"][k][side][0])
+        profile_parts.append("same " + v2["phrases"][k][side][1])
+    front = (v2["front"].replace("{PERSON}", row["person"]).replace("{SCENE}", row["scene"])
+             .replace("{TRAITS}", join_and(front_parts)))
+    profile = v2["profile"].replace("{P_TRAITS}", ", ".join(profile_parts))
     return front, profile, values
 
 
@@ -243,6 +305,7 @@ class CommittedTemplateTest(unittest.TestCase):
         cls.doc = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
         cls.reg = registry.load_registry(REGISTRY_PATH)
         cls.t = parse_template()
+        cls.v2 = parse_v2()
 
     def test_exactly_three_faces_two_views_unset(self):
         self.assertEqual([f["id"] for f in self.doc["faces"]], NEW_FACES)
@@ -264,7 +327,8 @@ class CommittedTemplateTest(unittest.TestCase):
         self.assertNotIn("practice", json.dumps(self.doc["faces"]))
 
     def test_prompts_are_the_template_text_verbatim(self):
-        for fid in NEW_FACES:
+        # face-02 만 옛 템플릿을 따른다. face-05, face-06 은 아래 v2 테스트가 본다.
+        for fid in [f for f in NEW_FACES if f not in V2_FACES]:
             e = self.reg["faces"][fid]
             front, profile, values = expected_prompts(self.t, fid)
             self.assertEqual(e["views"]["front"]["face_prompt"], front, fid)
@@ -276,6 +340,24 @@ class CommittedTemplateTest(unittest.TestCase):
                     self.assertIn(part, e["views"][v]["face_prompt"], "%s %s" % (fid, v))
             self.assertNotIn("{", e["views"]["profile"]["face_prompt"])
             self.assertNotIn("{", e["views"]["front"]["face_prompt"])
+
+    def test_v2_faces_are_the_v2_doc_text_verbatim(self):
+        self.assertEqual(list(self.v2["faces"]), V2_FACES)
+        for fid in V2_FACES:
+            e = self.reg["faces"][fid]
+            front, profile, values = expected_prompts_v2(self.v2, fid)
+            self.assertEqual(e["views"]["front"]["face_prompt"], front, fid)
+            self.assertEqual(e["views"]["profile"]["face_prompt"], profile, fid)
+            self.assertEqual({k: v["value"] for k, v in e["traits"].items()}, values, fid)
+            # 틀의 글은 한 글자도 바뀌지 않았다 (슬롯이 남아 있지도 않다)
+            for v in ("front", "profile"):
+                for part in re.split(r"\{[A-Z_]+\}", self.v2[v]):
+                    self.assertIn(part, e["views"][v]["face_prompt"], "%s %s" % (fid, v))
+                self.assertNotIn("{", e["views"][v]["face_prompt"])
+        # 문서에 적힌 채워진 face-05 예시와도 글자 그대로 같다
+        f5 = self.reg["faces"]["face-05"]["views"]
+        self.assertEqual(f5["front"]["face_prompt"], self.v2["example_front"])
+        self.assertEqual(f5["profile"]["face_prompt"], self.v2["example_profile"])
 
     def test_old_faces_left_the_registry(self):
         for gone in ("face-01", "face-03", "face-04", "face-practice"):

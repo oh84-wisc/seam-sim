@@ -60,6 +60,20 @@ def overlays_dir(root=None):
     return data_root(root) / "overlays"
 
 
+def archive_dir(root=None):
+    """보관(archive) 폴더: <데이터 루트>/archive/. 보관된 샘플 얼굴의 옛 파일이 여기로 옮겨진다."""
+    return data_root(root) / "archive"
+
+
+def face_archive_dir(face_id, date, root=None):
+    """얼굴 하나, 날짜 하나의 보관 폴더: <데이터 루트>/archive/<face id>-<YYYY-MM-DD>/.
+
+    date 는 'YYYY-MM-DD' 글자 또는 datetime.date (isoformat 으로 바꾼다).
+    """
+    day = date.isoformat() if hasattr(date, "isoformat") else str(date)
+    return archive_dir(root) / ("%s-%s" % (face_id, day))
+
+
 def manifest_path(root=None):
     """예시 그림 기록 파일."""
     return data_root(root) / "manifest.json"

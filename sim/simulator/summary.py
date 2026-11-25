@@ -112,6 +112,15 @@ def _record_list(records):
     return list(records)
 
 
+def _current_record_list(records):
+    """기록 입력 -> 현재 기록 목록 (파일 순서 그대로).
+
+    보관된 얼굴(archived_face)의 기록은 뺀다: 요약은 옛 얼굴 결과를 새 얼굴 결과 옆에 보여 주지 않는다.
+    manifest.current_records 와 같은 규칙 (manifest.is_current) 을 쓴다.
+    """
+    return manifest.current_records({"records": _record_list(records)})
+
+
 def _has_input(face_inputs, face_id):
     """face_inputs: {얼굴 id: bool 또는 {장면: bool}} 또는 두 장면 입력이 다 있는 id 모음.
 
@@ -234,8 +243,9 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
     answer_of = _answer_map(ratings_doc)
 
     # 최종(final) 기록만 센다 (조정 기록은 절대 세지 않는다). 열쇠 = (얼굴, 셀, 셀 버전)
+    # 보관된 얼굴의 기록은 통과 기준에 세지 않는다 (현재 기록만)
     by_key = {}
-    for r in _record_list(records):
+    for r in _current_record_list(records):
         if r.get("kind") != manifest.FINAL:
             continue
         by_key[(r.get("face_id"), r.get("cell"), r.get("cell_version"))] = r
@@ -374,11 +384,12 @@ def _lora_of_record(rec):
 
 
 def _tuning_results(cell_id, records, tuning_answer):
-    """한 셀의 조정 기록 목록 (기록 파일 순서, 모든 버전). 요약용이라 LoRA 설정을 그대로 보여 준다.
+    """한 셀의 현재 조정 기록 목록 (기록 파일 순서, 모든 버전, 보관된 얼굴 기록 제외). 요약용이라 LoRA 설정을 그대로 보여 준다.
 
     기록 id 와 이미지 주소는 넣지 않는다 (조정 라운드의 가려진 항목 id 와 설정을 잇지 못하게, 이야기 37)."""
     out = []
-    for r in _record_list(records):
+    # 보관된 얼굴의 조정 기록은 빼고 현재 기록만 보여 준다
+    for r in _current_record_list(records):
         if r.get("kind") != manifest.TUNING or r.get("cell") != cell_id:
             continue
         e = tuning_answer.get(r.get("id"))

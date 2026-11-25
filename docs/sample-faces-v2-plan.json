@@ -1,0 +1,598 @@
+{
+ "completed": "2026-11-25",
+ "spec": "docs/sample-faces-v2-spec.md",
+ "glossary": "GLOSSARY.md",
+ "adrs": [
+  "docs/adr/0001-one-question-yes-no-rating.md",
+  "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+  "docs/adr/0006-two-fixed-views-not-3d.md",
+  "docs/adr/0008-klein-9b-edit-lora-on-colab.md",
+  "docs/adr/0011-placeholder-illustrations.md",
+  "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+ ],
+ "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests",
+ "notes": [
+  "BEFORE STARTING: the working tree has uncommitted changes from another session (sim/simulator/fixture.py, regions.py, runner.py, sim/tests/test_backend_v2.py, test_colab_notebook.py, web/src/CompareSlider.jsx: shown outline no longer widened in profile). T3 and T4 edit runner.py. Commit or settle those first so this feature's diffs stay separate.",
+  "Workers never touch the owner's real data root sim/data/ (it holds the 44 old face-05 records and 31 ratings). Every test and the T7 run use a temporary fictional data root with synthetic drawn images.",
+  "Plan decision (owner confirms on reading): T3 also filters the freeze command's tuning-record display (commands.py). The spec lists five pickers; the freeze display is a sixth reader found while planning, and showing old-face runs there before freezing would mislead. ratings.rateable_ids is deliberately NOT filtered, so old ratings stay valid and unchanged in the ratings file (story 23).",
+  "Plan decision: the face-input hash check (story 30) is its own unit T4 and depends on T3 only because both edit runner.py.",
+  "Plan decision: T5 refuses face-02 because it has no v2 row (spec: the reset refuses a face with no v2 row).",
+  "Only test_registry_v2.py and test_registry_fit.py may be edited (T2), plus adding 'archived_face' to an exact record field list if a test pins it (T3). Any other existing test failure means stop and report.",
+  "No strings.json or web/ change anywhere (UI-polish session). Console text is English in code. A worker that needs a user-visible string stops and reports.",
+  "UNVERIFIED until the owner runs it on real images: whether intake's draft profile_limit_frac accepts everyday-scene profiles."
+ ],
+ "parallelReasons": {
+  "T1|T3": "T1 changes registry.py and adds the v2 reader; T3 changes manifest/backend/runner/placeholders/commands. No shared file, no seam between them, and each one's tests run alone.",
+  "T2|T3": "T2 changes only face_registry.json and the two registry tests; T3 touches no registry file and its tests use their own fictional registry.",
+  "T2|T4": "T4 changes face_input.py/runner.py; T2's files and tests are disjoint and T4's tests build their own registry.",
+  "T2|T5": "T5's tests use a fictional registry and T1's reader, not the committed template; T5 does not edit face_registry.json or the registry tests."
+ },
+ "units": [
+  {
+   "id": "T1",
+   "title": "Archived faces in the registry format, and the v2 face-prompt reader",
+   "goal": "The face registry accepts an optional top-level `archived_faces` list and validates it as strictly as live faces; a registry without the key reads as an empty list and the format version is unchanged. A small reader turns docs/sample-face-prompts-v2.md into the front prompt, profile prompt, trait phrase table and face rows, and can fill both face prompts and the planned traits for a face that has a v2 row (face-05, face-06); a face with no v2 row (face-02) gets a clear refusal.",
+   "method": "- sim/simulator/registry.py: in validate_registry, read `archived_faces` (missing -> []). Each item must have exactly archive_id, face_id, archived_on, folder, entry. archive_id == '<face_id>@<archived_on>' and unique across the list; archived_on matches the existing YYYY-MM-DD rule; folder is a relative path (no leading '/', no '..') under the data root; entry is checked with the same per-face rules as a live face (text only, no image data, valid sha256/dates, both views, traits with allowed values, made_from rule) EXCEPT that role and status are kept as recorded (do not reject an unknown or old value there). Archived entries do not join the live duplicate-file / duplicate-hash checks (the same hash may appear in an archive and nowhere else; never in a live view). Return the archived list in the validated dict under a new key 'archived_faces' without changing the existing 'faces_folder' and 'faces' keys.\n- Factor the per-face check so live and archived entries share it (one function with a 'keep role/status' flag); no behaviour change for live faces.\n- New sim/simulator/face_prompts_v2.py (plain functions, Korean comments): read(path=default docs/sample-face-prompts-v2.md) -> {front_template, profile_template, trait_phrases (per trait: fits/has, front/profile), faces {face id: {person, scene, already_has, fits}}}; fill(face_id, doc) -> {front_prompt, profile_prompt, planned_traits}. Join rules exactly as the doc says: {TRAITS} = five front phrases in order eyelid, nose, jaw, skin, lips, comma-separated, 'and' before the last, first letter capital; {P_TRAITS} = profile phrases with 'same ' before each, no 'and'. Planned trait values map 'fits'/'already has' to the registry's TRAIT_VALUES names (read them from registry.py, do not hard-code a second copy). Unknown face id -> a named error (NoV2RowError) whose message names the face and the doc.\n- No change to the register command, to face_registry.json or to any existing test in this unit.",
+   "verification": [
+    "Baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests`; `git diff --stat sim/tests` shows only new files.",
+    "New test file (e.g. sim/tests/test_registry_archive.py) on fictional dicts: a registry without `archived_faces` validates and reads as []; a valid archived item validates; each of these is rejected with a message naming the field: duplicate archive_id, archive_id not '<face_id>@<archived_on>', bad date, absolute or '..' folder, entry missing a view, entry with a non-hex or wrong-length hash, entry with image data (e.g. a base64 string or a data: URL in a prompt field if the live rules reject it; otherwise a non-text value), entry with an unknown trait value. An archived entry with role 'practice' or an old status value is accepted (kept as recorded).",
+    "New test: face_prompts_v2.fill('face-05') and fill('face-06') return prompts that contain no '{' placeholder left, start with 'Create image:', contain each face's person and scene text from the doc, and the profile prompt contains 'same ' before each trait phrase and no ' and ' join; fill('face-02') raises the named error.",
+    "Live-face validation is unchanged: every existing registry test still passes unedited.",
+    "Scope: only sim/simulator/registry.py, the new reader module and new test files changed."
+   ],
+   "files": [
+    "sim/simulator/registry.py",
+    "sim/simulator/face_prompts_v2.py (new)",
+    "sim/tests/test_registry_archive.py (new)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/ existing files (add new test files only)",
+    "sim/face_registry.json",
+    "sim/simulator/commands.py",
+    "sim/simulator/manifest.py"
+   ],
+   "dependsOn": [],
+   "parallelWith": [
+    "T3"
+   ],
+   "adrs": [
+    "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+    "docs/adr/0006-two-fixed-views-not-3d.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    4,
+    5,
+    6,
+    38,
+    44
+   ],
+   "status": "pass",
+   "critic": "Full suite 1108 OK; archived_faces rules and field-named rejections, fill() prompts hand-checked vs doc, live validation identical to HEAD on 28 cases, scope clean",
+   "nits": [
+    "archived role/status not text-checked (data: URL accepted there)",
+    "folder rule accepts . ./x ~/x and trailing slash",
+    "_DATE_RE uses $ so trailing newline passes (pre-existing)",
+    "fill relies on TRAIT_VALUES order (fits, has)",
+    "short face row raises IndexError not ConfigError",
+    "archived hash may not equal any live hash; entry.id must equal face_id (rules beyond brief)"
+   ]
+  },
+  {
+   "id": "T2",
+   "title": "Committed registry template: face-05 and face-06 from the v2 face prompts",
+   "goal": "sim/face_registry.json pre-fills face-05 and face-06 (front and profile face prompts, planned traits) from docs/sample-face-prompts-v2.md, keeps face-02 byte-for-byte the same, and has an empty `archived_faces` list. The two registry tests the owner allowed to change check face-02 against the old template and face-05/06 against the v2 doc.",
+   "method": "- sim/face_registry.json: replace face-05's and face-06's front and profile face_prompt with the v2 prompts filled from their rows (use T1's face_prompts_v2.fill to produce the text, then paste it as data; the file stays hand-readable). Planned traits = the v2 rows; confirmed false; hashes, dates, status null; owner checks null; follow_ups []; note may say 'v2 face prompt (ADR 0013)'. Add \"archived_faces\": [] and a line in _note/_fields describing it. face-02 entry unchanged.\n- sim/tests/test_registry_v2.py and sim/tests/test_registry_fit.py (the only existing tests this plan allows to change, and only like this): expected face prompts, planned traits and spot checks follow each face's own template - face-02 from docs/face-prompt-template.md as now, face-05 and face-06 from docs/sample-face-prompts-v2.md. The tests parse the v2 doc themselves (independent of the code under test, so the doc and registry cannot drift). Everything else in those files stays as is.\n- New test (or a new class in a new file) asserting `archived_faces` is an empty list in the committed template.",
+   "verification": [
+    "Baseline passes with the full suite.",
+    "`git diff sim/face_registry.json` touches only face-05, face-06, the new `archived_faces` key and its note lines; face-02's entry is identical (critic compares the face-02 JSON object before/after).",
+    "`git diff sim/tests` shows edits only in test_registry_v2.py and test_registry_fit.py (plus new files), and those edits only switch face-05/06 expectations to the v2 doc; no assertion is removed for face-02.",
+    "Mutation check by the critic: changing one word of face-05's front prompt in a scratch copy of the registry makes a registry test fail; changing one word of face-02's prompt does too.",
+    "Fit still works: fit report on the committed template gives face-05 all five changes fitting (tuning face) and face-06 the four listed in its v2 row.",
+    "No image file added; git status shows no PNG/JPG."
+   ],
+   "files": [
+    "sim/face_registry.json",
+    "sim/tests/test_registry_v2.py (allowed edit, see method)",
+    "sim/tests/test_registry_fit.py (allowed edit, see method)",
+    "sim/tests/test_registry_template_v2.py (new, optional)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/ existing files other than test_registry_v2.py and test_registry_fit.py",
+    "sim/simulator/"
+   ],
+   "dependsOn": [
+    "T1"
+   ],
+   "parallelWith": [
+    "T3",
+    "T4",
+    "T5"
+   ],
+   "adrs": [
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md",
+    "docs/adr/0006-two-fixed-views-not-3d.md"
+   ],
+   "stories": [
+    35,
+    36,
+    37,
+    40,
+    44
+   ],
+   "status": "pass",
+   "critic": "Suite 1113 OK; face-02 object identical to HEAD; only face-05/06 prompts+notes, archived_faces, _note/_fields changed; 3 removed test lines all re-scoped, no face-02 assertion lost; 13 mutations (prompts, traits, archived_faces, doc drift) each fail a test; fit face-05 all five, face-06 four",
+   "nits": [
+    "md_table/parse_v2/V2_TRAIT duplicated in two test files",
+    "old-template loops in test_registry_fit would pass vacuously if face-02 row vanished (pre-existing)",
+    "_note reworded beyond brief (accepted: old wording became false)"
+   ]
+  },
+  {
+   "id": "T3",
+   "title": "Archived-face records: one 'current record' rule used by every record picker",
+   "goal": "A manifest record may carry an optional `archived_face` (an archive id); records without it are current. One helper decides 'current', and every part that picks records leaves archived-face records out: blind round items (tuning and final), tuning results (latest record and run count per cell), the LoRA sweep's same-setting skip, the batch's done-skip, placeholder validity (with a console warning naming the archive id) and the freeze command's tuning-record display. Ratings of archived-face records stay valid in the ratings file. Manifest format version stays 2.",
+   "method": "- sim/simulator/manifest.py: add 'archived_face' as an optional record field (not in the required set; loaders accept records with or without it; FORMAT_VERSION stays 2). Add is_current(record) -> bool and current_records(doc) -> list. Korean comment explaining archived faces (ADR 0013).\n- sim/simulator/backend.py: blind items (_round_items or its equivalent near the rateable_ids call) and the tuning-results builder (latest/runs per cell) iterate current records only. Do NOT change ratings.rateable_ids, which also decides whether stored ratings are valid: old ratings on archived records must stay loadable and kept unchanged.\n- sim/simulator/runner.py: _same_setting_done and the batch's find_pair done-skip consider current records only (a final record on an archived face must not block a new final). Keep the uncommitted outline change already in runner.py intact (see plan notes).\n- sim/simulator/placeholders.py: in valid_records, a record with archived_face is a problem: warn '<vc>: illustration <id> is on archived face <archive id>, entry ignored' (English console text, no strings.json change) and leave the treatment not illustratable.\n- sim/simulator/commands.py: the freeze command's 'tuning:' record display queries current records only (found by the reader search; the spec's 'every part that picks records' covers it).\n- Search every reader of the manifest (grep for manifest.load / query / find_pair / get and 'records'): runner, backend, ratings, summary, placeholders, commands, measure, lora_* and agent_routes. For each, record in the unit's final message whether it now filters, and why not if not (e.g. summary reads only final records, which archive-face refuses to archive). This resolves the spec's UNVERIFIED item.\n- An existing test that builds the record field list exactly and fails only because of the new optional field may add 'archived_face' to its expected list, nothing else (spec permission).",
+   "verification": [
+    "Baseline passes; any existing test change is limited to adding 'archived_face' to an exact field list (critic reads the diff).",
+    "New HTTP test (prior art test_backend_v2 / test_lora_review / test_agent_placeholders, fictional data root, synthetic images): a manifest with current and archived-face tuning records on face-05 -> GET tuning blind items contains no archived-face id; final blind items likewise; tuning results show the latest CURRENT record per cell (a cell with only archived records shows nothing) and run counts exclude archived records.",
+    "Same test: the ratings file entries for archived-face records are still present and byte-identical after the backend loads and saves ratings for other items.",
+    "Same test: a placeholder pointing at an archived-face record -> the treatment is not illustratable via the agent/simulator API and a warning naming the archive id is logged; no response body or served file path refers to an archived-face record's image files.",
+    "New runner test (prior art test_lora_tune / test_runner_v2, fake method): with an archived-face tuning record holding the same cell version, prompts, checkpoint and strength, a sweep on face-05 runs that setting again; with a current record it is skipped as before. A batch with an archived-face final record for a pair makes a new final record.",
+    "Reader list present in the unit's final message, covering every module that reads the manifest.",
+    "Scope: no strings.json, web/ or registry change."
+   ],
+   "files": [
+    "sim/simulator/manifest.py",
+    "sim/simulator/backend.py",
+    "sim/simulator/runner.py",
+    "sim/simulator/placeholders.py",
+    "sim/simulator/commands.py (freeze display only)",
+    "sim/tests/test_archived_records.py (new)",
+    "sim/tests/test_runner.py (only if it pins the exact record field list; add 'archived_face' only)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/ existing files (add new test files only); exception in files",
+    "sim/simulator/registry.py",
+    "sim/simulator/ratings.py (rateable_ids must keep accepting archived records)",
+    "sim/face_registry.json"
+   ],
+   "dependsOn": [],
+   "parallelWith": [
+    "T1",
+    "T2"
+   ],
+   "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0008-klein-9b-edit-lora-on-colab.md",
+    "docs/adr/0011-placeholder-illustrations.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    43
+   ],
+   "status": "pass",
+   "critic": "Suite 1125 OK; blind items both rounds, tuning latest/run count, sweep and batch skips, placeholder warning+404, freeze display all filter archived; ratings.py untouched and archived ratings byte-identical; each filter reverted in a scratch copy fails a test; put() keeps archived finals",
+   "nits": [
+    "ESCALATED: summary.py _tuning_results (lora_comparison) still lists archived tuning runs on the summary page; summary.py:238 would count archived finals (unreachable via archive-face). Needs a unit allowed to edit summary.py",
+    "no test for backend face_treatments is_current guard",
+    "commands.py freeze builds ad-hoc {records:...} dict to reuse query",
+    "OPTIONAL_RECORD_FIELDS declared but unused",
+    "manifest.put() now appends instead of replacing when only an archived final shares the pair key (beyond brief, accepted)"
+   ]
+  },
+  {
+   "id": "T4",
+   "title": "Stale face input guard: face input hash must match the registered hash",
+   "goal": "When the runner (tune, batch, measure) loads a face input, it compares the image hash stored with that face input against the registered hash for that face and view. On a mismatch (or a registered hash of null) the face is skipped with the existing 'no face input' skip and a message naming the face and view, so the old face's landmarks can never be used for a remade face. tune still refuses, as today, when the tuning face is not approved or has no face input.",
+   "method": "- sim/simulator/face_input.py: add a small check, e.g. face_input_matches(face_id, view, expected_sha256, root) -> bool, reading the stored image hash (the meta written by intake already holds image_sha256; if an old face input has no hash in its meta, compute sha256 of its source file is NOT possible, so treat missing as a mismatch and say 're-run intake').\n- sim/simulator/runner.py: _has_both_inputs (used by _plan) also requires both views to match the registry's image_sha256; on mismatch add the SKIP_NO_FACE_INPUT skip with an extra 'stale' detail and print 'face input for <face> <view> is from a different image; run intake again'. English console text only.\n- sim/simulator/measure.py and the tune start check in runner/commands: if they load face inputs directly, use the same check (find them with grep; list each place in the final message).\n- No change to intake's output format beyond what is needed (intake already writes the hash; verify it).",
+   "verification": [
+    "Baseline passes with every existing test unchanged (existing fixtures write matching hashes; if a fixture does not, stop and report rather than editing the test).",
+    "New test (prior art test_runner_v2 / test_commands_v2, fictional data root): after intake, replacing the registered hash of face-05 front with a different hash makes tune skip face-05 with the no-face-input reason and the stale message naming face-05 front; restoring it runs again.",
+    "New test: a face input whose meta lacks image_sha256 is treated as stale.",
+    "New test: tune with the tuning face's status null exits 2 as before (story 34).",
+    "Scope: only face_input.py, runner.py, (measure.py / commands.py if they load inputs directly) and new tests changed."
+   ],
+   "files": [
+    "sim/simulator/face_input.py",
+    "sim/simulator/runner.py",
+    "sim/simulator/measure.py (only if it loads face inputs directly)",
+    "sim/tests/test_face_input_stale.py (new)",
+    "sim/tests/test_runner_v2.py, sim/tests/test_runner.py, sim/tests/test_measure_views.py (owner-approved 2026-11-24: ONLY the face-input writer helper, so meta image_sha256 equals the fixture registry hash; no assertion change)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/ existing files (add new test files only)",
+    "sim/simulator/registry.py",
+    "sim/simulator/manifest.py",
+    "sim/face_registry.json"
+   ],
+   "dependsOn": [
+    "T3"
+   ],
+   "parallelWith": [
+    "T2"
+   ],
+   "adrs": [
+    "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+    "docs/adr/0006-two-fixed-views-not-3d.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    29,
+    30,
+    33,
+    34
+   ],
+   "status": "pass",
+   "critic": "Suite 1134 OK; three fixture diffs touch only write_face_input (owner-approved); stale skip+message, restore, missing-hash, tune exit 2 tested; junk meta never crashes; front/profile not mixed; 5 of 6 mutations caught; T3 runner edits intact",
+   "nits": [
+    "null-registered-hash guard (face_input.py:284) not pinned by a test (mutation survives)",
+    "backend.py:411,642, summary.py:482-487, trait_sheet.py:103 read face inputs without the hash check (display only; out of T4 scope)",
+    "one view missing + other stale: stale view not named",
+    "_has_both_inputs now unused wrapper",
+    "stale message duplicated in runner.py and measure.py",
+    "no CLI batch stale test, no both-views-stale test (checked by hand)"
+   ]
+  },
+  {
+   "id": "T3b",
+   "title": "Summary page leaves archived-face records out",
+   "goal": "The review summary uses current records only: the LoRA comparison's tuning rows (_tuning_results) and the final-record counts toward the pass line leave out records with archived_face, so the summary page never lists old-face runs next to new-face runs (story 18, spec Solution 2).",
+   "method": "- sim/simulator/summary.py: _tuning_results and the final-record reader iterate manifest.current_records(doc) (T3's helper) instead of all records. Korean comment.\n- New test sim/tests/test_summary_archived.py (fictional data root; prior art test_summary_ratings / test_archived_records): /api/review/summary (or the summary builder) shows no archived tuning entry in lora_comparison, a cell with only archived records shows none, and an archived final record is not counted; current records unchanged.\n- No other file.",
+   "verification": [
+    "Baseline passes with every existing test unchanged.",
+    "New test fails when the filter is reverted (critic mutation).",
+    "Scope: only summary.py and the new test file changed; no strings.json or web/ change."
+   ],
+   "files": [
+    "sim/simulator/summary.py",
+    "sim/tests/test_summary_archived.py (new)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/ existing files (add new test files only); exception in files",
+    "sim/simulator/registry.py",
+    "sim/simulator/ratings.py (rateable_ids must keep accepting archived records)",
+    "sim/face_registry.json",
+    "sim/simulator/manifest.py",
+    "sim/simulator/backend.py"
+   ],
+   "dependsOn": [
+    "T3"
+   ],
+   "parallelWith": [],
+   "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    18,
+    43
+   ],
+   "addedBy": "orchestrator 2026-11-24, owner approved: T3 critic found summary.py unfiltered",
+   "status": "pass",
+   "critic": "Suite 1140 OK; both summary record loops use current_records; live HTTP /api/review/summary on fictional root: archived tuning entries and ids absent, archived final drops pass-line count; each filter reverted fails a test; no change when nothing archived",
+   "nits": [
+    "new test covers summary builder, not the HTTP endpoint (critic checked HTTP by hand)"
+   ]
+  },
+  {
+   "id": "T5",
+   "title": "archive-face command (with --check, refusals and rollback)",
+   "goal": "`python -m simulator archive-face <face id> [--check]` archives one sample face: moves its view images, both face-input folders and its intake overlays into <data root>/archive/<face id>-<YYYY-MM-DD>/ (same subfolder names), marks every manifest record of that face with archived_face = '<face id>@<date>', adds the old entry to the registry's archived_faces and resets the live entry from the v2 doc. It refuses (exit 2, English owner message) an unknown face, a face with any final record or final-round rating, an existing archive folder, an invalid registry, or a face with no v2 row. --check prints the plan and writes nothing. A forced move failure moves back what was moved and exits 1 with registry and manifest untouched. After archiving, register accepts the new images.",
+   "method": "- New sim/simulator/archive.py (plain functions, Korean comments): plan(face_id, root, registry_path, today) -> list of moves, records to mark, placeholder warnings, or a refusal; apply(plan) -> moves files (shutil.move, never delete), then manifest.save (atomic), then registry save (atomic): add {archive_id, face_id, archived_on, folder, entry: deep copy of the live entry} and reset the live entry (hashes, generated_on, status -> null; owner_checks values -> null; traits -> T1 fill planned values with confirmed false; follow_ups -> []; front/profile face_prompt -> T1 fill). If a move fails, move back in reverse order and exit 1 without saving anything. If a later save fails, report exactly what state is left (files moved) and how to undo; the spec allows 'all-or-nothing as far as the files allow'.\n- Sources: view images from the registry's faces folder (registry.faces_folder; it may be inside or outside the data root), face inputs from paths.face_input_dir(face, view), intake overlays from paths.overlays_dir for that face (find the naming used by save_intake_overlays). Missing files (half-made face) are skipped and listed as 'not present'.\n- sim/simulator/paths.py: archive_dir(root) and face_archive_dir(face_id, date, root).\n- sim/simulator/commands.py: add the 'archive-face' subparser (same --data-root / --config-dir / --registry options) and cmd_archive_face; print every moved file, every marked record id, and for each entry in the placeholders list that points at a marked record: 'placeholder for <vc> points at archived record <id>: remove that line from placeholders.json and re-pick later'. The date comes from the local date (injectable for tests).\n- Refusals checked before anything is written: unknown id; any record with kind final for the face; any final-round rating on a record of the face (ratings.py read-only); archive folder exists; registry invalid; no v2 row (T1's error).\n- .gitignore: check with `git check-ignore` that <data root>/archive/... is ignored (sim/data/ already is); add a rule only if not.\n- Never delete any file, record or rating.",
+   "verification": [
+    "Baseline passes with every existing test unchanged.",
+    "New CLI test file (prior art test_commands_v2 / test_training_pack; synthetic drawn images on a temp data root; never sim/data): archive-face face-05 moves (not copies) both images, both face-input folders and the overlays into archive/face-05-<date>/ with the same subfolder names; the old paths are empty; the moved files' hashes equal the originals.",
+    "Same: the registry has one archived_faces item with the full old entry (prompts, follow_ups, dates, hashes, traits, owner checks, status, note) and the live entry is reset exactly as specified (prompts equal T1 fill output); the manifest marks every face-05 record and no other; output lists every moved file and marked record.",
+    "Same: face-02's images, inputs, overlays, registry entry and records are byte-identical before/after (story 15).",
+    "Refusals, each exit 2 with nothing written (compare a tree hash of the temp data root and registry before/after): unknown id, face with a final record, face with a final-round rating, existing archive folder, invalid registry, face-02 (no v2 row).",
+    "--check prints the same plan and writes nothing (tree hash unchanged).",
+    "Half-made face (no profile image, no profile input) archives and lists the missing files as not present.",
+    "Forced move failure (patch the move of the 3rd file to raise): exit 1, every already-moved file is back in place, registry and manifest unchanged.",
+    "After archive-face, putting new synthetic images in the faces folder and running register records their hashes (story 26); a changed image of an approved, non-archived face is still refused (story 27).",
+    "End-to-end: archive -> register -> set approved and traits by hand in the temp registry -> intake --check prints detection/region results (fake detector as in existing tests) -> intake writes fresh face inputs whose hashes match -> trait sheet lists the new face's images -> tune on face-05 runs; before intake, tune skips face-05 with the stale/no-input message (T4).",
+    "Placeholder reminder printed when placeholders point at a marked record; placeholders.json itself unchanged.",
+    "`git check-ignore -v sim/data/archive/face-05-2026-11-24/x.png` prints a rule.",
+    "Scope: no strings.json, web/ change; no file deleted by any code path (critic greps archive.py for unlink/rmtree/remove)."
+   ],
+   "files": [
+    "sim/simulator/archive.py (new)",
+    "sim/simulator/commands.py",
+    "sim/simulator/paths.py",
+    "sim/tests/test_archive_face.py (new)",
+    ".gitignore (only if the check fails)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/ existing files (add new test files only)",
+    "sim/face_registry.json",
+    "sim/simulator/ratings.py (read only)",
+    "sim/COMMANDS.md"
+   ],
+   "dependsOn": [
+    "T1",
+    "T3",
+    "T4",
+    "T3b"
+   ],
+   "parallelWith": [
+    "T2"
+   ],
+   "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+    "docs/adr/0006-two-fixed-views-not-3d.md",
+    "docs/adr/0011-placeholder-illustrations.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    26,
+    27,
+    28,
+    29,
+    31,
+    32,
+    33,
+    41,
+    42
+   ],
+   "status": "pass",
+   "failCount": 1,
+   "critic": "2nd pass: suite 1162 OK; all refusals exit 2 with tree unchanged (incl. junk ids/registry/manifest/ratings); moves keep inode+hash; archived entry deep copy, live reset per spec; only face-05 records marked; face-02 byte-identical; rollback on moves 1/3/18, manifest/registry save and double failures; second dated archive; faces folder outside root; default registry = data-root registry. 1st pass FAIL fixed: ratings path now uses backend.resolve_paths",
+   "nits": [
+    "archive-face imports backend (needs fastapi, ~0.5 s); rule could move to paths.py later",
+    "Env.cmd patches placeholders.default_path for every command in the test file",
+    "with no face_registry.json in the data root it would rewrite committed sim/face_registry.json (same as register)",
+    "rollback catches Exception only; Ctrl-C mid-move leaves files moved",
+    "empty source folders remain after archiving",
+    "commands.py docstring says eight commands while COMMANDS lists seven (COMMANDS pinned by existing tests; archive-face in EXTRA_COMMANDS)",
+    "committed sim/placeholders.json P-03 -> de56da8f5aba987b: owner's real run prints the reminder if that is an old face-05 record"
+   ]
+  },
+  {
+   "id": "T6",
+   "title": "COMMANDS.md: archive-face and the 'Remake a face' steps",
+   "goal": "sim/COMMANDS.md documents archive-face (options, --check, refusals, exit codes, archive folder) and a 'Remake a face' sequence in order: back up working config, registry, manifest and ratings; archive-face face-05; archive-face face-06; make the four images with the v2 prompts; register; confirm traits and owner checks by hand; intake --check; approve; intake; re-pick the P-03 placeholder later; tune. 'Faces to make first' points face-05 and face-06 at docs/sample-face-prompts-v2.md and face-02 at the old template.",
+   "method": "- Edit sim/COMMANDS.md only: add archive-face to the command list line at the top, a new '## Remake a face (archive-face)' section, and change 'Faces to make first'. Include the backup command (cp of the four working files into a dated folder under the data root). Mention: if detection fails after about three tries, make that face's scene plainer and record it in the v2 doc and the registry (ADR 0013). Mention the P-03 placeholder line to remove (the command prints it).\n- Command names, flags and messages must match T5's actual implementation (run `--help` and --check on a temp data root to copy real output).",
+   "verification": [
+    "Every command and flag in the new section runs as written against a temp fictional data root (`archive-face --help`, `archive-face face-05 --check`).",
+    "The sequence lists all steps of story 39 in order, including the backup step first.",
+    "'Faces to make first' points face-05/06 at docs/sample-face-prompts-v2.md and face-02 at docs/face-prompt-template.md.",
+    "Only sim/COMMANDS.md changed; baseline passes."
+   ],
+   "files": [
+    "sim/COMMANDS.md"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/",
+    "sim/simulator/",
+    "sim/face_registry.json"
+   ],
+   "dependsOn": [
+    "T5"
+   ],
+   "parallelWith": [],
+   "adrs": [
+    "docs/adr/0011-placeholder-illustrations.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    39,
+    40
+   ],
+   "status": "pass",
+   "failCount": 1,
+   "critic": "2nd pass: suite 1162 OK; every documented command/flag runs on a temp root; 11 remake steps in story-39 order, backup first, cp covers config/registry/manifest/ratings at real paths; Faces to make first points 05/06 at v2 doc, 02 at old template; tune-after-archive text (exit 2 E_NO_TUNING_FACE, then no_face_input, stale line) matches live runs; P-03.QWEN21 is a real cell. 1st pass FAIL fixed: wrong tune sentence",
+   "nits": [
+    "Faces to make first closing line still says record each view's exact prompt (archive already fills it)",
+    "backup cp prints an error if any of the four files is missing"
+   ]
+  },
+  {
+   "id": "T7",
+   "title": "Integrated verification and feature report",
+   "goal": "All units work together on a fictional data root that mimics the owner's situation (44-style mix of old face-05 tuning records incl. LoRA ones, 31-style tuning ratings, a P-03 placeholder on face-05, face-02 untouched). docs/sample-faces-v2-report.md maps every user story 1-45 to how it was verified, lists the manifest-reader audit, and lists what stays unverified.",
+   "method": "Run the full suite. Build a scratchpad data root with synthetic images and fixture records (never sim/data). Run the owner sequence from COMMANDS.md end to end: backup, archive-face face-05 --check, archive-face face-05, archive-face face-06, place new synthetic images, register, set approval by hand, intake --check, intake, tune with the fake method, serve --review via HTTP (no browser needed: no web/ change in this feature) and check blind items, tuning results, ratings file and placeholder behaviour. Write the report: unit results, story -> verification table, reader audit from T3/T4, UNVERIFIED items (profile_limit_frac on everyday-scene profiles: learned only from the owner's real intake --check; real ChatGPT images), and confirmation that git status shows no image, log or ratings file.",
+   "verification": [
+    "Full baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests` (known skips only).",
+    "docs/sample-faces-v2-report.md maps every story 1-45; any story only checked by reading code is marked so.",
+    "The end-to-end run's console output (archive, register, intake --check, tune) is quoted in the report from the scratchpad run.",
+    "`git status` shows no PNG/JPG, log, ratings or manifest file; sim/data/ untouched (its mtime listing before/after identical); SPEND.md unchanged; no paid call.",
+    "`git diff sim/strings.json web/` is empty (story 45).",
+    "No source file changed by this unit."
+   ],
+   "files": [
+    "docs/sample-faces-v2-report.md (new)"
+   ],
+   "forbidden": [
+    "GLOSSARY.md",
+    "docs/adr/",
+    "docs/sample-faces-v2-spec.md",
+    "docs/sample-face-prompts-v2.md",
+    "docs/face-prompt-template.md",
+    "tests/cases/",
+    ".env",
+    ".claude/settings.json",
+    "SPEND.md",
+    "sim/strings.json",
+    "web/",
+    "sim/agent/",
+    "sim/colab/",
+    "sim/cells.json",
+    "sim/placeholders.json",
+    "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)",
+    "sim/tests/",
+    "sim/simulator/",
+    "sim/face_registry.json",
+    "sim/COMMANDS.md"
+   ],
+   "dependsOn": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T3b"
+   ],
+   "parallelWith": [],
+   "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+    "docs/adr/0006-two-fixed-views-not-3d.md",
+    "docs/adr/0008-klein-9b-edit-lora-on-colab.md",
+    "docs/adr/0011-placeholder-illustrations.md",
+    "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"
+   ],
+   "stories": [
+    "all 1-45 (integrated re-check)",
+    42,
+    45
+   ],
+   "status": "pass",
+   "failCount": 1,
+   "critic": "2nd pass: suite 1162 OK; e2e script re-run on a fresh scratch root 41/41 (44 records marked, ratings byte-identical, HTTP blind/tuning/summary/404/400/placeholder warning); all 64 quoted console lines found; 45 story rows, code-reading rows marked; sim/data mtimes unchanged; only the report added. 1st pass FAIL fixed: quoted record id from an earlier run",
+   "nits": [
+    "owner approval of T3b recorded only in plan.json addedBy and the report",
+    "t7_e2e.py deletes its target guarded by a '/scratchpad' substring check (throwaway script)"
+   ]
+  }
+ ]
+}

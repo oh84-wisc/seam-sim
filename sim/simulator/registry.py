@@ -49,6 +49,8 @@ MAX_TEXT_LEN = 4000
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _BASE64_RUN = re.compile(r"[A-Za-z0-9+/=]{200,}")
+# 보관된 얼굴(archived_faces) 항목 하나의 칸. 정확히 이 다섯 개만 있어야 한다.
+ARCHIVED_FIELDS = ("archive_id", "face_id", "archived_on", "folder", "entry")
 
 
 class OldRegistryError(ConfigError):
@@ -99,20 +101,26 @@ def _check_view(v, view, p, file):
         _check_file_name(v["made_from"], p + ".made_from", file)
 
 
-def _check_face(e, p, file):
-    """얼굴 항목 하나를 검사한다."""
+def _check_face(e, p, file, keep_role_status=False):
+    """얼굴 항목 하나를 검사한다.
+
+    keep_role_status=True 는 보관(archived) 항목용이다: 역할(role)과 상태(status)는
+    적힌 그대로 두고 값을 검사하지 않는다 (옛 값도 받아들인다). 나머지 규칙은 살아 있는 얼굴과 같다.
+    """
     _need(isinstance(e, dict), p, "must be an object", file)
     # 1. 옛 등록부부터 알아본다: 연습 역할, 또는 views 없이 파일 하나인 모양
-    if e.get("role") == "practice":
+    #    (보관 항목은 옛 값을 그대로 기록하므로 이 검사를 하지 않는다)
+    if not keep_role_status and e.get("role") == "practice":
         raise OldRegistryError(file, p + ".role",
                                "the practice role was removed (tuning uses a rated face); " + RECOPY_HINT)
-    if "views" not in e and any(k in e for k in OLD_FACE_FIELDS):
+    if not keep_role_status and "views" not in e and any(k in e for k in OLD_FACE_FIELDS):
         raise OldRegistryError(file, p + ".views",
                                "missing: this face has one image and no front/profile views; " + RECOPY_HINT)
     for k in FACE_FIELDS:
         _need(k in e, "%s.%s" % (p, k), "missing field", file)
     _check_text(e["id"], p + ".id", file)
-    _need(e["role"] in ROLES, p + ".role", "must be one of %s, got %r" % (list(ROLES), e["role"]), file)
+    if not keep_role_status:
+        _need(e["role"] in ROLES, p + ".role", "must be one of %s, got %r" % (list(ROLES), e["role"]), file)
     _check_text(e["source"], p + ".source", file)
     # 2. 두 장면: front 와 profile 이 정확히 있어야 한다
     vs = e["views"]
@@ -134,7 +142,8 @@ def _check_face(e, p, file):
         _need(k in oc, "%s.owner_checks.%s" % (p, k), "missing field", file)
         _need(oc[k] is None or isinstance(oc[k], bool), "%s.owner_checks.%s" % (p, k),
               "must be true, false or null", file)
-    _need(e["status"] in STATUSES, p + ".status", "must be approved, rejected or null, got %r" % (e["status"],), file)
+    if not keep_role_status:
+        _need(e["status"] in STATUSES, p + ".status", "must be approved, rejected or null, got %r" % (e["status"],), file)
     _check_text(e["note"], p + ".note", file, allow_empty=True)
     # 3. 승인된 얼굴은 두 장면의 이미지 해시와 주인의 두 확인(성인으로 보임, 실제 사람 아님)이 모두 있어야 한다
     if e["status"] == "approved":
@@ -157,10 +166,61 @@ def _check_face(e, p, file):
         _need(isinstance(tr[t].get("confirmed"), bool), f + ".confirmed", "must be true or false", file)
 
 
+def _check_archive_folder(v, field, file):
+    """보관 폴더는 데이터 루트 아래의 상대 경로여야 한다 ('/' 로 시작 금지, '..' 금지)."""
+    _check_text(v, field, file)
+    parts = re.split(r"[/\\]", v)
+    _need(not v.startswith(("/", "\\")) and not re.match(r"^[A-Za-z]:", v), field,
+          "must be a relative path under the data root, got %r" % v, file)
+    _need(".." not in parts, field, "must not contain '..', got %r" % v, file)
+
+
+def _check_archived(items, live_hashes, file):
+    """top-level archived_faces 목록을 검사한다. -> 검사한 목록 (파일 순서 그대로).
+
+    보관 항목의 파일 이름과 해시는 살아 있는 얼굴끼리의 '겹침 검사'에 들어가지 않는다
+    (새 얼굴이 같은 파일 이름 face-05.png 를 다시 쓰기 때문). 다만 보관된 해시가
+    살아 있는 장면에 다시 나오면 안 된다 (옛 이미지는 보관 폴더에만 있어야 한다).
+    """
+    _need(isinstance(items, list), "archived_faces", "must be a list (empty when nothing is archived)", file)
+    seen = set()
+    for i, a in enumerate(items):
+        p = "archived_faces[%d]" % i
+        _need(isinstance(a, dict), p, "must be an object", file)
+        # 1. 칸은 정확히 다섯 개
+        for k in ARCHIVED_FIELDS:
+            _need(k in a, "%s.%s" % (p, k), "missing field", file)
+        extra = sorted(set(a) - set(ARCHIVED_FIELDS))
+        _need(not extra, p, "unknown field(s) %s; only %s" % (extra, list(ARCHIVED_FIELDS)), file)
+        # 2. 얼굴 id, 날짜, 보관 id (<얼굴>@<날짜>, 목록 안에서 하나뿐)
+        _check_text(a["face_id"], p + ".face_id", file)
+        d = a["archived_on"]
+        _need(isinstance(d, str) and _DATE_RE.match(d), p + ".archived_on", "must be a date YYYY-MM-DD", file)
+        _check_text(a["archive_id"], p + ".archive_id", file)
+        want = "%s@%s" % (a["face_id"], d)
+        _need(a["archive_id"] == want, p + ".archive_id",
+              "must be '<face_id>@<archived_on>' = %r, got %r" % (want, a["archive_id"]), file)
+        _need(a["archive_id"] not in seen, p + ".archive_id", "duplicate archive id %r" % a["archive_id"], file)
+        seen.add(a["archive_id"])
+        # 3. 보관 폴더: 데이터 루트 기준 상대 경로
+        _check_archive_folder(a["folder"], p + ".folder", file)
+        # 4. 옛 얼굴 항목 사본: 살아 있는 얼굴과 같은 규칙 (역할/상태는 기록된 그대로)
+        ep = p + ".entry"
+        _check_face(a["entry"], ep, file, keep_role_status=True)
+        _need(a["entry"]["id"] == a["face_id"], ep + ".id",
+              "must equal face_id %r, got %r" % (a["face_id"], a["entry"]["id"]), file)
+        for view in VIEWS:
+            h = a["entry"]["views"][view]["image_sha256"]
+            _need(h is None or h not in live_hashes, "%s.views.%s.image_sha256" % (ep, view),
+                  "archived image hash is used again by live %s" % live_hashes.get(h), file)
+    return list(items)
+
+
 def validate_registry(doc, file=REGISTRY_FILE):
     """등록부 dict를 검사한다.
 
-    -> {"faces_folder": str, "faces": {face id: entry}} (순서는 파일 순서 그대로)
+    -> {"faces_folder": str, "faces": {face id: entry}, "archived_faces": [보관 항목, ...]}
+       (순서는 파일 순서 그대로). archived_faces 칸이 없으면 빈 목록으로 읽는다.
     """
     _need(isinstance(doc, dict), "(file)", "must be a JSON object", file)
     _need("faces_folder" in doc, "faces_folder", "missing field", file)
@@ -185,7 +245,9 @@ def validate_registry(doc, file=REGISTRY_FILE):
                       "same image hash as %s" % hashes.get(v["image_sha256"]), file)
                 hashes[v["image_sha256"]] = owner
         out[e["id"]] = e
-    return {"faces_folder": doc["faces_folder"], "faces": out}
+    # 보관된 얼굴 목록 (없으면 빈 목록, 형식 버전은 그대로)
+    archived = _check_archived(doc.get("archived_faces", []), hashes, file)
+    return {"faces_folder": doc["faces_folder"], "faces": out, "archived_faces": archived}
 
 
 def _read_json(path):

@@ -20,6 +20,12 @@
     gen_seconds: 마지막 시도의 생성 시간 (초), peak_rss_mb, gpu_mem_peak_mb: 잰 경우에만 숫자,
     files: {"illustration", "original", "overlay"}: 데이터 루트 기준 상대 경로 (실패면 두 장면 모두 None),
     notes: 방법이 남긴 메모 (추적용)
+- archived_face (선택, OPTIONAL_RECORD_FIELDS): 그 기록을 만든 얼굴이 보관(archive)된 경우의 보관 id
+    (예: "face-05@2026-11-24"). 없으면 "현재 기록"이다 (ADR 0013).
+    같은 얼굴 id 를 새 이미지로 다시 만들면 옛 얼굴로 만든 기록이 같은 id 아래 남는다. archive-face 명령만
+    이 필드를 쓰고, 아무도 지우지 않는다. 기록을 고르는 곳(가려진 평가 항목, 조정 결과, 훑기와 batch 의
+    "이미 했음" 건너뛰기, 임시 예시, freeze 의 조정 기록 보기)은 is_current / current_records 로
+    보관된 얼굴의 기록을 뺀다. 형식 버전은 그대로 2 (필드가 없는 기록도, 있는 기록도 읽는다).
 
 기록 넣기:
 - final: 얼굴 x 셀 버전마다 하나 (put 이 같은 짝의 옛 기록 자리를 바꾼다).
@@ -49,6 +55,9 @@ VIEWS = (FRONT, PROFILE)
 FILE_KINDS = ("illustration", "original", "overlay")
 RECORD_FIELDS = ("id", "face_id", "visible_change", "method", "cell", "cell_version", "kind", "status",
                  "reason", "detail", "message", "created_at", "views")
+# 있어도 되고 없어도 되는 필드 (make_record 는 넣지 않는다; archive-face 만 쓴다)
+ARCHIVED_FACE = "archived_face"
+OPTIONAL_RECORD_FIELDS = (ARCHIVED_FACE,)
 VIEW_FIELDS = ("edit_prompt", "seed", "attempts", "change_inside_mean", "drift_outside_mean", "gen_seconds",
                "peak_rss_mb", "gpu_mem_peak_mb", "files", "notes")
 ID_BYTES = 8   # id = 16 자리 16진수
@@ -182,17 +191,34 @@ def view_status(record, view):
     return VIEW_NOT_RUN if not view_record(record, view)["attempts"] else VIEW_OK
 
 
+# ---------------- 현재 기록 (보관된 얼굴의 기록 빼기) ----------------
+def is_current(record):
+    """현재 기록이면 True: archived_face 가 없다 (또는 비어 있다).
+
+    archived_face 가 있으면 옛(보관된) 얼굴로 만든 기록이다. 기록을 고르는 모든 곳이 이 한 규칙을 쓴다.
+    """
+    return not record.get(ARCHIVED_FACE)
+
+
+def current_records(doc):
+    """기록 파일 dict -> 현재 기록 목록 (파일 순서 그대로, 보관된 얼굴의 기록만 뺀다)."""
+    return [r for r in doc["records"] if is_current(r)]
+
+
 # ---------------- 기록 찾기, 넣기 ----------------
 def pair_key(record):
     """얼굴 x 셀 버전 x 종류 짝 하나를 가리키는 열쇠."""
     return (record["face_id"], record["visible_change"], record["method"], record["cell_version"], record["kind"])
 
 
-def find_pair(doc, face_id, visible_change, method, cell_version, kind=FINAL):
-    """그 짝의 기록 (없으면 None). final 짝에는 기록이 하나뿐이다. tuning 이면 가장 나중 기록."""
+def find_pair(doc, face_id, visible_change, method, cell_version, kind=FINAL, current_only=False):
+    """그 짝의 기록 (없으면 None). final 짝에는 기록이 하나뿐이다. tuning 이면 가장 나중 기록.
+
+    current_only=True 면 현재 기록만 본다 (보관된 얼굴의 기록은 없는 것처럼).
+    """
     key = (face_id, visible_change, method, cell_version, kind)
     found = None
-    for r in doc["records"]:
+    for r in (current_records(doc) if current_only else doc["records"]):
         if pair_key(r) == key:
             if kind == FINAL:
                 return r
@@ -209,7 +235,9 @@ def append(doc, record):
 def put(doc, record):
     """기록을 넣는다. -> 밀려난 옛 기록 (없으면 None).
 
-    final: 같은 짝(얼굴 x 셀 버전)의 기록이 있으면 그 자리를 바꾼다 (짝 하나에 기록 하나).
+    final: 같은 짝(얼굴 x 셀 버전)의 현재 기록이 있으면 그 자리를 바꾼다 (짝 하나에 현재 기록 하나).
+           보관된 얼굴의 기록(archived_face)은 절대 바꾸지 않는다: 새 기록은 뒤에 더해지고 옛 기록과
+           그 파일은 그대로 남는다.
     tuning: 언제나 더한다 (append 와 같다; 밀려나는 기록 없음).
     """
     if record["kind"] == TUNING:
@@ -217,7 +245,7 @@ def put(doc, record):
         return None
     key = pair_key(record)
     for i, r in enumerate(doc["records"]):
-        if pair_key(r) == key:
+        if pair_key(r) == key and is_current(r):
             doc["records"][i] = record
             return r
     doc["records"].append(record)

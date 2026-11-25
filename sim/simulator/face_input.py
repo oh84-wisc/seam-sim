@@ -272,6 +272,26 @@ def face_input_exists(face_id, root=None, view=FRONT):
     return (folder / IMAGE_FILE).is_file() and (folder / LANDMARKS_FILE).is_file()
 
 
+def face_input_matches(face_id, view, expected_sha256, root=None):
+    """저장된 얼굴 입력(장면 하나)이 등록부의 그 장면 그림에서 만들어졌는지 본다 (이야기 30).
+
+    intake 가 meta.json 에 적어 둔 image_sha256 과 등록부 해시(expected_sha256)를 비교한다.
+    -> True: 같다. False: 다르거나, 등록부 해시가 null 이거나, meta 가 없거나 해시가 없다
+       (옛 얼굴 입력: 무엇으로 만들었는지 알 수 없으니 intake 를 다시 해야 한다).
+    """
+    _check_view(view)
+    if not expected_sha256:
+        return False   # 등록부에 해시가 없다 = 아직 등록 전: 쓸 수 없다
+    meta_p = paths.face_input_dir(face_id, view, root) / META_FILE
+    if not meta_p.is_file():
+        return False
+    try:
+        meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False   # 깨진 meta 도 다른 그림으로 본다
+    return isinstance(meta, dict) and meta.get("image_sha256") == expected_sha256
+
+
 def load_face_input(face_id, root=None, view=FRONT):
     """저장된 얼굴 입력 (장면 하나) 을 읽는다. 없으면 FileNotFoundError.
 

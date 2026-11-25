@@ -63,7 +63,10 @@ def write_face_input(root, fid, view, lm, seed):
     Image.fromarray(synthetic_image(1024, 1024, seed=seed)).save(d / face_input.IMAGE_FILE, compress_level=1)
     (d / face_input.LANDMARKS_FILE).write_text(json.dumps({"count": 478, "size": 1024,
                                                            "landmarks": np.asarray(lm).tolist()}))
-    (d / face_input.META_FILE).write_text(json.dumps({"face_id": fid, "view": view, "note": FICTIONAL}))
+    # meta 의 이미지 해시 = fictional_face(fid, n) 의 해시 (n 은 id 끝 숫자: face-05 -> 5), 측정의 해시 검사를 통과하게
+    sha = fictional_face(fid, int(fid.rsplit("-", 1)[1]))["views"][view]["image_sha256"]
+    (d / face_input.META_FILE).write_text(json.dumps({"face_id": fid, "view": view, "image_sha256": sha,
+                                                      "note": FICTIONAL}))
 
 
 class SlowViewClient(worker.WorkerClient):

@@ -290,11 +290,12 @@ def _blind_records(mdoc, all_cells, round):
     """그 라운드의 가려진 평가 대상 (manifest 순서).
 
     = 그 라운드 종류(tuning / final)의 성공(ok) 기록 중 현재 셀 버전인 것. 실패 기록, 옛 버전 기록,
-    다른 라운드의 기록은 빠진다.
+    다른 라운드의 기록은 빠진다. 보관된 얼굴의 기록(archived_face)도 빠진다: 옛 얼굴 그림을 새 얼굴
+    그림처럼 평가하지 않게 한다. (rateable_ids 는 그대로 둔다: 옛 평가가 평가 파일에서 계속 유효해야 한다.)
     """
     ok_ids = ratings.rateable_ids(mdoc, round)
     cur = _current_versions(all_cells)
-    return [r for r in mdoc["records"]
+    return [r for r in manifest.current_records(mdoc)
             if r["id"] in ok_ids and (r.get("cell"), r.get("cell_version")) in cur]
 
 
@@ -374,8 +375,9 @@ def face_treatments(face, vcs, summ, mdoc, root, placeholder_records=None):
             rid = next((x["illustration_id"] for x in row["faces"]
                         if x["face_id"] == face["id"] and x["status"] == summary.F_YES), None)
             cand = manifest.get(mdoc, rid) if rid else None
-            if (cand is not None and cand.get("kind") == manifest.FINAL and cand.get("status") == manifest.OK
-                    and _all_files_exist(cand, root)):
+            # 보관된 얼굴의 기록은 절대 보여 주지 않는다 (시뮬레이터는 언제나 한 얼굴만 일관되게 보여 준다)
+            if (cand is not None and manifest.is_current(cand) and cand.get("kind") == manifest.FINAL
+                    and cand.get("status") == manifest.OK and _all_files_exist(cand, root)):
                 state, reason, rec = AVAILABLE, None, cand
             else:
                 state, reason = NO_EXAMPLE, NO_EXAMPLE_REASON_KEY
@@ -424,7 +426,8 @@ def tuning_results(mdoc, rdoc, all_cells, vcs, methods):
     answer 는 그 기록의 조정 라운드 답 (평가 전이면 None, answer_key 는 tuning.no_answer).
     """
     latest, runs = {}, {}
-    for r in mdoc["records"]:
+    # 현재 기록만 센다: 보관된 얼굴의 조정 기록은 "가장 최근"도 아니고 실행 횟수에도 들지 않는다
+    for r in manifest.current_records(mdoc):
         if r.get("kind") != manifest.TUNING:
             continue
         latest[r["cell"]] = r            # 나중 기록이 이긴다 (조정 기록은 언제나 뒤에 더해진다)

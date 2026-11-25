@@ -1,6 +1,6 @@
 """주인(owner)용 명령: `python -m simulator <명령>` (sim/ 폴더에서 실행).
 
-명령 7개:
+명령 8개:
   register  등록부에 적힌 샘플 얼굴 파일의 SHA-256 을 적는다 (얼굴 폴더 밖 파일은 거절).
             상태(status), 특징(traits), 주인 확인(owner_checks)은 절대 바꾸지 않는다: 주인이 손으로 고친다.
   intake    승인된 얼굴의 두 장면(정면, 측면)마다 얼굴 입력을 만들고, 두 장면 모두에 부위 윤곽 그림,
@@ -14,6 +14,9 @@
   freeze    셀의 정면, 측면 편집 프롬프트를 함께 고정한다. 주인이 셀 id 를 직접 쳐야만 고정된다.
             버린(dropped) 셀은 고정하지 않는다.
   batch     평가용 얼굴 x 고정된 셀 일괄 실행, 두 장면 (runner.run_batch).
+  archive-face  샘플 얼굴 하나를 보관한다 (archive.py): 두 장면 그림, 얼굴 입력, intake 윤곽 그림을
+            <data root>/archive/<얼굴>-<날짜>/ 로 옮기고 (지우지 않는다), 그 얼굴의 기록에 archived_face 를 적고,
+            등록부에 옛 항목을 남긴 뒤 살아 있는 항목을 v2 문서로 다시 채운다. --check 는 계획만 보여 준다.
   serve     로컬 백엔드 (127.0.0.1 만). --review 로 평가 모드를 켠다. 채팅의 진짜 모델 클라이언트는 .env 의
             ANTHROPIC_API_KEY 로 만든다 (--env FILE; 기본은 --data-root 가 없을 때만 저장소의 .env).
             키가 없으면 채팅 경로만 error.E_MODEL_NO_CLIENT 로 답하고 시뮬레이터, 검토 경로는 그대로 된다.
@@ -25,6 +28,7 @@
 테스트는 main() 의 키워드 인자로 검출기, 입력(stdin), 출력, 서버 고리 등을 바꿔 끼운다.
 """
 import argparse
+import datetime
 import io
 import json
 import os
@@ -37,9 +41,11 @@ import numpy as np
 from PIL import Image
 
 from simulator import cells as cells_mod
-from simulator import config, face_input, fit, labels, manifest, paths, regions, registry, trait_sheet
+from simulator import archive, config, face_input, fit, labels, manifest, paths, regions, registry, trait_sheet
 
 COMMANDS = ("register", "intake", "measure", "tune", "freeze", "batch", "serve")
+# 보관 명령은 위 목록에 넣지 않는다: 기존 테스트가 위 일곱 개를 그대로 확인한다 (이 명령은 HANDLERS 에만 있다)
+EXTRA_COMMANDS = ("archive-face",)
 INTAKE_OVERLAY_FOLDER = "intake"   # 윤곽 그림은 <data root>/overlays/intake/<face id>/<장면>/<보이는 변화>.png
 
 OK, DONE_WITH_PROBLEMS, NOT_STARTED = 0, 1, 2
@@ -665,8 +671,10 @@ def cmd_freeze(args, env):
     # 이 버전의 조율 기록을 장면별로 보여 준다 (주인이 결과를 보고 고정하므로)
     from simulator import runner
     try:
-        recs = manifest.query(manifest.load(p["root"]), kind=manifest.TUNING, cell=entry["cell"],
-                              cell_version=entry["version"])
+        # 현재 기록만 보여 준다: 보관된 얼굴의 조정 기록을 보고 고정하면 헷갈린다
+        mdoc = manifest.load(p["root"])
+        recs = manifest.query({"records": manifest.current_records(mdoc)}, kind=manifest.TUNING,
+                              cell=entry["cell"], cell_version=entry["version"])
     except (ValueError, OSError) as ex:
         c.say("tuning:         could not read records (%s)" % ex)
         recs = []
@@ -699,6 +707,90 @@ def cmd_freeze(args, env):
     if cells_mod.is_lora_cell(done):
         c.say("frozen with LoRA %s/%s, strength %s" % (done["lora_checkpoint"]["folder"],
                                                        done["lora_checkpoint"]["file"], done["lora_strength"]))
+    return OK
+
+
+# ---------------- archive-face ----------------
+def _shown(path, root):
+    """콘솔에 보일 경로: 데이터 루트 안이면 상대 경로, 밖이면 절대 경로."""
+    try:
+        return Path(path).relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def archive_ratings_path(args):
+    """평가 파일 경로: 백엔드(serve)의 규칙을 그대로 쓴다 (backend.resolve_paths, 규칙의 두 번째 사본을 만들지 않는다).
+
+    기본 데이터 루트(--data-root 없음, 또는 sim/data 와 같은 폴더)면 sim/results/ratings.json, 아니면 <root>/ratings.json.
+    """
+    from simulator import backend   # fastapi 는 필요할 때만 읽는다 (serve 와 같다)
+    return backend.resolve_paths(getattr(args, "data_root", None))["ratings_path"]
+
+
+def archive_placeholders_path():
+    """임시 예시 목록: 백엔드(serve)가 쓰는 것과 같은 파일 (placeholders.default_path, sim/placeholders.json; 읽기만)."""
+    from simulator import placeholders
+    return placeholders.default_path()
+
+
+def cmd_archive_face(args, env):
+    """샘플 얼굴 하나를 보관한다. 거절이면 2, 옮기기/저장 실패면 1 (옮긴 파일은 되돌린다), 잘 되면 0.
+
+    --check 는 같은 계획을 보여 주고 아무것도 쓰지 않는다."""
+    c = env["console"]
+    p = resolve_paths(args)
+    root = p["root"]
+    today = env.get("today") or datetime.date.today()
+    pl = archive.plan(args.face_id, root, p["registry_path"], today=today,
+                      ratings_path=archive_ratings_path(args),
+                      placeholders_path=archive_placeholders_path())
+    c.say("registry: %s" % p["registry_path"])
+    c.say("data root: %s" % root)
+    c.say("archive: %s -> %s" % (pl["archive_id"], pl["archive_dir"]))
+    if args.check:
+        c.say("check only: nothing is written")
+    # 1. 거절: 아무것도 쓰기 전에 모두 검사했다
+    if pl["refusals"]:
+        for r in pl["refusals"]:
+            c.error("refused: " + r)
+        c.say("nothing was archived")
+        return NOT_STARTED
+    # 2. 계획: 옮길 파일, 없는 파일, 표시할 기록, 임시 예시 알림
+    for m in pl["moves"]:
+        c.say("move        %-24s %s -> %s" % (m["what"], _shown(m["src"], root), _shown(m["dst"], root)))
+    for n in pl["not_present"]:
+        c.say("not present %-24s %s" % (n["what"], _shown(n["path"], root)))
+    for r in pl["records"]:
+        c.say("mark        record %s (%s %s v%s, %s) archived_face=%s" % (
+            r["id"], r.get("kind"), r.get("cell"), r.get("cell_version"), r.get("status"), pl["archive_id"]))
+    if not pl["records"]:
+        c.say("mark        no current record of %s in %s" % (pl["face_id"], paths.manifest_path(root)))
+    for vc, rid in pl["placeholders"]:
+        c.say("placeholder for %s points at archived record %s: remove that line from placeholders.json and "
+              "re-pick later" % (vc, rid))
+    if pl["placeholder_problem"]:
+        c.say("note: " + pl["placeholder_problem"])
+    c.say("reset       %s in %s: hashes, dates, status and owner checks to null; traits to the v2 planned values "
+          "(unconfirmed); face prompts from the v2 doc; follow-ups emptied; old entry kept in archived_faces as %s"
+          % (pl["face_id"], p["registry_path"].name, pl["archive_id"]))
+    if args.check:
+        c.say("check only: %d file(s) would move, %d record(s) would be marked; nothing was written"
+              % (len(pl["moves"]), len(pl["records"])))
+        return OK
+    # 3. 실행: 옮기기 -> manifest -> 등록부. 실패하면 남은 상태를 알린다
+    try:
+        res = archive.apply(pl, log=lambda m: c.say("moved       %s -> %s" % (_shown(m["src"], root),
+                                                                              _shown(m["dst"], root))))
+    except archive.ArchiveError as ex:
+        c.error("archive-face failed: %s" % ex)
+        return DONE_WITH_PROBLEMS
+    for rid in res["marked"]:
+        c.say("marked      record %s archived_face=%s" % (rid, pl["archive_id"]))
+    c.say("archived %s as %s: moved %d file(s) to %s, marked %d record(s), registry saved to %s"
+          % (pl["face_id"], pl["archive_id"], len(res["moved"]), pl["archive_dir"], len(res["marked"]),
+             res["registry_path"]))
+    c.say("next: make the new images with the v2 prompts, put them in the faces folder, then run register")
     return OK
 
 
@@ -827,6 +919,13 @@ def build_parser():
                     help="only these cells (all must be frozen; default: every frozen cell)")
     _common(sp, cells_opt=True)
 
+    sp = sub.add_parser("archive-face", help="archive one sample face: move its images, face inputs and intake "
+                                             "overlays to <data root>/archive/<face id>-<date>/, mark its records "
+                                             "and reset its registry entry from the v2 prompts doc")
+    sp.add_argument("face_id", metavar="FACE", help="face id, e.g. face-05")
+    sp.add_argument("--check", action="store_true", help="only print the plan; move, mark and save nothing")
+    _common(sp)
+
     sp = sub.add_parser("serve", help="start the local backend on 127.0.0.1")
     sp.add_argument("--review", action="store_true", help="turn on review mode (blind rating of tuning and final "
                                                               "rounds, tuning results page, summary)")
@@ -839,20 +938,20 @@ def build_parser():
 
 
 HANDLERS = {"register": cmd_register, "intake": cmd_intake, "measure": cmd_measure, "tune": cmd_tune,
-            "freeze": cmd_freeze, "batch": cmd_batch, "serve": cmd_serve}
+            "freeze": cmd_freeze, "batch": cmd_batch, "archive-face": cmd_archive_face, "serve": cmd_serve}
 
 
 def main(argv=None, *, out=None, err=None, stdin=None, detector=None, swap_reader=None, run_options=None,
-         server_hook=None):
+         server_hook=None, today=None):
     """명령 하나를 실행하고 종료 코드를 돌려준다.
 
     테스트용 키워드: out/err (출력), stdin (freeze 확인 입력), detector (가짜 검출기),
     swap_reader (intake --check), run_options (runner / measure 에 더 넘길 인자, 예: allow_fake),
-    server_hook (serve: 서버 객체를 받는 함수).
+    server_hook (serve: 서버 객체를 받는 함수), today (archive-face 의 날짜; 없으면 이 컴퓨터의 오늘).
     """
     args = build_parser().parse_args(argv)
     env = {"console": Console(out, err), "stdin": stdin, "detector": detector, "swap_reader": swap_reader,
-           "run_options": run_options, "server_hook": server_hook}
+           "run_options": run_options, "server_hook": server_hook, "today": today}
     try:
         return HANDLERS[args.command](args, env)
     except config.ConfigError as ex:

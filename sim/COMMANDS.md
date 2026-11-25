@@ -8,7 +8,7 @@ cd sim
 ../.venv/bin/python -m simulator <command> --help
 ```
 
-The commands are `register`, `intake` (with `--check`), `measure`, `tune`, `freeze`, `batch` and `serve` (with `--review`). There is no `practice` command any more: tuning rounds on the tuning face replace it. The edit-LoRA commands (`training_faces.py pack`, `simulator.lora_register`, `simulator.lora_runs`) are separate modules; see "Edit LoRAs" below.
+The commands are `register`, `intake` (with `--check`), `measure`, `tune`, `freeze`, `batch`, `archive-face` (with `--check`) and `serve` (with `--review`). There is no `practice` command any more: tuning rounds on the tuning face replace it. The edit-LoRA commands (`training_faces.py pack`, `simulator.lora_register`, `simulator.lora_runs`) are separate modules; see "Edit LoRAs" below.
 
 Exit codes: `0` done, `1` finished but something was refused, failed or cancelled, `2` did not start (config error, old file format, unfrozen or frozen or dropped cell, unknown cell, missing face input, ...).
 
@@ -58,12 +58,78 @@ The committed files stay the unfilled templates: the tests check that every comm
 
 ## Faces to make first
 
-Before step 1, make these images with `docs/face-prompt-template.md` (a new ChatGPT chat per image, front first, then the profile from the saved front PNG), unless they are already made:
-- face-06: front (`face-06.png`) and profile (`face-06-90.png`);
-- face-05: profile (`face-05-90.png`);
-- face-02's profile from the 2026-11-18 side test may be used as `face-02-90.png` if it passes the profile check (`intake --check`).
+Before step 1, make the images that are not made yet. face-05 and face-06 are remade with `docs/sample-face-prompts-v2.md` (ADR 0013; archive the old ones first, see "Remake a face (archive-face)" below); face-02 is kept and uses `docs/face-prompt-template.md`:
+- face-05: profile (`face-05-90.png`) and front (`face-05.png`) with `docs/sample-face-prompts-v2.md` (both views are remade, not only the profile);
+- face-06: front (`face-06.png`) and profile (`face-06-90.png`) with `docs/sample-face-prompts-v2.md`;
+- face-02: `docs/face-prompt-template.md` (a new ChatGPT chat per image, front first, then the profile from the saved front PNG); its profile from the 2026-11-18 side test may be used as `face-02-90.png` if it passes the profile check (`intake --check`).
 
 Save the original PNGs in `sim/data/faces/` (git-ignored) and record each view's exact final prompt, follow-up messages and date in the registry. Faces are fictional adults; no real person and no real photo.
+
+## Remake a face (archive-face)
+
+`archive-face` puts one sample face aside so a new image can take the same id (ADR 0013: face-05 and face-06 are remade with the v2 prompts, face-02 is kept). It never deletes anything:
+- It moves both view images (`<face>.png`, `<face>-90.png`), both face-input folders (`face_inputs/<face>/front/`, `.../profile/`) and both intake overlay folders (`overlays/intake/<face>/front/`, `.../profile/`) into `<data-root>/archive/<face>-<YYYY-MM-DD>/`, with the same subfolder names (for example `archive/face-05-2026-11-24/faces/face-05.png`, `archive/face-05-2026-11-24/face_inputs/face-05/front/image.png`). A file that is not there is listed as `not present` and skipped.
+- It marks every current record of the face in `<data-root>/manifest.json` with `archived_face=<face>@<date>` (for example `face-05@2026-11-24`). The records, their illustrations and their ratings stay where they are, as tuning history; archived records are never rated or shown again.
+- In the registry it keeps the whole old entry in `archived_faces` and resets the live entry from `docs/sample-face-prompts-v2.md`: hashes, dates, status and owner checks to null, traits to the v2 planned values (unconfirmed), face prompts from the v2 doc, follow-ups emptied.
+
+```
+../.venv/bin/python -m simulator archive-face face-05 --check   # show the plan, write nothing
+../.venv/bin/python -m simulator archive-face face-05
+```
+
+Options: `FACE` (the face id), `--check` (only print the plan: move, mark and save nothing), and the common `--data-root`, `--config-dir`, `--registry`. The registry is found like `register` (`<data-root>/face_registry.json` when present). It reads, and never changes, the ratings file (`sim/results/ratings.json` for the default data root, else `<data-root>/ratings.json`, like `serve`) and the placeholder list `sim/placeholders.json`.
+
+`--check` prints one line per file (`move ...` or `not present ...`), per record (`mark ...`) and for the registry (`reset ...`), and ends with, for example (numbers from a fictional test data root):
+
+```
+check only: 18 file(s) would move, 2 record(s) would be marked; nothing was written
+```
+
+A real run prints the same plan, then `moved ...` and `marked ...` per item, and ends with:
+
+```
+archived face-05 as face-05@2026-11-24: moved 18 file(s) to <data-root>/archive/face-05-2026-11-24, marked 2 record(s), registry saved to <registry>
+next: make the new images with the v2 prompts, put them in the faces folder, then run register
+```
+
+If `sim/placeholders.json` points a visible change at one of the face's records, it prints `placeholder for P-03 points at archived record <id>: remove that line from placeholders.json and re-pick later`. The command does not change that file; remove the line by hand (ADR 0013 and ADR 0011: until you re-pick, P-03 has no placeholder).
+
+Refused, nothing written (exit `2`, `error: refused: <reason>` and `nothing was archived`):
+- the registry is not valid or cannot be read;
+- unknown face id;
+- the face has no row in `docs/sample-face-prompts-v2.md` (face-02), or that doc, the manifest or the ratings file cannot be read;
+- the face has any final illustration record, or any final-round rating on its records (final-round evidence is never archived);
+- the archive folder already exists (also a second run on the same day): an archive is never overwritten;
+- the archived registry would not be valid.
+
+Exit codes: `0` archived (or `--check` found no problem), `2` refused, `1` a move or save failed (`error: archive-face failed: ...`): the moved files are moved back and the message says what state is left and how to undo anything that could not be undone.
+
+After archiving face-05 (the tuning face), `tune` works again only after the remake steps below:
+- Right after archiving, the face's `status` is null, so `tune` does not start (exit `2`): `error: tuning face 'face-05' (simulator_config.json tuning_face) is not an approved rated face in the registry [error.E_NO_TUNING_FACE]`. This lasts until the new images are registered and the face is approved.
+- Once approved, `tune` skips the face: each cell's line ends in `(no_face_input)`, for example `skipped  face-05        P-03.QWEN21 v1 (no_face_input)`, until `intake` has run.
+- A face input left over from a different image (for example one copied back by hand) is not used: `tune` prints `face input for face-05 front is from a different image; run intake again` and skips the face (`no_face_input in front, profile`).
+
+### Remake steps, in order
+
+Run from `sim/`, on the real data root:
+
+1. Back up the working config, registry, manifest and ratings into a dated folder under the data root:
+   ```
+   mkdir -p data/backup-$(date +%F)
+   cp -R data/config data/face_registry.json data/manifest.json results/ratings.json data/backup-$(date +%F)/
+   ```
+2. `archive-face face-05 --check`, read the plan, then `archive-face face-05`.
+3. `archive-face face-06 --check`, then `archive-face face-06`.
+4. Make the four images (face-05 and face-06, front and profile) with the v2 prompts in `docs/sample-face-prompts-v2.md` and save them in `sim/data/faces/`. `archive-face` has already put the v2 face prompts into the registry: check that each view's prompt is the one you used, and add its follow-up messages and date.
+5. `register`.
+6. Confirm traits and owner checks by hand in the registry (step 2 above). Leave `status` empty for now.
+7. `intake --check`: detection and the view check on both views of both faces.
+8. Approve: set `status` to `approved` for each face that passed.
+9. `intake`: new face inputs and overlays; look at the overlays.
+10. Later, re-pick the P-03 placeholder: the line `archive-face` told you to remove from `sim/placeholders.json` gets a new illustration id from the new face-05 tuning rounds.
+11. `tune` on the new face-05 (step 5 above). Each cell keeps its latest edit prompts; its first round re-checks them.
+
+If detection fails on a view after about three tries, make that face's scene plainer and record the change in `docs/sample-face-prompts-v2.md` and in the registry (ADR 0013).
 
 ## 1. register
 

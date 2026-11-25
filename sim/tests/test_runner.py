@@ -150,7 +150,10 @@ def write_face_input(root, fid, seed):
                                                                                compress_level=1)
         (d / face_input.LANDMARKS_FILE).write_text(
             json.dumps({"count": 478, "size": 1024, "landmarks": np.asarray(lm).tolist()}))
-        (d / face_input.META_FILE).write_text(json.dumps({"face_id": fid, "view": view, "note": FICTIONAL}))
+        # meta 의 이미지 해시 = 등록부(FACES)의 그 얼굴, 그 장면 해시 (러너의 해시 검사를 통과하게)
+        sha = next(f["views"][view]["image_sha256"] for f in FACES if f["id"] == fid)
+        (d / face_input.META_FILE).write_text(json.dumps({"face_id": fid, "view": view, "image_sha256": sha,
+                                                          "note": FICTIONAL}))
 
 
 def low_swap():

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample Faces v2 Workflow</title>
+<style>
+  /* 색은 모두 변수로: 밝은 화면이 기본, 시스템이 어두우면 어두운 화면 */
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d2024; --muted: #5d636b; --line: #d9d6cf;
+    --accent: #1f7a62; --accent-soft: #dcefe8; --par: #8a5a00; --par-soft: #f6ead0;
+    --arrow: #a3a8ae; --arrow-hi: #1f7a62; --code: #efede8; --warn: #a33a28; --warn-soft: #f7e3de;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #a2a8b1; --line: #343940;
+      --accent: #7cc4ad; --accent-soft: #1f3530; --par: #f0c060; --par-soft: #3a2f17;
+      --arrow: #5c636c; --arrow-hi: #7cc4ad; --code: #262a2f; --warn: #e89a8a; --warn-soft: #3a2420;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #a2a8b1; --line: #343940;
+    --accent: #7cc4ad; --accent-soft: #1f3530; --par: #f0c060; --par-soft: #3a2f17;
+    --arrow: #5c636c; --arrow-hi: #7cc4ad; --code: #262a2f; --warn: #e89a8a; --warn-soft: #3a2420;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", sans-serif; }
+  header, main { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 24px; }
+  h1 { font-size: 1.45rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .85em; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: .85rem; color: var(--muted); margin: 8px 0; }
+  .legend svg { vertical-align: middle; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+  button { font: inherit; font-size: .85rem; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; font-size: .88rem; }
+  .panel summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  .panel ul { margin: 6px 0; padding-left: 20px; }
+  .panel li { margin: 3px 0; }
+  /* 화살표는 왼쪽 여백(레일)에, 카드는 그 오른쪽에 */
+  #board { position: relative; padding-bottom: 40px; }
+  #arrows { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  #cards { position: relative; }
+  .stage-head { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    margin: 22px 0 8px; display: flex; gap: 6px 8px; align-items: baseline; flex-wrap: wrap; }
+  .stage-head .tag { text-transform: none; letter-spacing: 0; background: var(--par-soft); color: var(--par);
+    padding: 1px 8px; border-radius: 10px; font-size: .78rem; }
+  .stage-head .why { text-transform: none; letter-spacing: 0; font-size: .78rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px;
+    transition: border-color .15s, box-shadow .15s; }
+  .card.hi { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .card.dim { opacity: .55; }
+  .card h2 { font-size: 1rem; margin: 0 0 6px; }
+  .card h2 .id { margin-right: 8px; }
+  .id { background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 0 7px; border-radius: 5px; font-size: .9rem; }
+  .row { font-size: .88rem; margin: 4px 0; }
+  .row b { color: var(--muted); font-weight: 600; }
+  .chip { display: inline-block; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; margin: 1px 2px;
+    font-size: .8rem; cursor: pointer; background: none; color: var(--ink); }
+  .chip.par { background: var(--par-soft); color: var(--par); border-color: transparent; }
+  .card details { margin-top: 6px; font-size: .88rem; }
+  .card summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  .card details ul { margin: 6px 0; padding-left: 20px; }
+  .card details li { margin: 3px 0; overflow-wrap: anywhere; }
+  .files { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+  .warn { background: var(--warn-soft); color: var(--warn); font-size: .83rem; padding: 4px 8px; border-radius: 6px; margin: 6px 0; }
+  footer { max-width: 920px; margin: 0 auto; padding: 0 16px 30px; color: var(--muted); font-size: .8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sample faces v2: task plan</h1>
+  <p class="sub">Archive the old face-05 and face-06, keep their history out of every record picker, and register the remade faces from the v2 face prompts. Planned units only; nothing is built yet.</p>
+  <div class="meta" id="meta"></div>
+  <div class="legend">
+    <span><svg width="34" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="var(--arrow)" stroke-width="1.6"/><path d="M26 1 L33 5 L26 9 Z" fill="var(--arrow)"/></svg> prerequisite → dependent (implied links hidden)</span>
+    <span>∥ chips mark units that may run at the same time (reason under each stage)</span>
+    <span>Click a card to highlight its links</span>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="expand">Expand all</button>
+    <button type="button" id="collapse">Collapse all</button>
+    <button type="button" id="theme">Light / dark</button>
+  </div>
+  <details class="panel"><summary>Plan notes and decisions</summary><ul id="notes"></ul></details>
+</header>
+<main>
+  <div id="board">
+    <svg id="arrows" aria-hidden="true"></svg>
+    <div id="cards"></div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script type="application/json" id="plan">{"spec": "docs/sample-faces-v2-spec.md", "glossary": "GLOSSARY.md", "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0006-two-fixed-views-not-3d.md", "docs/adr/0008-klein-9b-edit-lora-on-colab.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests", "notes": ["BEFORE STARTING: the working tree has uncommitted changes from another session (sim/simulator/fixture.py, regions.py, runner.py, sim/tests/test_backend_v2.py, test_colab_notebook.py, web/src/CompareSlider.jsx: shown outline no longer widened in profile). T3 and T4 edit runner.py. Commit or settle those first so this feature's diffs stay separate.", "Workers never touch the owner's real data root sim/data/ (it holds the 44 old face-05 records and 31 ratings). Every test and the T7 run use a temporary fictional data root with synthetic drawn images.", "Plan decision (owner confirms on reading): T3 also filters the freeze command's tuning-record display (commands.py). The spec lists five pickers; the freeze display is a sixth reader found while planning, and showing old-face runs there before freezing would mislead. ratings.rateable_ids is deliberately NOT filtered, so old ratings stay valid and unchanged in the ratings file (story 23).", "Plan decision: the face-input hash check (story 30) is its own unit T4 and depends on T3 only because both edit runner.py.", "Plan decision: T5 refuses face-02 because it has no v2 row (spec: the reset refuses a face with no v2 row).", "Only test_registry_v2.py and test_registry_fit.py may be edited (T2), plus adding 'archived_face' to an exact record field list if a test pins it (T3). Any other existing test failure means stop and report.", "No strings.json or web/ change anywhere (UI-polish session). Console text is English in code. A worker that needs a user-visible string stops and reports.", "UNVERIFIED until the owner runs it on real images: whether intake's draft profile_limit_frac accepts everyday-scene profiles."], "parallelReasons": {"T1|T3": "T1 changes registry.py and adds the v2 reader; T3 changes manifest/backend/runner/placeholders/commands. No shared file, no seam between them, and each one's tests run alone.", "T2|T3": "T2 changes only face_registry.json and the two registry tests; T3 touches no registry file and its tests use their own fictional registry.", "T2|T4": "T4 changes face_input.py/runner.py; T2's files and tests are disjoint and T4's tests build their own registry.", "T2|T5": "T5's tests use a fictional registry and T1's reader, not the committed template; T5 does not edit face_registry.json or the registry tests."}, "units": [{"id": "T1", "title": "Archived faces in the registry format, and the v2 face-prompt reader", "goal": "The face registry accepts an optional top-level `archived_faces` list and validates it as strictly as live faces; a registry without the key reads as an empty list and the format version is unchanged. A small reader turns docs/sample-face-prompts-v2.md into the front prompt, profile prompt, trait phrase table and face rows, and can fill both face prompts and the planned traits for a face that has a v2 row (face-05, face-06); a face with no v2 row (face-02) gets a clear refusal.", "method": "- sim/simulator/registry.py: in validate_registry, read `archived_faces` (missing -> []). Each item must have exactly archive_id, face_id, archived_on, folder, entry. archive_id == '<face_id>@<archived_on>' and unique across the list; archived_on matches the existing YYYY-MM-DD rule; folder is a relative path (no leading '/', no '..') under the data root; entry is checked with the same per-face rules as a live face (text only, no image data, valid sha256/dates, both views, traits with allowed values, made_from rule) EXCEPT that role and status are kept as recorded (do not reject an unknown or old value there). Archived entries do not join the live duplicate-file / duplicate-hash checks (the same hash may appear in an archive and nowhere else; never in a live view). Return the archived list in the validated dict under a new key 'archived_faces' without changing the existing 'faces_folder' and 'faces' keys.\n- Factor the per-face check so live and archived entries share it (one function with a 'keep role/status' flag); no behaviour change for live faces.\n- New sim/simulator/face_prompts_v2.py (plain functions, Korean comments): read(path=default docs/sample-face-prompts-v2.md) -> {front_template, profile_template, trait_phrases (per trait: fits/has, front/profile), faces {face id: {person, scene, already_has, fits}}}; fill(face_id, doc) -> {front_prompt, profile_prompt, planned_traits}. Join rules exactly as the doc says: {TRAITS} = five front phrases in order eyelid, nose, jaw, skin, lips, comma-separated, 'and' before the last, first letter capital; {P_TRAITS} = profile phrases with 'same ' before each, no 'and'. Planned trait values map 'fits'/'already has' to the registry's TRAIT_VALUES names (read them from registry.py, do not hard-code a second copy). Unknown face id -> a named error (NoV2RowError) whose message names the face and the doc.\n- No change to the register command, to face_registry.json or to any existing test in this unit.", "verification": ["Baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests`; `git diff --stat sim/tests` shows only new files.", "New test file (e.g. sim/tests/test_registry_archive.py) on fictional dicts: a registry without `archived_faces` validates and reads as []; a valid archived item validates; each of these is rejected with a message naming the field: duplicate archive_id, archive_id not '<face_id>@<archived_on>', bad date, absolute or '..' folder, entry missing a view, entry with a non-hex or wrong-length hash, entry with image data (e.g. a base64 string or a data: URL in a prompt field if the live rules reject it; otherwise a non-text value), entry with an unknown trait value. An archived entry with role 'practice' or an old status value is accepted (kept as recorded).", "New test: face_prompts_v2.fill('face-05') and fill('face-06') return prompts that contain no '{' placeholder left, start with 'Create image:', contain each face's person and scene text from the doc, and the profile prompt contains 'same ' before each trait phrase and no ' and ' join; fill('face-02') raises the named error.", "Live-face validation is unchanged: every existing registry test still passes unedited.", "Scope: only sim/simulator/registry.py, the new reader module and new test files changed."], "files": ["sim/simulator/registry.py", "sim/simulator/face_prompts_v2.py (new)", "sim/tests/test_registry_archive.py (new)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/ existing files (add new test files only)", "sim/face_registry.json", "sim/simulator/commands.py", "sim/simulator/manifest.py"], "dependsOn": [], "parallelWith": ["T3"], "adrs": ["docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0006-two-fixed-views-not-3d.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "stories": [4, 5, 6, 38, 44]}, {"id": "T2", "title": "Committed registry template: face-05 and face-06 from the v2 face prompts", "goal": "sim/face_registry.json pre-fills face-05 and face-06 (front and profile face prompts, planned traits) from docs/sample-face-prompts-v2.md, keeps face-02 byte-for-byte the same, and has an empty `archived_faces` list. The two registry tests the owner allowed to change check face-02 against the old template and face-05/06 against the v2 doc.", "method": "- sim/face_registry.json: replace face-05's and face-06's front and profile face_prompt with the v2 prompts filled from their rows (use T1's face_prompts_v2.fill to produce the text, then paste it as data; the file stays hand-readable). Planned traits = the v2 rows; confirmed false; hashes, dates, status null; owner checks null; follow_ups []; note may say 'v2 face prompt (ADR 0013)'. Add \"archived_faces\": [] and a line in _note/_fields describing it. face-02 entry unchanged.\n- sim/tests/test_registry_v2.py and sim/tests/test_registry_fit.py (the only existing tests this plan allows to change, and only like this): expected face prompts, planned traits and spot checks follow each face's own template - face-02 from docs/face-prompt-template.md as now, face-05 and face-06 from docs/sample-face-prompts-v2.md. The tests parse the v2 doc themselves (independent of the code under test, so the doc and registry cannot drift). Everything else in those files stays as is.\n- New test (or a new class in a new file) asserting `archived_faces` is an empty list in the committed template.", "verification": ["Baseline passes with the full suite.", "`git diff sim/face_registry.json` touches only face-05, face-06, the new `archived_faces` key and its note lines; face-02's entry is identical (critic compares the face-02 JSON object before/after).", "`git diff sim/tests` shows edits only in test_registry_v2.py and test_registry_fit.py (plus new files), and those edits only switch face-05/06 expectations to the v2 doc; no assertion is removed for face-02.", "Mutation check by the critic: changing one word of face-05's front prompt in a scratch copy of the registry makes a registry test fail; changing one word of face-02's prompt does too.", "Fit still works: fit report on the committed template gives face-05 all five changes fitting (tuning face) and face-06 the four listed in its v2 row.", "No image file added; git status shows no PNG/JPG."], "files": ["sim/face_registry.json", "sim/tests/test_registry_v2.py (allowed edit, see method)", "sim/tests/test_registry_fit.py (allowed edit, see method)", "sim/tests/test_registry_template_v2.py (new, optional)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/ existing files other than test_registry_v2.py and test_registry_fit.py", "sim/simulator/"], "dependsOn": ["T1"], "parallelWith": ["T3", "T4", "T5"], "adrs": ["docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md", "docs/adr/0006-two-fixed-views-not-3d.md"], "stories": [35, 36, 37, 40, 44]}, {"id": "T3", "title": "Archived-face records: one 'current record' rule used by every record picker", "goal": "A manifest record may carry an optional `archived_face` (an archive id); records without it are current. One helper decides 'current', and every part that picks records leaves archived-face records out: blind round items (tuning and final), tuning results (latest record and run count per cell), the LoRA sweep's same-setting skip, the batch's done-skip, placeholder validity (with a console warning naming the archive id) and the freeze command's tuning-record display. Ratings of archived-face records stay valid in the ratings file. Manifest format version stays 2.", "method": "- sim/simulator/manifest.py: add 'archived_face' as an optional record field (not in the required set; loaders accept records with or without it; FORMAT_VERSION stays 2). Add is_current(record) -> bool and current_records(doc) -> list. Korean comment explaining archived faces (ADR 0013).\n- sim/simulator/backend.py: blind items (_round_items or its equivalent near the rateable_ids call) and the tuning-results builder (latest/runs per cell) iterate current records only. Do NOT change ratings.rateable_ids, which also decides whether stored ratings are valid: old ratings on archived records must stay loadable and kept unchanged.\n- sim/simulator/runner.py: _same_setting_done and the batch's find_pair done-skip consider current records only (a final record on an archived face must not block a new final). Keep the uncommitted outline change already in runner.py intact (see plan notes).\n- sim/simulator/placeholders.py: in valid_records, a record with archived_face is a problem: warn '<vc>: illustration <id> is on archived face <archive id>, entry ignored' (English console text, no strings.json change) and leave the treatment not illustratable.\n- sim/simulator/commands.py: the freeze command's 'tuning:' record display queries current records only (found by the reader search; the spec's 'every part that picks records' covers it).\n- Search every reader of the manifest (grep for manifest.load / query / find_pair / get and 'records'): runner, backend, ratings, summary, placeholders, commands, measure, lora_* and agent_routes. For each, record in the unit's final message whether it now filters, and why not if not (e.g. summary reads only final records, which archive-face refuses to archive). This resolves the spec's UNVERIFIED item.\n- An existing test that builds the record field list exactly and fails only because of the new optional field may add 'archived_face' to its expected list, nothing else (spec permission).", "verification": ["Baseline passes; any existing test change is limited to adding 'archived_face' to an exact field list (critic reads the diff).", "New HTTP test (prior art test_backend_v2 / test_lora_review / test_agent_placeholders, fictional data root, synthetic images): a manifest with current and archived-face tuning records on face-05 -> GET tuning blind items contains no archived-face id; final blind items likewise; tuning results show the latest CURRENT record per cell (a cell with only archived records shows nothing) and run counts exclude archived records.", "Same test: the ratings file entries for archived-face records are still present and byte-identical after the backend loads and saves ratings for other items.", "Same test: a placeholder pointing at an archived-face record -> the treatment is not illustratable via the agent/simulator API and a warning naming the archive id is logged; no response body or served file path refers to an archived-face record's image files.", "New runner test (prior art test_lora_tune / test_runner_v2, fake method): with an archived-face tuning record holding the same cell version, prompts, checkpoint and strength, a sweep on face-05 runs that setting again; with a current record it is skipped as before. A batch with an archived-face final record for a pair makes a new final record.", "Reader list present in the unit's final message, covering every module that reads the manifest.", "Scope: no strings.json, web/ or registry change."], "files": ["sim/simulator/manifest.py", "sim/simulator/backend.py", "sim/simulator/runner.py", "sim/simulator/placeholders.py", "sim/simulator/commands.py (freeze display only)", "sim/tests/test_archived_records.py (new)", "sim/tests/test_runner.py (only if it pins the exact record field list; add 'archived_face' only)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/ existing files (add new test files only); exception in files", "sim/simulator/registry.py", "sim/simulator/ratings.py (rateable_ids must keep accepting archived records)", "sim/face_registry.json"], "dependsOn": [], "parallelWith": ["T1", "T2"], "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0008-klein-9b-edit-lora-on-colab.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "stories": [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 43]}, {"id": "T4", "title": "Stale face input guard: face input hash must match the registered hash", "goal": "When the runner (tune, batch, measure) loads a face input, it compares the image hash stored with that face input against the registered hash for that face and view. On a mismatch (or a registered hash of null) the face is skipped with the existing 'no face input' skip and a message naming the face and view, so the old face's landmarks can never be used for a remade face. tune still refuses, as today, when the tuning face is not approved or has no face input.", "method": "- sim/simulator/face_input.py: add a small check, e.g. face_input_matches(face_id, view, expected_sha256, root) -> bool, reading the stored image hash (the meta written by intake already holds image_sha256; if an old face input has no hash in its meta, compute sha256 of its source file is NOT possible, so treat missing as a mismatch and say 're-run intake').\n- sim/simulator/runner.py: _has_both_inputs (used by _plan) also requires both views to match the registry's image_sha256; on mismatch add the SKIP_NO_FACE_INPUT skip with an extra 'stale' detail and print 'face input for <face> <view> is from a different image; run intake again'. English console text only.\n- sim/simulator/measure.py and the tune start check in runner/commands: if they load face inputs directly, use the same check (find them with grep; list each place in the final message).\n- No change to intake's output format beyond what is needed (intake already writes the hash; verify it).", "verification": ["Baseline passes with every existing test unchanged (existing fixtures write matching hashes; if a fixture does not, stop and report rather than editing the test).", "New test (prior art test_runner_v2 / test_commands_v2, fictional data root): after intake, replacing the registered hash of face-05 front with a different hash makes tune skip face-05 with the no-face-input reason and the stale message naming face-05 front; restoring it runs again.", "New test: a face input whose meta lacks image_sha256 is treated as stale.", "New test: tune with the tuning face's status null exits 2 as before (story 34).", "Scope: only face_input.py, runner.py, (measure.py / commands.py if they load inputs directly) and new tests changed."], "files": ["sim/simulator/face_input.py", "sim/simulator/runner.py", "sim/simulator/measure.py (only if it loads face inputs directly)", "sim/tests/test_face_input_stale.py (new)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/ existing files (add new test files only)", "sim/simulator/registry.py", "sim/simulator/manifest.py", "sim/face_registry.json"], "dependsOn": ["T3"], "parallelWith": ["T2"], "adrs": ["docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0006-two-fixed-views-not-3d.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "stories": [29, 30, 33, 34]}, {"id": "T5", "title": "archive-face command (with --check, refusals and rollback)", "goal": "`python -m simulator archive-face <face id> [--check]` archives one sample face: moves its view images, both face-input folders and its intake overlays into <data root>/archive/<face id>-<YYYY-MM-DD>/ (same subfolder names), marks every manifest record of that face with archived_face = '<face id>@<date>', adds the old entry to the registry's archived_faces and resets the live entry from the v2 doc. It refuses (exit 2, English owner message) an unknown face, a face with any final record or final-round rating, an existing archive folder, an invalid registry, or a face with no v2 row. --check prints the plan and writes nothing. A forced move failure moves back what was moved and exits 1 with registry and manifest untouched. After archiving, register accepts the new images.", "method": "- New sim/simulator/archive.py (plain functions, Korean comments): plan(face_id, root, registry_path, today) -> list of moves, records to mark, placeholder warnings, or a refusal; apply(plan) -> moves files (shutil.move, never delete), then manifest.save (atomic), then registry save (atomic): add {archive_id, face_id, archived_on, folder, entry: deep copy of the live entry} and reset the live entry (hashes, generated_on, status -> null; owner_checks values -> null; traits -> T1 fill planned values with confirmed false; follow_ups -> []; front/profile face_prompt -> T1 fill). If a move fails, move back in reverse order and exit 1 without saving anything. If a later save fails, report exactly what state is left (files moved) and how to undo; the spec allows 'all-or-nothing as far as the files allow'.\n- Sources: view images from the registry's faces folder (registry.faces_folder; it may be inside or outside the data root), face inputs from paths.face_input_dir(face, view), intake overlays from paths.overlays_dir for that face (find the naming used by save_intake_overlays). Missing files (half-made face) are skipped and listed as 'not present'.\n- sim/simulator/paths.py: archive_dir(root) and face_archive_dir(face_id, date, root).\n- sim/simulator/commands.py: add the 'archive-face' subparser (same --data-root / --config-dir / --registry options) and cmd_archive_face; print every moved file, every marked record id, and for each entry in the placeholders list that points at a marked record: 'placeholder for <vc> points at archived record <id>: remove that line from placeholders.json and re-pick later'. The date comes from the local date (injectable for tests).\n- Refusals checked before anything is written: unknown id; any record with kind final for the face; any final-round rating on a record of the face (ratings.py read-only); archive folder exists; registry invalid; no v2 row (T1's error).\n- .gitignore: check with `git check-ignore` that <data root>/archive/... is ignored (sim/data/ already is); add a rule only if not.\n- Never delete any file, record or rating.", "verification": ["Baseline passes with every existing test unchanged.", "New CLI test file (prior art test_commands_v2 / test_training_pack; synthetic drawn images on a temp data root; never sim/data): archive-face face-05 moves (not copies) both images, both face-input folders and the overlays into archive/face-05-<date>/ with the same subfolder names; the old paths are empty; the moved files' hashes equal the originals.", "Same: the registry has one archived_faces item with the full old entry (prompts, follow_ups, dates, hashes, traits, owner checks, status, note) and the live entry is reset exactly as specified (prompts equal T1 fill output); the manifest marks every face-05 record and no other; output lists every moved file and marked record.", "Same: face-02's images, inputs, overlays, registry entry and records are byte-identical before/after (story 15).", "Refusals, each exit 2 with nothing written (compare a tree hash of the temp data root and registry before/after): unknown id, face with a final record, face with a final-round rating, existing archive folder, invalid registry, face-02 (no v2 row).", "--check prints the same plan and writes nothing (tree hash unchanged).", "Half-made face (no profile image, no profile input) archives and lists the missing files as not present.", "Forced move failure (patch the move of the 3rd file to raise): exit 1, every already-moved file is back in place, registry and manifest unchanged.", "After archive-face, putting new synthetic images in the faces folder and running register records their hashes (story 26); a changed image of an approved, non-archived face is still refused (story 27).", "End-to-end: archive -> register -> set approved and traits by hand in the temp registry -> intake --check prints detection/region results (fake detector as in existing tests) -> intake writes fresh face inputs whose hashes match -> trait sheet lists the new face's images -> tune on face-05 runs; before intake, tune skips face-05 with the stale/no-input message (T4).", "Placeholder reminder printed when placeholders point at a marked record; placeholders.json itself unchanged.", "`git check-ignore -v sim/data/archive/face-05-2026-11-24/x.png` prints a rule.", "Scope: no strings.json, web/ change; no file deleted by any code path (critic greps archive.py for unlink/rmtree/remove)."], "files": ["sim/simulator/archive.py (new)", "sim/simulator/commands.py", "sim/simulator/paths.py", "sim/tests/test_archive_face.py (new)", ".gitignore (only if the check fails)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/ existing files (add new test files only)", "sim/face_registry.json", "sim/simulator/ratings.py (read only)", "sim/COMMANDS.md"], "dependsOn": ["T1", "T3", "T4"], "parallelWith": ["T2"], "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0006-two-fixed-views-not-3d.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "stories": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 26, 27, 28, 29, 31, 32, 33, 41, 42]}, {"id": "T6", "title": "COMMANDS.md: archive-face and the 'Remake a face' steps", "goal": "sim/COMMANDS.md documents archive-face (options, --check, refusals, exit codes, archive folder) and a 'Remake a face' sequence in order: back up working config, registry, manifest and ratings; archive-face face-05; archive-face face-06; make the four images with the v2 prompts; register; confirm traits and owner checks by hand; intake --check; approve; intake; re-pick the P-03 placeholder later; tune. 'Faces to make first' points face-05 and face-06 at docs/sample-face-prompts-v2.md and face-02 at the old template.", "method": "- Edit sim/COMMANDS.md only: add archive-face to the command list line at the top, a new '## Remake a face (archive-face)' section, and change 'Faces to make first'. Include the backup command (cp of the four working files into a dated folder under the data root). Mention: if detection fails after about three tries, make that face's scene plainer and record it in the v2 doc and the registry (ADR 0013). Mention the P-03 placeholder line to remove (the command prints it).\n- Command names, flags and messages must match T5's actual implementation (run `--help` and --check on a temp data root to copy real output).", "verification": ["Every command and flag in the new section runs as written against a temp fictional data root (`archive-face --help`, `archive-face face-05 --check`).", "The sequence lists all steps of story 39 in order, including the backup step first.", "'Faces to make first' points face-05/06 at docs/sample-face-prompts-v2.md and face-02 at docs/face-prompt-template.md.", "Only sim/COMMANDS.md changed; baseline passes."], "files": ["sim/COMMANDS.md"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/", "sim/simulator/", "sim/face_registry.json"], "dependsOn": ["T5"], "parallelWith": [], "adrs": ["docs/adr/0011-placeholder-illustrations.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "stories": [39, 40]}, {"id": "T7", "title": "Integrated verification and feature report", "goal": "All units work together on a fictional data root that mimics the owner's situation (44-style mix of old face-05 tuning records incl. LoRA ones, 31-style tuning ratings, a P-03 placeholder on face-05, face-02 untouched). docs/sample-faces-v2-report.md maps every user story 1-45 to how it was verified, lists the manifest-reader audit, and lists what stays unverified.", "method": "Run the full suite. Build a scratchpad data root with synthetic images and fixture records (never sim/data). Run the owner sequence from COMMANDS.md end to end: backup, archive-face face-05 --check, archive-face face-05, archive-face face-06, place new synthetic images, register, set approval by hand, intake --check, intake, tune with the fake method, serve --review via HTTP (no browser needed: no web/ change in this feature) and check blind items, tuning results, ratings file and placeholder behaviour. Write the report: unit results, story -> verification table, reader audit from T3/T4, UNVERIFIED items (profile_limit_frac on everyday-scene profiles: learned only from the owner's real intake --check; real ChatGPT images), and confirmation that git status shows no image, log or ratings file.", "verification": ["Full baseline passes: `.venv/bin/python -W ignore -m unittest discover -s sim/tests` (known skips only).", "docs/sample-faces-v2-report.md maps every story 1-45; any story only checked by reading code is marked so.", "The end-to-end run's console output (archive, register, intake --check, tune) is quoted in the report from the scratchpad run.", "`git status` shows no PNG/JPG, log, ratings or manifest file; sim/data/ untouched (its mtime listing before/after identical); SPEND.md unchanged; no paid call.", "`git diff sim/strings.json web/` is empty (story 45).", "No source file changed by this unit."], "files": ["docs/sample-faces-v2-report.md (new)"], "forbidden": ["GLOSSARY.md", "docs/adr/", "docs/sample-faces-v2-spec.md", "docs/sample-face-prompts-v2.md", "docs/face-prompt-template.md", "tests/cases/", ".env", ".claude/settings.json", "SPEND.md", "sim/strings.json", "web/", "sim/agent/", "sim/colab/", "sim/cells.json", "sim/placeholders.json", "sim/data/ (the owner's real data root: never read-modify, never run archive-face or register on it)", "sim/tests/", "sim/simulator/", "sim/face_registry.json", "sim/COMMANDS.md"], "dependsOn": ["T1", "T2", "T3", "T4", "T5", "T6"], "parallelWith": [], "adrs": ["docs/adr/0001-one-question-yes-no-rating.md", "docs/adr/0002-face-input-is-image-plus-landmarks.md", "docs/adr/0006-two-fixed-views-not-3d.md", "docs/adr/0008-klein-9b-edit-lora-on-colab.md", "docs/adr/0011-placeholder-illustrations.md", "docs/adr/0013-remake-face-05-and-face-06-with-free-prompts.md"], "stories": ["all 1-45 (integrated re-check)", 42, 45]}]}</script>
+<script>
+"use strict";
+// 계획 데이터는 위 <script id="plan"> 안의 JSON 이다 (외부 파일, 외부 라이브러리 없음)
+const plan = JSON.parse(document.getElementById("plan").textContent);
+const units = plan.units;
+const byId = {};
+units.forEach(u => { byId[u.id] = u; });
+
+// 작은 도우미: 태그 만들기
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// 단계 계산: 선행 단위의 가장 늦은 단계 + 1
+const stageOf = {};
+units.forEach(u => { stageOf[u.id] = 1 + Math.max(0, ...u.dependsOn.map(d => stageOf[d])); });
+
+// 조상 집합 (화살표를 줄일 때 쓴다)
+const ancCache = {};
+function ancestors(id) {
+  if (ancCache[id]) return ancCache[id];
+  const s = new Set();
+  byId[id].dependsOn.forEach(d => { s.add(d); ancestors(d).forEach(x => s.add(x)); });
+  ancCache[id] = s;
+  return s;
+}
+
+// 화살표 줄이기: 다른 선행 단위를 거쳐 이미 이어지는 선은 그리지 않는다
+const edges = [];
+units.forEach(u => {
+  u.dependsOn.forEach(d => {
+    const implied = u.dependsOn.some(o => o !== d && ancestors(o).has(d));
+    if (!implied) edges.push({ from: d, to: u.id });
+  });
+});
+
+// 머리 정보
+const meta = document.getElementById("meta");
+[["Spec", plan.spec], ["Glossary", plan.glossary || "none"], ["Baseline", plan.baseline]].forEach(([k, v]) => {
+  const s = el("span"); s.append(k + ": "); s.append(el("code", "", v)); meta.append(s);
+});
+meta.append(el("span", "", units.length + " units, " + Math.max(...Object.values(stageOf)) + " stages"));
+const adrSpan = el("span"); adrSpan.append("ADRs: ");
+plan.adrs.forEach(a => adrSpan.append(el("code", "", a.split("/").pop().slice(0, 4)), " "));
+meta.append(adrSpan);
+const notesUl = document.getElementById("notes");
+plan.notes.forEach(n => notesUl.append(el("li", "", n)));
+
+// 단계별 병렬 이유 찾기 (plan.parallelReasons 의 키는 "T2 | T3 | T13" 모양)
+function reasonFor(ids) {
+  const all = Object.entries(plan.parallelReasons || {});
+  // 먼저: 키의 단위가 모두 이 단계 안에 있는 이유 (같은 단계끼리 병렬)
+  for (const [k, v] of all) {
+    const ks = k.split("|").map(x => x.trim());
+    if (ks.every(i => ids.includes(i))) return { key: k, text: v };
+  }
+  // 없으면: 이 단계 단위 하나라도 들어 있는 이유 (앞 단계 단위와 겹쳐 도는 경우)
+  for (const [k, v] of all) {
+    const ks = k.split("|").map(x => x.trim());
+    if (ids.some(i => ks.includes(i))) return { key: k, text: v };
+  }
+  return null;
+}
+
+// 카드 그리기
+const cardsBox = document.getElementById("cards");
+const cardEl = {};
+const maxStage = Math.max(...Object.values(stageOf));
+for (let s = 1; s <= maxStage; s++) {
+  const inStage = units.filter(u => stageOf[u.id] === s);
+  const head = el("div", "stage-head");
+  head.append(el("span", "", "Stage " + s));
+  const parIds = inStage.filter(u => u.parallelWith.length).map(u => u.id);
+  if (parIds.length) {
+    const r = reasonFor(parIds);
+    head.append(el("span", "tag", "∥ " + (r ? r.key.replace(/\|/g, "∥") : parIds.join(" ∥ "))));
+    if (r) head.append(el("span", "why", r.text));
+  }
+  if (!parIds.length && s === 1 && plan.parallelReasons && plan.parallelReasons.none) head.append(el("span", "why", plan.parallelReasons.none));
+  cardsBox.append(head);
+  inStage.forEach(u => {
+    const c = el("article", "card");
+    c.id = "card-" + u.id;
+    const h = el("h2"); h.append(el("span", "id", u.id), el("span", "", u.title)); c.append(h);
+    const g = el("div", "row"); g.append(el("b", "", "Goal: "), u.goal); c.append(g);
+    const pre = el("div", "row"); pre.append(el("b", "", "Prerequisites: "));
+    if (!u.dependsOn.length) pre.append("none");
+    u.dependsOn.forEach(d => { const b = el("button", "chip", d); b.type = "button"; b.dataset.go = d; pre.append(b); });
+    if (u.parallelWith.length) {
+      pre.append("  ");
+      u.parallelWith.forEach(p => { const b = el("button", "chip par", "∥ " + p); b.type = "button"; b.dataset.go = p; pre.append(b); });
+    }
+    c.append(pre);
+    // 이 단위가 다루는 사용자 이야기 번호
+    if (u.stories) { const st = el("div", "row"); st.append(el("b", "", "User stories: "), u.stories.join(", ")); c.append(st); }
+    (u.existingTestChanges || []).forEach(t => c.append(el("div", "warn", "Existing test change: " + t)));
+    const dm = el("details"); dm.append(el("summary", "", "Method"));
+    const ml = el("ul"); u.method.split("\n").forEach(line => ml.append(el("li", "", line.replace(/^- /, "")))); dm.append(ml); c.append(dm);
+    const dv = el("details"); dv.append(el("summary", "", "Verification (" + u.verification.length + ")"));
+    const vl = el("ul"); u.verification.forEach(v => vl.append(el("li", "", v))); dv.append(vl); c.append(dv);
+    const df = el("details"); df.append(el("summary", "", "Files, forbidden paths, ADRs"));
+    df.append(el("p", "files", "May change: " + u.files.join(", ")));
+    df.append(el("p", "files", "Forbidden: " + u.forbidden.join(", ")));
+    df.append(el("p", "files", "ADRs: " + u.adrs.map(a => a.split("/").pop()).join(", ")));
+    c.append(df);
+    cardsBox.append(c);
+    cardEl[u.id] = c;
+  });
+}
+document.getElementById("foot").textContent = "Generated from docs/sample-faces-v2-plan.json. Next step: /orchestrate-plan docs/sample-faces-v2-plan.json";
+
+// ---------- 화살표 ----------
+// 레일 폭: 화면이 좁으면 칸 사이를 좁힌다
+const svg = document.getElementById("arrows");
+const NS = "http://www.w3.org/2000/svg";
+let selected = null;
+
+function draw() {
+  const narrow = window.innerWidth < 600;
+  const gap = narrow ? 6 : 10;      // 칸(레인) 사이 간격
+  const board = document.getElementById("board");
+  const top0 = board.getBoundingClientRect().top;
+  // 카드마다 들어오는/나가는 선의 높이를 나눠 준다 (겹치지 않게)
+  const inCount = {}, outCount = {}, inIdx = {}, outIdx = {};
+  edges.forEach(e => { inCount[e.to] = (inCount[e.to] || 0) + 1; outCount[e.from] = (outCount[e.from] || 0) + 1; });
+  const geo = edges.map(e => {
+    const a = cardEl[e.from].getBoundingClientRect(), b = cardEl[e.to].getBoundingClientRect();
+    const oi = outIdx[e.from] = (outIdx[e.from] || 0) + 1;
+    const ii = inIdx[e.to] = (inIdx[e.to] || 0) + 1;
+    // 나가는 선은 카드 아래쪽, 들어오는 선은 카드 위쪽에 붙는다
+    const y1 = a.bottom - top0 - 8 - (outCount[e.from] - oi) * 8;
+    const y2 = b.top - top0 + 14 + (ii - 1) * 10;
+    return { e, y1, y2 };
+  });
+  // 레인 정하기: 짧은 선부터 카드에 가까운 칸을 쓴다. 세로 구간이 겹치면 다른 칸
+  const lanes = [];
+  geo.slice().sort((p, q) => (p.y2 - p.y1) - (q.y2 - q.y1)).forEach(g => {
+    let k = 0;
+    while ((lanes[k] || []).some(([s, t]) => !(g.y2 + 3 < s || g.y1 - 3 > t))) k++;
+    (lanes[k] = lanes[k] || []).push([g.y1, g.y2]);
+    g.lane = k;
+  });
+  const rail = (lanes.length + 1) * gap + 8;
+  // 레일 폭이 바뀌면 카드 글줄이 바뀌어 높이가 달라진다: 폭을 먼저 정하고 처음부터 다시 잰다
+  const cardsBoxEl = document.getElementById("cards");
+  if (cardsBoxEl.style.marginLeft !== rail + "px" && (draw.depth || 0) < 3) {
+    cardsBoxEl.style.marginLeft = rail + "px";
+    draw.depth = (draw.depth || 0) + 1;
+    draw();
+    draw.depth = 0;
+    return;
+  }
+  // 높이는 카드 상자 기준 (svg 자신의 높이를 다시 재면 계속 커진다)
+  const box = document.getElementById("cards");
+  const h = box.offsetTop + box.offsetHeight + 20;
+  svg.setAttribute("width", rail);
+  svg.setAttribute("height", h);
+  svg.replaceChildren();
+  // 화살촉 두 개 (보통, 강조)
+  const defs = document.createElementNS(NS, "defs");
+  [["tip", "var(--arrow)"], ["tip-hi", "var(--arrow-hi)"]].forEach(([id, col]) => {
+    const m = document.createElementNS(NS, "marker");
+    m.setAttribute("id", id); m.setAttribute("markerWidth", "7"); m.setAttribute("markerHeight", "8");
+    m.setAttribute("refX", "6"); m.setAttribute("refY", "4"); m.setAttribute("orient", "auto");
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0 0 L7 4 L0 8 Z"); p.setAttribute("fill", col);
+    m.append(p); defs.append(m);
+  });
+  svg.append(defs);
+  // 강조된 선을 나중에 그려서 위에 오게 한다
+  const hiOf = g => selected && (g.e.from === selected || g.e.to === selected);
+  geo.sort((p, q) => (hiOf(p) ? 1 : 0) - (hiOf(q) ? 1 : 0)).forEach(g => {
+    const x = rail - 6 - (g.lane + 1) * gap;   // 이 선의 세로 칸
+    const r = Math.min(5, gap / 2);
+    const d = `M${rail} ${g.y1} H${x + r} Q${x} ${g.y1} ${x} ${g.y1 + r} V${g.y2 - r} Q${x} ${g.y2} ${x + r} ${g.y2} H${rail - 1}`;
+    const p = document.createElementNS(NS, "path");
+    const hi = hiOf(g);
+    p.setAttribute("d", d); p.setAttribute("fill", "none");
+    p.setAttribute("stroke", hi ? "var(--arrow-hi)" : "var(--arrow)");
+    p.setAttribute("stroke-width", hi ? "2.2" : "1.4");
+    p.setAttribute("opacity", selected && !hi ? "0.35" : "1");
+    p.setAttribute("marker-end", hi ? "url(#tip-hi)" : "url(#tip)");
+    svg.append(p);
+  });
+}
+
+// 카드를 누르면 그 카드와 이어진 카드, 선을 강조한다 (다시 누르면 해제)
+function select(id) {
+  selected = selected === id ? null : id;
+  const linked = new Set();
+  if (selected) {
+    linked.add(selected);
+    edges.forEach(e => { if (e.from === selected) linked.add(e.to); if (e.to === selected) linked.add(e.from); });
+  }
+  units.forEach(u => {
+    cardEl[u.id].classList.toggle("hi", u.id === selected);
+    cardEl[u.id].classList.toggle("dim", !!selected && !linked.has(u.id));
+  });
+  draw();
+}
+cardsBox.addEventListener("click", ev => {
+  const chip = ev.target.closest("[data-go]");
+  if (chip) {   // 칩: 그 카드로 이동하고 강조
+    ev.stopPropagation();
+    cardEl[chip.dataset.go].scrollIntoView({ behavior: "smooth", block: "center" });
+    if (selected !== chip.dataset.go) select(chip.dataset.go);
+    return;
+  }
+  if (ev.target.closest("summary") || ev.target.closest("details")) return;   // 펼치기는 강조와 상관없다
+  const card = ev.target.closest(".card");
+  if (card) select(card.id.slice(5));
+});
+// 펼치거나 접으면 카드 높이가 바뀌므로 선을 다시 그린다
+cardsBox.addEventListener("toggle", draw, true);
+window.addEventListener("resize", draw);
+document.getElementById("expand").onclick = () => { document.querySelectorAll(".card details").forEach(d => { d.open = true; }); draw(); };
+document.getElementById("collapse").onclick = () => { document.querySelectorAll(".card details").forEach(d => { d.open = false; }); draw(); };
+// 밝은/어두운 화면 바꾸기: 지금 보이는 쪽의 반대로
+document.getElementById("theme").onclick = () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+};
+draw();
+if (document.fonts) document.fonts.ready.then(draw);
+</script>
+</body>
+</html>

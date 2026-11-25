@@ -186,9 +186,29 @@ def _face_input(ctx, face_id, view):
     return ctx["face_inputs"][key]
 
 
-def _has_both_inputs(ctx, face_id):
-    """두 장면 얼굴 입력이 모두 있으면 True."""
-    return all(face_input.face_input_exists(face_id, ctx["root"], view=v) for v in VIEWS)
+def _has_both_inputs(ctx, face_id, face=None):
+    """두 장면 얼굴 입력이 모두 있고, 둘 다 등록부의 그 장면 그림에서 만들어졌으면 True.
+
+    face: 등록부 항목 (없으면 ctx 의 등록부에서 찾는다). 장면마다 meta 의 image_sha256 이 등록부 해시와
+    같아야 한다 (face_input.face_input_matches). 다른 그림의 옛 얼굴 입력은 쓰지 않는다 (이야기 30).
+    """
+    return _input_state(ctx, face_id, face)[0]
+
+
+def _input_state(ctx, face_id, face=None):
+    """-> (쓸 수 있음 True/False, 다른 그림에서 만든(stale) 장면 목록).
+
+    입력이 아예 없는 장면은 stale 목록에 넣지 않는다 (그냥 "얼굴 입력 없음")."""
+    if face is None:
+        face = ctx["registry"]["faces"].get(face_id)
+    if not all(face_input.face_input_exists(face_id, ctx["root"], view=v) for v in VIEWS):
+        return False, []
+    stale = []
+    for v in VIEWS:
+        expected = face["views"][v]["image_sha256"] if face is not None else None
+        if not face_input.face_input_matches(face_id, v, expected, ctx["root"]):
+            stale.append(v)
+    return not stale, stale
 
 
 def _skip(face_id, cell, reason, **extra):
@@ -270,7 +290,8 @@ def _sweep_cells(cell, settings):
 def _same_setting_done(doc, face_id, cell):
     """같은 얼굴, 셀 버전, 두 프롬프트, LoRA 설정의 ok 조율 기록이 이미 있으면 True (훑기 다시 하기를 건너뜀)."""
     want = lora_notes(cell)
-    for r in doc["records"]:
+    # 현재 기록만 본다: 보관된 얼굴의 기록은 같은 설정이어도 새 얼굴에서 다시 돌려야 한다
+    for r in manifest.current_records(doc):
         if (r["kind"] != TUNING or r["status"] != manifest.OK or r["face_id"] != face_id
                 or r["cell"] != cell["cell"] or r["cell_version"] != cell["version"]):
             continue
@@ -352,13 +373,20 @@ def _region_checks(ctx, face_id, vc_ids):
     return regions.check_face_views(vcs, lms, sizes, ctx["settings"]["profile_widen_frac_of_W"])
 
 
-def _plan(ctx, faces, chosen):
-    """짝 목록을 만든다. 방법 순서(methods.json 순서) -> 얼굴 순서 -> 셀 순서로 정렬해 방법별로 묶는다."""
+def _plan(ctx, faces, chosen, log=None):
+    """짝 목록을 만든다. 방법 순서(methods.json 순서) -> 얼굴 순서 -> 셀 순서로 정렬해 방법별로 묶는다.
+
+    log: 줄 하나를 받는 함수. 얼굴 입력이 다른 그림에서 만들어졌으면 그 얼굴, 장면을 알린다 (없으면 print)."""
     pairs, skipped = [], []
     vc_ids = list(dict.fromkeys(c["visible_change"] for c in chosen))
+    say = log if log is not None else print
     for face in faces:
         fid = face["id"]
-        has_input = _has_both_inputs(ctx, fid)
+        has_input, stale = _input_state(ctx, fid, face)
+        if stale and chosen:
+            # 옛 얼굴 입력: 그 장면 그림이 등록부 해시와 다르다. 얼굴마다 한 번씩 알린다 (영어 콘솔 문장)
+            for v in stale:
+                say("face input for %s %s is from a different image; run intake again" % (fid, v))
         checks = None
         for c in chosen:
             vc_id = c["visible_change"]
@@ -367,7 +395,9 @@ def _plan(ctx, faces, chosen):
                 skipped.append(_skip(fid, c, f["state"]))
                 continue
             if not has_input:
-                skipped.append(_skip(fid, c, SKIP_NO_FACE_INPUT))
+                # stale: 얼굴 입력은 있지만 다른 그림에서 만들었다 (views = 그 장면들)
+                extra = {"stale": True, "views": list(stale)} if stale else {}
+                skipped.append(_skip(fid, c, SKIP_NO_FACE_INPUT, **extra))
                 continue
             if checks is None:
                 checks = _region_checks(ctx, fid, vc_ids)
@@ -720,7 +750,7 @@ def record_lines(rec):
 def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options, post_composite, log,
              sweep=None):
     chosen, skipped = _choose_cells(ctx, cell_ids, kind, sweep)
-    pairs, sk = _plan(ctx, faces, chosen)
+    pairs, sk = _plan(ctx, faces, chosen, log)
     skipped += sk
     root = ctx["root"]
     doc = manifest.load(root)
@@ -730,7 +760,9 @@ def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options
         skip_reason = None
         if kind == FINAL:
             # final 만 이어 하기: 조율(tuning)은 돌릴 때마다 새 기록을 더한다
-            old = manifest.find_pair(doc, p["face_id"], c["visible_change"], c["method"], c["version"], FINAL)
+            # 현재 기록만 본다: 보관된 얼굴의 final 기록은 새 final 을 막지 않는다 (put 도 그 기록을 바꾸지 않는다)
+            old = manifest.find_pair(doc, p["face_id"], c["visible_change"], c["method"], c["version"], FINAL,
+                                     current_only=True)
             if old is not None:
                 if old["status"] == manifest.OK:
                     skip_reason = SKIP_DONE

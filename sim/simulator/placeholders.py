@@ -12,6 +12,7 @@
 목록 항목 하나가 쓸 만한지 (valid_records):
 - 보이는 변화 id 가 visible_changes 에 있다
 - 예시 그림 id 가 그 데이터 루트의 manifest 에 있다 (조정 tuning 이든 최종 final 이든, 방법은 아무거나)
+- 그 기록이 현재 기록이다 (archived_face 가 없다: 보관된 얼굴의 그림은 경고하고 무시한다, ADR 0013)
 - 그 기록의 status 가 ok 이다
 - 두 장면(정면, 측면) 모두 세 파일(원본, 윤곽선 overlay, 예시 그림)이 데이터 루트 안에 있다
 - 그 기록의 visible_change 가 목록의 키와 같다
@@ -126,6 +127,9 @@ class Placeholders:
             rec = manifest.get(mdoc, ill)
             if not isinstance(rec, dict):
                 problem = "illustration %s is not in the manifest" % ill
+            elif not manifest.is_current(rec):
+                # 보관된 얼굴로 만든 그림: 새 얼굴 옆에 옛 얼굴 그림을 보여 주지 않는다 (ADR 0013)
+                problem = "illustration %s is on archived face %s" % (ill, rec.get(manifest.ARCHIVED_FACE))
             elif rec.get("kind") not in manifest.KINDS:
                 problem = "illustration %s is not a tuning or final record" % ill
             elif rec.get("status") != manifest.OK:
