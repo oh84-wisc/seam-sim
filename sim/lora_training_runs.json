@@ -174,6 +174,56 @@
           "sha256": "80e141b58b9b14a471f5ac25f125781075763fc1c6955e0ab416fc8341989cbb"
         }
       ]
+    },
+    {
+      "id": "run-05",
+      "lora": "P-03x4B",
+      "kind": "full",
+      "config_name": "P-03x4B",
+      "config_sha256": "22a4d83d3080dc9216f23cc01e1d7df8260a2aba81b046a99a044decd8fbcefa",
+      "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "base_revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "steps": 2000,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "started": "2026-11-24T14:07:23+00:00",
+      "ended": "2026-11-24T15:53:20+00:00",
+      "units_before": 523.72,
+      "units_after": 510.83,
+      "checkpoints": [
+        {
+          "file": "P-03x4B.safetensors",
+          "sha256": "cd0a514de837ff9781037c700eca930b09e470d12c8bf8c185c560b4e8a2a93e"
+        },
+        {
+          "file": "P-03x4B_000000250.safetensors",
+          "sha256": "935a3e5de84d98c179e9be1630ddd7325e6c236b7db1a262066f25d02158a21f"
+        },
+        {
+          "file": "P-03x4B_000000500.safetensors",
+          "sha256": "58447917947aaf8829c799c98ad9c5c405f6119eb92a5c0405d86204dfe77364"
+        },
+        {
+          "file": "P-03x4B_000000750.safetensors",
+          "sha256": "4a4460f77042a2b1c86b1f20b534f1199f49d31b01bf330ad75d34be33fa0837"
+        },
+        {
+          "file": "P-03x4B_000001000.safetensors",
+          "sha256": "1e56345b05b57d072802b7f1389a8d320a161ca7f8b9573a95592cbdd3cb6ca4"
+        },
+        {
+          "file": "P-03x4B_000001250.safetensors",
+          "sha256": "39500678a756ee3d6036738d60d64add436135f3e94bf48fc2dcbca75360c333"
+        },
+        {
+          "file": "P-03x4B_000001500.safetensors",
+          "sha256": "f81794b4eeb5b1f1ab061d49844a11bbe41ae8e864b51f67030ee70a0846df45"
+        },
+        {
+          "file": "P-03x4B_000001750.safetensors",
+          "sha256": "d68ae9e4d320f491666ff187c089ef8646a54bcf89873980ab62d66c46bd5b4e"
+        }
+      ]
     }
   ]
 }
