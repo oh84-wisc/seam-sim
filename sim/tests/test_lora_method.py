@@ -98,6 +98,8 @@ class LoraFixture(unittest.TestCase):
         self.base_dir = self.root / "base-model"   # 바탕 모델 폴더 대신 (모델은 읽지 않는다)
         self.base_dir.mkdir()
         doc = json.loads(REAL_REGISTER.read_text(encoding="utf-8"))
+        # 진짜로 학습해 등록한 LoRA 는 빼고, 테스트용 가짜 LoRA 만 둔다
+        doc["edit_loras"] = {}
         for folder, vc, bm in (("P-01x4B", "P-01", "FLUX2K4"), ("P-01x9B", "P-01", "FLUX2K9")):
             d = self.models / folder
             d.mkdir(parents=True)
