@@ -302,3 +302,12 @@ Done by the owner and Claude after the build. Result: **passed** (`lora_runs rev
 - **run-03, P-03x9B.** 2000 steps on an A100 80GB, 3 h 3 min, 27.38 units (569.4 -> 542.02). 8 checkpoints, hashes match; in `sim/models/P-03x9B/`, registered. Units used so far: 55.7 / 400.
 - **run-04, P-01x4B.** 2000 steps on an A100 80GB, 1 h 42 min, 17.02 units (541.28 -> 524.26). 8 checkpoints of 352.5 MB, hashes match; in `sim/models/P-01x4B/`, registered. The owner closed the laptop during training; Colab kept running and the queued section 8 wrote the summary (Pro+ background execution works).
 - **run-05, P-03x4B.** 2000 steps on an A100 40GB, 1 h 46 min, 12.89 units (523.72 -> 510.83). 8 checkpoints, hashes match; in `sim/models/P-03x4B/`, registered. All four LoRAs are now trained: 85.61 / 400 units used in total (pipeline check included).
+
+## 17. Tuning and freeze (2026-11-25)
+
+- **Measure.** `FLUX2K4L` on the new face-05: 7.3 GB peak, 143 s for both views; passed with 0 swap after a restart (a first try with other apps open grew swap 4 GB and was marked not_run_locally). `FLUX2K9L` was measured in the pipeline check.
+- **Sweep 1.** Each LoRA cell at steps 1000, 1500 and final x strength 0.8 and 1.0 (24 items, 0 failed, 1 h 25 min). Blind ratings: P-01 on 4B and 9B and P-03 on 9B were yes on all six settings; P-03 on 4B was no on all six ("only the tone changed").
+- **Sweep 2, P-03 on 4B.** Steps 1500 and final x strength 1.25 and 1.5: not sure on three, no on one. Final at 1.5 was closest ("front good enough, side almost good enough"); the owner accepted it, following the rule that a subtle but correct side view counts.
+- **Picking among passing settings.** The owner found all six passing settings usable. Rule used: strength 0.8, then the most change inside the region and the least drift outside (manifest `change_inside_mean` / `drift_outside_mean`). Rough pixel measures from one face, used only as a tie-breaker.
+- **Frozen by the owner:** P-01.FLUX2K4L step 1000 @ 0.8; P-01.FLUX2K9L final @ 0.8; P-03.FLUX2K9L step 1000 @ 0.8; P-03.FLUX2K4L final @ 1.5.
+- **Batch.** The four cells on face-02, face-05 and face-06, both views: 12 of 12 ok. Not rated yet: the final round waits until the owner has frozen every other cell wanted in the final version (one final round, ADR 0001).
