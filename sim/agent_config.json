@@ -1,14 +1,16 @@
 {
   "_note": "Chat agent settings (docs/chat-agent-spec.md, ADR 0009, 0010, 0012). All model calls use Claude Haiku 5.5 with the owner's key in .env. Rates are deliberately high: every input token (cache read and cache write included) is priced at the input rate. Rates from the claude-api skill table cached 2026-11-03; re-check on Anthropic's pricing page. Effort null = the model default. Values marked DRAFT are first guesses, to be tuned only with the eval.",
   "model": "claude-haiku-5-5",
-  "call_types": ["safety_check", "agent_turn", "citation_check", "profile_check", "handoff_summary", "consult_notes", "count_tokens"],
+  "call_types": ["safety_check", "agent_turn", "citation_check", "profile_check", "handoff_summary", "consult_notes", "count_tokens", "face_check", "illustration_check"],
   "effort": {
     "safety_check": "low",
     "citation_check": "low",
     "profile_check": "low",
     "agent_turn": null,
     "handoff_summary": null,
-    "consult_notes": null
+    "consult_notes": null,
+    "face_check": null,
+    "illustration_check": "low"
   },
   "max_tokens": {
     "safety_check": 200,
@@ -16,7 +18,9 @@
     "profile_check": 1024,
     "agent_turn": 4096,
     "handoff_summary": 8000,
-    "consult_notes": 6000
+    "consult_notes": 6000,
+    "face_check": 2048,
+    "illustration_check": 1024
   },
   "rates_usd_per_million": {
     "input": 0.10,

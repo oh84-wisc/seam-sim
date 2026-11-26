@@ -485,3 +485,36 @@ Writes (main data root):
 - `<data-root>/agent/eval/case-usage.json`: recorded cost per case, used for the next estimate.
 
 The eval logs its calls into the main `usage.jsonl`, so eval and normal chat share one $30 cap. Wording ratings go in `<data-root>/agent/eval/rubric-ratings.json` (format in `docs/eval-rubric.md`), and only after the rubric anchors are approved.
+
+## Face builder smoke build and eval (owner starts them)
+
+These are commands of the `builder` package. Run them from `sim/`. Only the owner runs them live: `--live` makes paid calls (GPT Image 2.5 for the images, Claude Haiku 5.5 for the checks). Without `--live` or `--dry-run` they refuse and build no client. No test uses `--live`.
+
+```
+cd sim
+../.venv/bin/python -m builder smoke --dry-run                 # one build on fakes (no key read, no paid call)
+../.venv/bin/python -m builder eval  --dry-run                 # the whole eval on fakes, writes a report
+../.venv/bin/python -m builder smoke --live                    # owner only: one real build, at most 12 images, about USD 0.5
+../.venv/bin/python -m builder eval  --live                    # owner only: one real build per mix, about USD 5 in all
+../.venv/bin/python -m builder eval  --live --only mix-01 mix-02
+../.venv/bin/python -m builder report data/builder/eval/<run-id>   # recompute report.json and report.md (no call)
+```
+
+Options: `--data-root DIR` (default `sim/data`), `--env FILE` (with `--live`; default the repo `.env`, read only for the default data root, the same rule as `serve`), `--mixes FILE` (default `sim/builder_eval.json`), `--mix ID` (smoke; default the first mix), `--only ID ...` (eval).
+Exit: `0` done, `1` finished but a build failed, a cap was reached, or the smoke build found no candidate, `2` did not start (no flag, `--dry-run` with `--env`, bad mixes file, missing approval, no key).
+
+Before the first `--live` run, in order:
+1. Read the pick table and set `"status": "APPROVED"` in `sim/builder_config.json`.
+2. Confirm the image model id in `sim/image_config.json` and set its `"status": "APPROVED"`. `--live` names whatever is still missing and stops.
+3. Put `OPENAI_API_KEY=...` and `ANTHROPIC_API_KEY=...` in `.env`. The keys are never printed.
+4. Add the `SPEND.md` line, then run `smoke --live` once and look at its images and log before `eval --live`.
+
+Costs: about USD 0.5 per build (the image log keeps the USD 20 cap, the Haiku log the USD 30 cap; live runs count toward both). The eval also runs the illustration queue of each picked face on this Mac with the chosen methods, about 5 to 10 minutes per fitting treatment, so a full eval takes hours.
+
+`sim/builder_eval.json` holds 10 fixed FICTIONAL trait-pick mixes that together use every value of every trait. Each eval build uses one mix with a fixed seed, picks the first candidate and runs its illustration queue. `--dry-run` builds a FICTIONAL fixture data root (drawn shapes) inside the run folder and uses fake Haiku, fake images, a fake detector, the test-double method and a fake judge.
+
+Writes (all git-ignored, never the accounts database):
+- `<data-root>/builder/smoke/<run-id>/`: `smoke.json` (status, images, USD, seconds, log path), `build-<build-id>.json` (the build log), `candidates/`.
+- `<data-root>/builder/eval/<run-id>/`: `run.json`, `report.json`, `report.md`, and `builds/<NN>-<mix-id>/` with `build.json` (summary), `build-<build-id>.json` (build log), `candidates/<n>.json` (picks, prompts, code checks, the judge's verdict per trait) and `candidates/<n>-front.png`, `<n>-profile.png` (raw, without the label strip), and `store/` (the picked built face; its `illustrations/` folder holds the labelled illustration and original per treatment and view, `queue.json` and `check_log.jsonl`). Dry runs add `fixture/` and `fake_clients/`.
+
+The report gives the face-check pass rate on the first try and after retries (per candidate view), builds with at least one candidate, candidates, images, USD and minutes per build (build only; the illustration queue's USD and minutes are listed separately), and the illustration auto-check pass rate on the first try and after the retry. Judge-owner agreement stays empty until the marking page fills it.

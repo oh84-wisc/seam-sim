@@ -28,6 +28,7 @@
 """
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -309,6 +310,72 @@ def load_face_input(face_id, root=None, view=FRONT):
     meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
     return {"face_id": face_id, "view": view, "image": img, "landmarks": lm, "size": int(img.shape[0]), "meta": meta,
             "dir": str(folder), "image_path": str(img_p), "landmarks_path": str(lm_p)}
+
+
+# ---------------- 등록부 밖의 이미지 (얼굴 만들기, ADR 0016) ----------------
+# 만든 얼굴(built face) 의 id 와 폴더 이름: 영문, 숫자, '-', '_' 만 (경로를 벗어나지 못하게).
+# fullmatch 로 검사한다 (끝의 줄바꿈도 거절)
+_SAFE_FACE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def make_face_input_from_image(image, face_id, detector, config, root, visible_changes=None, view=FRONT,
+                               source=None):
+    """등록부에 없는 이미지 (만든 얼굴의 정면/측면) 로 장면 하나의 얼굴 입력을 만든다.
+
+    샘플 얼굴의 make_face_input 과 같은 검사를 한다 (등록 확인만 뺀다):
+    가운데 정사각형 + 크기 맞추기 -> 검출기 (0개 no_face, 2개 이상 multiple_faces) -> 장면 검사 + 부위 면적.
+    통과하면 <root>/face_inputs/<face id>/<view>/ 에 image.png, landmarks.json, meta.json 을 쓴다
+    (샘플 얼굴과 같은 모양이라 load_face_input(face_id, root, view) 로 그대로 읽힌다).
+    거절이면 아무것도 쓰지 않는다.
+
+    image: PNG 등 이미지 파일 바이트, 또는 높이 x 너비 x 3 uint8 RGB 배열.
+    root: 꼭 준다 (기본 데이터 폴더의 샘플 얼굴 입력과 섞이지 않게).
+    source: meta.json 의 source_file 에 적을 짧은 이름 (선택).
+    -> make_face_input 과 같은 _result 모양. image_sha256 은 바이트로 받았을 때 그 바이트의 해시, 배열이면 None.
+    """
+    import hashlib
+    import io
+    _check_view(view)
+    if not isinstance(face_id, str) or not _SAFE_FACE_ID.fullmatch(face_id):
+        raise ValueError("face id must be 1-64 letters, digits, '-' or '_'")
+    if root is None:
+        raise ValueError("root is required for a face input made from an unregistered image")
+    size = int(config["face_input_size"])
+    # 1. 이미지 풀기 (바이트면 해시도 남긴다)
+    if isinstance(image, (bytes, bytearray)):
+        sha = hashlib.sha256(bytes(image)).hexdigest()
+        with Image.open(io.BytesIO(bytes(image))) as im:
+            img = np.array(im.convert("RGB"), dtype=np.uint8)
+    else:
+        sha = None
+        img = np.asarray(image, dtype=np.uint8)
+        if img.ndim != 3 or img.shape[2] != 3:
+            raise ValueError("image must be height x width x 3 RGB")
+    # 2. 가운데 정사각형 + 크기 맞추기
+    sq = square_image(img, size)
+    # 3. 얼굴 찾기
+    found = [_as_landmarks(a) for a in (detector(sq) or [])]
+    if len(found) == 0:
+        return _result(REJECTED, NO_FACE, face_id, sha, size, 0, view=view)
+    if len(found) > 1:
+        return _result(REJECTED, MULTIPLE_FACES, face_id, sha, size, len(found), view=view)
+    lm = found[0]
+    # 4. 장면 검사 + 5. 부위 면적 (샘플 얼굴과 같은 함수)
+    chk = check_landmarks(lm, view, config, visible_changes)
+    if chk["reason"] is not None:
+        return _result(REJECTED, chk["reason"], face_id, sha, size, 1, chk["offset_frac"], chk["W"], view=view)
+    folder = paths.face_input_dir(face_id, view, root)
+    folder.mkdir(parents=True, exist_ok=True)
+    # 샘플 얼굴과 같은 세 파일을 쓴다
+    _atomic_write_bytes(folder / IMAGE_FILE, _png_bytes(sq))
+    _atomic_write_bytes(folder / LANDMARKS_FILE, json.dumps(
+        {"count": LANDMARK_COUNT, "size": size, "landmarks": lm.tolist()}).encode("utf-8"))
+    meta = {"format_version": FORMAT_VERSION, "face_id": face_id, "view": view, "image_sha256": sha,
+            "source_file": source, "source": "built", "size": size, "W": chk["W"],
+            "frontal_offset_frac_W": chk["offset_frac"] if view == FRONT else None,
+            "offset_frac": chk["offset_frac"], "regions": chk["regions"]}
+    _atomic_write_bytes(folder / META_FILE, json.dumps(meta, indent=2).encode("utf-8"))
+    return _result(OK, None, face_id, sha, size, 1, chk["offset_frac"], chk["W"], chk["regions"], True, folder, view)
 
 
 # ---------------- 진짜 검출기 (MediaPipe) ----------------

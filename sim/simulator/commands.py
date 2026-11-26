@@ -20,6 +20,11 @@
   serve     로컬 백엔드 (127.0.0.1 만). --review 로 평가 모드를 켠다. 채팅의 진짜 모델 클라이언트는 .env 의
             ANTHROPIC_API_KEY 로 만든다 (--env FILE; 기본은 --data-root 가 없을 때만 저장소의 .env).
             키가 없으면 채팅 경로만 error.E_MODEL_NO_CLIENT 로 답하고 시뮬레이터, 검토 경로는 그대로 된다.
+            얼굴 만들기(빌더)는 같은 .env 의 OPENAI_API_KEY (이미지), 채팅의 Haiku 클라이언트, MediaPipe 검출기가
+            모두 있을 때만 켜진다. 만든 얼굴의 예시 그림 줄도 같은 Haiku 클라이언트와 검출기, 진짜 방법을 쓴다.
+            --fake-builder (개발용, 기본 꺼짐): 키를 하나도 읽지 않고 빌더에 가짜만 넣는다 (가짜 이미지 = 그 데이터
+            루트의 승인된 샘플 얼굴 입력 사본, 가짜 Haiku, 그 그림을 아는 가짜 검출기, methods/fake.py 방법).
+            채팅은 꺼진다. --env 와 함께 쓰면 거절한다 (진짜 키와 섞지 않는다). 유료 호출은 없다.
 
 콘솔 글자는 주인용 영어다. 사용자에게 보이는 글자는 strings.json 에만 있다 (윤곽 그림의 라벨 띠도 거기서 온다).
 맞음 표에는 need / 필요 / 추천 같은 말을 쓰지 않는다.
@@ -34,6 +39,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -831,13 +837,271 @@ def serve_model_client(args, c):
     return client, (key,)
 
 
+def _locked_detector(detect):
+    """검출기를 한 번에 하나만 부르게 감싼다 (빌드 스레드와 예시 그림 줄 스레드가 같은 MediaPipe 를 쓴다)."""
+    lock = threading.Lock()
+
+    def locked(img):
+        with lock:
+            return detect(img)
+    return locked
+
+
+def serve_builder_clients(args, c, chat_client, env=None):
+    """serve 의 진짜 빌더 클라이언트 -> (create_app 키워드 dict, 추적에서 지울 비밀 목록).
+
+    OPENAI_API_KEY 는 채팅 키와 같은 .env 규칙(serve_env_path)으로 읽는다. 키 값은 절대 출력하지 않는다.
+    빌더 = 이미지 클라이언트 + 채팅의 Haiku 클라이언트(빌드 에이전트, 판정) + MediaPipe 검출기. 하나라도 없으면 꺼진다.
+    """
+    env_path = serve_env_path(args)
+    if chat_client is None:
+        c.say("builder: off - it needs the chat's Haiku client (see the chat line); /api/builder answers "
+              "error.E_BUILDER_UNAVAILABLE")
+        return {}, ()
+    from imagegen import client as image_mod   # openai 는 키가 있을 때 real_transport 안에서만 읽는다
+    key = image_mod.read_api_key(env_path)
+    if not key:
+        c.say("builder: off - no OPENAI_API_KEY in %s; /api/builder answers error.E_BUILDER_UNAVAILABLE" % env_path)
+        return {}, ()
+    from simulator import backend
+    try:
+        cfg = image_mod.load_image_config()
+        image_client = image_mod.ImageClient(image_mod.real_transport_from_config(key, cfg),
+                                             data_root=paths.data_root(args.data_root), config=cfg)
+        cfg_dir = backend.resolve_paths(args.data_root, args.config_dir)["config_dir"]
+        settings = config.load_settings(config.config_path("settings", cfg_dir))
+        # 검출기: 테스트가 넣은 것 (main(detector=...)), 아니면 진짜 MediaPipe
+        detector = _locked_detector(_detector(env or {}, settings))
+    except Exception as e:  # noqa: BLE001 (빌더만 끈다; 글은 종류만, 키는 절대 출력하지 않는다)
+        c.say("builder: off - could not set up the image client or the face detector (%s)" % type(e).__name__)
+        return {}, ()
+    c.say("builder: on - image model %s, image cost cap $%s from the image usage log (key read from %s); "
+          "illustrations on built faces use the chosen methods and the chat's Haiku client" % (
+              cfg["model"], cfg["cap_usd"], env_path))
+    return {"image_client": image_client, "detector": detector,
+            "illustrations": {"model_client": chat_client, "detector": detector}}, (key,)
+
+
+# ---------------- serve --fake-builder (개발용 가짜, 유료 호출 없음) ----------------
+# 예시 그림 줄의 가짜 방법 항목 (methods/fake.py 의 FakeWholeChange: 부위 안만 색이 뒤집힌다).
+FAKE_METHOD_ENTRY = {
+    "runner": "simulator.methods.fake:FakeWholeChange", "process": "in_process", "model_folder": None,
+    "working_size": 256, "steps": None, "guidance": None, "quantization": None, "feather_frac_of_W": 0.03,
+    "native_mask": False, "seeded": True, "deterministic": False, "uses_edit_prompt": True, "run_locally": None,
+    "settings_source": "FICTIONAL fake for serve --fake-builder (test double, not a real method)",
+}
+
+
+def _sha256(data):
+    import hashlib
+    return hashlib.sha256(bytes(data)).hexdigest()
+
+
+def fake_sample_faces(data_root, registry_path=None):
+    """가짜 빌더가 쓸 샘플 얼굴: 그 데이터 루트 등록부의 승인된 평가용 얼굴 중 정면, 측면 얼굴 입력이 모두 있는 것.
+
+    얼굴 입력 image.png 는 샘플 얼굴(AI 로 만든 얼굴, 실제 사진 아님)을 정사각형으로 자른 사본이다.
+    -> [{"face_id", "front": {"png": 바이트, "image": 배열, "landmarks": 배열}, "profile": {...}}, ...]
+    """
+    reg = registry.load_registry(registry_path)
+    out = []
+    for f in registry.approved_rated_faces(reg):
+        views = {}
+        for view in (registry.FRONT, registry.PROFILE):
+            if not face_input.face_input_exists(f["id"], root=data_root, view=view):
+                break
+            fi = face_input.load_face_input(f["id"], root=data_root, view=view)
+            views[view] = {"png": Path(fi["image_path"]).read_bytes(), "image": fi["image"],
+                           "landmarks": np.asarray(fi["landmarks"], dtype=np.float64)}
+        if len(views) == 2:
+            out.append(dict(views, face_id=f["id"]))
+    return out
+
+
+def _thumb(img):
+    """가까운 그림 찾기용 작은 흑백 그림 (32 x 32)."""
+    return np.asarray(Image.fromarray(np.asarray(img, dtype=np.uint8)).convert("L").resize((32, 32)),
+                      dtype=np.float32)
+
+
+def nearest_face_detector(faces):
+    """가짜 검출기: 받은 그림과 가장 비슷한 샘플 얼굴 입력(정면/측면)의 저장된 랜드마크를 그 크기에 맞춰 돌려준다.
+    샘플 얼굴 사본(후보), 그 얼굴 입력, 부위만 바꾼 가짜 예시 그림 모두 같은 얼굴을 찾는다. 모델을 읽지 않는다."""
+    table = [(_thumb(f[v]["image"]), f[v]["landmarks"], f[v]["image"].shape[:2])
+             for f in faces for v in (registry.FRONT, registry.PROFILE)]
+
+    def detect(img):
+        t = _thumb(img)
+        thumb, lm, (h, w) = min(table, key=lambda row: float(np.mean(np.abs(row[0] - t))))
+        scale = np.array([img.shape[1] / float(w), img.shape[0] / float(h)])
+        return [lm * scale]
+    return detect
+
+
+def _fake_transports():
+    """가짜 전송 모듈 (테스트 대역). --fake-builder 일 때만 읽는다."""
+    from agent import fake_client
+    from imagegen import fake as image_fake
+    return fake_client, image_fake
+
+
+class FakeBuilderHaiku:
+    """가짜 Haiku 전송 (--fake-builder 와 테스트 전용). 네트워크도 키도 쓰지 않는다.
+
+    - 빌드 에이전트 호출 (요청에 tools 가 있다): 후보마다 generate_front -> report_check(front, 모두 yes) ->
+      make_profile -> report_check(profile, 모두 yes) -> accept_candidate 순서로 도구를 부른다 (3 후보면 빌드가 끝난다).
+      몇 번째 차례인지는 요청의 assistant 메시지 수로 센다 (요청마다 대화 전체가 온다).
+    - 예시 그림 판정 호출 (tools 없음): 네 조건 모두 yes (구조화된 출력 JSON).
+    """
+
+    IS_TEST_DOUBLE = True
+
+    def __init__(self):
+        self.calls = 0
+
+    def create(self, **request):
+        F, _ = _fake_transports()
+        from builder import face_check, illustration_check
+        self.calls += 1
+        messages = request.get("messages") or []
+        if not request.get("tools"):
+            return F.json_response({"conditions": [{"id": i, "answer": "yes", "reason": "FICTIONAL fake judge"}
+                                                   for i in illustration_check.CONDITION_IDS]})
+        k = sum(1 for m in messages if m.get("role") == "assistant")
+        cand, step = k // 5 + 1, k % 5
+        try:
+            intro = json.loads(messages[0]["content"][0]["text"])
+            traits = [t["trait"] for t in intro["trait_picks"]]
+        except (KeyError, IndexError, TypeError, ValueError):
+            traits = []
+
+        def verdicts(view):
+            return [{"item": i, "result": "yes", "reason": "FICTIONAL fake check"}
+                    for i in list(face_check.items_for(view)) + traits]
+        if step == 0:
+            return F.tool_use_response("generate_front", {"candidate": cand})
+        if step == 1:
+            return F.tool_use_response("report_check", {"candidate": cand, "view": "front",
+                                                        "verdicts": verdicts("front")})
+        if step == 2:
+            return F.tool_use_response("make_profile", {"candidate": cand})
+        if step == 3:
+            return F.tool_use_response("report_check", {"candidate": cand, "view": "profile",
+                                                        "verdicts": verdicts("profile")})
+        return F.tool_use_response("accept_candidate", {"candidate": cand})
+
+    def count_tokens(self, **request):
+        F, _ = _fake_transports()
+        return F.token_count(100)
+
+
+def sample_face_image_transport(faces, delay=0.0):
+    """가짜 이미지 전송: generate 는 샘플 얼굴 정면 사본을 차례로, edit 는 받은 정면의 같은 얼굴 측면 사본을 돌려준다.
+    요청은 프롬프트만 최근 몇 개 남긴다 (이미지 바이트를 메모리에 쌓지 않는다)."""
+    _, image_fake = _fake_transports()
+
+    class SampleFaceImages(image_fake.FakeImageTransport):
+        def __init__(self):
+            super().__init__(None)
+            self.lock = threading.Lock()
+            self.turn = 0
+            self.profile_for = {_sha256(f["front"]["png"]): f["profile"]["png"] for f in faces}
+
+        def _answer(self, kind, request):
+            with self.lock:
+                self.calls.append((kind, {"prompt": request.get("prompt")}))
+                del self.calls[:-20]
+                if kind == "generate":
+                    png = faces[self.turn % len(faces)]["front"]["png"]
+                    self.turn += 1
+                else:
+                    png = self.profile_for.get(_sha256(request.get("image") or b""), faces[0]["profile"]["png"])
+            if delay:
+                time.sleep(delay)   # 화면에서 진행 표시를 볼 수 있게
+            return self._to_response(kind, png)
+    return SampleFaceImages()
+
+
+class _SlowRunner:
+    """가짜 방법 실행기를 감싸서 장면마다 delay 초 기다린다 (화면에서 '만드는 중'을 볼 수 있게)."""
+
+    def __init__(self, inner, delay):
+        self.inner, self.delay = inner, delay
+
+    def ensure(self):
+        self.inner.ensure()
+
+    def generate(self, *a, **k):
+        if self.delay:
+            time.sleep(self.delay)
+        return self.inner.generate(*a, **k)
+
+    def close(self):
+        self.inner.close()
+
+
+def fake_builder_kwargs(args, c):
+    """--fake-builder 의 create_app 키워드. 키를 읽지 않고, 가짜 사용량 기록은 <데이터 루트>/builder/fake_clients/ 에 따로
+    둔다 (진짜 $30 / $20 상한 기록을 건드리지 않는다). 샘플 얼굴 입력이 없으면 None."""
+    from agent import model_client, settings as agent_settings
+    from imagegen import client as image_mod
+    from simulator import backend, runner
+    rp = backend.resolve_paths(args.data_root, args.config_dir, registry_path=args.registry)
+    root = rp["data_root"]
+    faces = fake_sample_faces(root, rp["registry_path"])
+    if not faces:
+        c.error("--fake-builder needs approved sample faces with front and profile face inputs in %s "
+                "(run intake first, or use a fixture data root)" % root)
+        return None
+    fake_root = root / "builder" / "fake_clients"
+    delay = float(args.fake_delay)
+    detector = nearest_face_detector(faces)
+    haiku = model_client.ModelClient(FakeBuilderHaiku(), data_root=fake_root,
+                                     config=agent_settings.load_agent_config())
+    image_client = image_mod.ImageClient(sample_face_image_transport(faces, delay / 5.0), data_root=fake_root,
+                                         config=image_mod.load_image_config())
+    vcs = config.load_visible_changes(config.config_path("visible_changes", rp["config_dir"]))
+    real_methods = config.load_methods(config.config_path("methods", rp["config_dir"]), vcs)
+    # 진짜 방법 id 마다 가짜 항목 (선택된 셀은 그대로 쓰고, 실행만 가짜로)
+    fake_methods = {mid: dict(FAKE_METHOD_ENTRY, name_key=e.get("name_key")) for mid, e in real_methods.items()}
+
+    def runner_factory(ctx, cell):
+        return _SlowRunner(runner.open_cell_runner(ctx, cell, allow_fake=True), delay)
+    c.say("builder: FAKES ON (--fake-builder, development only) - no API key read, no paid call. Candidates are "
+          "copies of the sample face inputs %s; fake Haiku accepts 3 candidates and passes every illustration "
+          "check; illustrations use the test-double method methods/fake.py (colour flip inside the region), "
+          "%.1f s per view. Fake usage and build logs go to %s. Built faces are saved in this data root like "
+          "real ones." % (", ".join(f["face_id"] for f in faces), delay, fake_root))
+    return {"image_client": image_client, "detector": detector, "builder_model_client": haiku,
+            "builder_options": {"log_dir": fake_root / "build_logs"},
+            "illustrations": {"model_client": haiku, "detector": detector, "allow_fake": True,
+                              "methods": fake_methods, "runner_factory": runner_factory}}
+
+
 def cmd_serve(args, env):
     from simulator import backend   # fastapi 는 이 명령에서만 읽는다
     c = env["console"]
-    # 진짜 모델 클라이언트: .env 의 ANTHROPIC_API_KEY 로 만든다. 키가 없으면 채팅만 꺼진다
-    client, secrets = serve_model_client(args, c)
+    if args.fake_builder:
+        # 개발용 가짜 빌더: 진짜 키와 절대 섞지 않는다 (--env 를 주면 거절)
+        if args.env:
+            c.error("--fake-builder cannot be combined with --env (fakes never mix with live API keys)")
+            return NOT_STARTED
+        if args.fake_delay < 0:
+            c.error("--fake-delay must be 0 or more")
+            return NOT_STARTED
+        kw = fake_builder_kwargs(args, c)
+        if kw is None:
+            return NOT_STARTED
+        client, secrets = None, ()
+        c.say("chat: off - --fake-builder reads no API key; chat routes answer error.E_MODEL_NO_CLIENT")
+    else:
+        # 진짜 모델 클라이언트: .env 의 ANTHROPIC_API_KEY 로 만든다. 키가 없으면 채팅만 꺼진다
+        client, secrets = serve_model_client(args, c)
+        # 진짜 빌더: 같은 .env 의 OPENAI_API_KEY + 채팅 Haiku + MediaPipe. 하나라도 없으면 빌더만 꺼진다
+        kw, more = serve_builder_clients(args, c, client, env)
+        secrets = tuple(secrets) + tuple(more)
     app = backend.create_app(args.data_root, args.review, config_dir=args.config_dir, registry_path=args.registry,
-                             model_client=client, trace_secrets=secrets)
+                             model_client=client, trace_secrets=secrets, **kw)
     server = backend.make_server(app, args.port, log_level="info")
     ctx = app.state.ctx
     c.say("backend on http://%s:%d  review=%s  data=%s  ratings=%s  (Ctrl+C stops it)" % (
@@ -931,8 +1195,15 @@ def build_parser():
                                                               "rounds, tuning results page, summary)")
     sp.add_argument("--port", type=int, default=8765, help="port (default 8765; 0 = any free port)")
     sp.add_argument("--env", default=None,
-                    help=".env file with ANTHROPIC_API_KEY for the chat (default: the repo .env, but only when "
-                         "--data-root is not given; without a key the chat routes answer error.E_MODEL_NO_CLIENT)")
+                    help=".env file with ANTHROPIC_API_KEY for the chat and OPENAI_API_KEY for the face builder "
+                         "(default: the repo .env, but only when --data-root is not given; without a key the chat "
+                         "routes answer error.E_MODEL_NO_CLIENT and the builder error.E_BUILDER_UNAVAILABLE)")
+    sp.add_argument("--fake-builder", action="store_true",
+                    help="development only: wire fake image, Haiku, detector and illustration method into the face "
+                         "builder (no API key read, no paid call, chat off). Cannot be combined with --env")
+    sp.add_argument("--fake-delay", type=float, default=3.0,
+                    help="with --fake-builder: seconds each fake illustration view takes (default 3.0; a fake "
+                         "image takes a fifth of it)")
     _common(sp)
     return ap
 

@@ -1,4 +1,5 @@
-"""계정 저장소: 계정(비밀번호 해시 + 소금), 건강 프로필(계정당 하나), 상담 노트 (ADR 0010).
+"""계정 저장소: 계정(비밀번호 해시 + 소금), 건강 프로필(계정당 하나), 상담 노트 (ADR 0010),
+만든 얼굴 가리키기(계정당 하나: id 와 시각만, 파일은 builder.store, ADR 0016).
 
 - 로컬 SQLite 파일 하나 (기본 <데이터 루트>/agent/accounts.sqlite3, git 무시). 네트워크 없음.
 - 비밀번호는 hashlib.scrypt + 계정마다 새로 만든 소금으로 해시해서 저장한다. 원래 비밀번호는 저장도, 반환도 하지 않는다.
@@ -201,6 +202,13 @@ class AccountStore:
   markdown TEXT NOT NULL,
   source_ids TEXT NOT NULL)""")
                 conn.execute("CREATE INDEX IF NOT EXISTS consult_notes_by_account ON consult_notes(account_id)")
+                # 만든 얼굴(built face) 가리키기 (얼굴 만들기, ADR 0016). 계정당 하나.
+                # CREATE TABLE IF NOT EXISTS 라서 예전 모양의 DB 파일도 열 때 이 표만 더해진다 (다른 표는 그대로).
+                conn.execute("""CREATE TABLE IF NOT EXISTS built_faces (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  built_face_id TEXT NOT NULL,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL)""")
         finally:
             conn.close()
 
@@ -374,6 +382,54 @@ class AccountStore:
         finally:
             conn.close()
         return self._note(row) if row else None
+
+    # ----- 만든 얼굴 가리키기 (파일은 builder.store 가 쓴다; 여기에는 id 와 시각만) -----
+    def set_built_face(self, account_id, built_face_id, now=None):
+        """그 계정의 만든 얼굴 id 를 적는다 (있으면 바꾼다). -> get_built_face 와 같은 dict.
+
+        같은 id 를 다시 적으면 created 는 그대로, updated 만 바뀐다. 다른 id 면 created 도 새로.
+        계정이 없으면 UnknownAccount.
+        """
+        if not isinstance(built_face_id, str) or not built_face_id:
+            raise ValueError("built_face_id must be a non-empty string")
+        if not self.has_account(account_id):
+            raise UnknownAccount(account_id)
+        now = now or _now()
+        conn = self._connect()
+        try:
+            with conn:
+                row = conn.execute("SELECT built_face_id, created FROM built_faces WHERE account_id = ?",
+                                   (account_id,)).fetchone()
+                created = row["created"] if row and row["built_face_id"] == built_face_id else now
+                conn.execute("INSERT OR REPLACE INTO built_faces (account_id, built_face_id, created, updated) "
+                             "VALUES (?, ?, ?, ?)", (account_id, built_face_id, created, now))
+        finally:
+            conn.close()
+        return self.get_built_face(account_id)
+
+    def get_built_face(self, account_id):
+        """-> {"built_face_id", "created", "updated"} 또는 None (없거나 계정이 없음)."""
+        if not isinstance(account_id, str):
+            return None
+        conn = self._connect()
+        try:
+            row = conn.execute("SELECT built_face_id, created, updated FROM built_faces WHERE account_id = ?",
+                               (account_id,)).fetchone()
+        finally:
+            conn.close()
+        return dict(row) if row else None
+
+    def clear_built_face(self, account_id):
+        """그 계정의 만든 얼굴 가리키기를 지운다. 지운 것이 있으면 True."""
+        if not isinstance(account_id, str):
+            return False
+        conn = self._connect()
+        try:
+            with conn:
+                cur = conn.execute("DELETE FROM built_faces WHERE account_id = ?", (account_id,))
+                return cur.rowcount > 0
+        finally:
+            conn.close()
 
 
 def open(db_path):  # noqa: A001  (계획서의 이름 accounts.open 을 그대로 쓴다)

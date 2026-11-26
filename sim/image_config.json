@@ -1,0 +1,18 @@
+{
+  "_note": "Image generator settings for the face builder (docs/face-builder-spec.md 'Image generator', ADR 0016). OpenAI GPT Image 2.5 at medium quality, square 1024, through sim/imagegen/client.py. RE-CHECK ON OPENAI'S PAGE when the key is made: the model id, the quality and size values and every rate below. Rates are first guesses (gpt-image token prices from third-party trackers), set deliberately high: all output tokens at the image-output rate, input image tokens at the image-input rate, input text tokens at the text-input rate. The cap is enforced by the local image usage log (<data root>/builder/image_usage.jsonl); a broken log line counts as the cap reached.",
+  "status": "DRAFT",
+  "model": "gpt-image-2.5-sunburst",
+  "model_note": "OWNER TO CONFIRM on OpenAI's page. The pinned openai SDK (3.59.0) lists no plain 'gpt-image-2.5' id, only the variants 'gpt-image-2.5-sunburst' and 'gpt-image-2.5-flare' (and their 2026-09-08 snapshots). The SDK passes any model string through, so changing this value needs no code change.",
+  "quality": "medium",
+  "size": "1024x1024",
+  "output_format": "png",
+  "cap_usd": 20,
+  "rates_usd_per_million": {
+    "text_input": 5.0,
+    "image_input": 10.0,
+    "output": 40.0
+  },
+  "rates_note": "RE-CHECK ON OPENAI'S PAGE. Third-party estimate: about USD 0.04-0.05 per medium 1024x1024 image, so about USD 0.5 per build at most (12 images).",
+  "request_timeout_s": 180,
+  "max_retries": 2
+}

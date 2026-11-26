@@ -3,8 +3,9 @@
 실행: cd sim && ../.venv/bin/python -m simulator.backend --data-root DIR [--review] [--port N]
 - 주소는 언제나 127.0.0.1 이다 (--host 옵션은 일부러 없다).
 - Host 헤더가 localhost 나 127.0.0.1 (포트는 있어도 됨)이 아니면 403 으로 거절한다.
-- 밖으로 나가는 호출은 모델 클라이언트(agent.model_client, create_app(model_client=...))만 한다. 이 파일은
-  HTTP 클라이언트 라이브러리도 anthropic 도 import 하지 않는다 (no outside calls except the model client).
+- 밖으로 나가는 호출은 모델 클라이언트(agent.model_client, create_app(model_client=...))와 얼굴 만들기의
+  이미지 클라이언트(imagegen.client.ImageClient, create_app(image_client=...))만 한다. 이 파일은 HTTP 클라이언트
+  라이브러리도 anthropic 도 openai 도 import 하지 않는다 (no outside calls except the model and image clients).
 - 이미지는 기록(manifest)이나 등록부의 id 로만 찾는다. 클라이언트가 준 경로로 파일을 읽지 않는다.
 
 모드:
@@ -27,6 +28,20 @@
   GET  /api/sim/faces/<face>/treatments/<t>, /api/sim/faces/<face>/treatments/<t>/<view>/<kind>
                                                     kind = original | illustration (outline 은 404, ADR 0014)
   POST /api/chat/message, /api/chat/offer; GET /api/chat/state   (agent_routes.py, T10)
+  GET  /api/builder/table, /api/builder/build, /api/builder/build/candidates/<n>/<view>
+  POST /api/builder/fit-preview, /api/builder/build, /api/builder/build/cancel, /api/builder/pick
+  DELETE /api/builder/built-face                    얼굴 만들기 (builder_routes.py, 모양은 그 파일 설명)
+                                                    안전 경로 세션에는 모두 403 error.E_SAFETY_PATH
+
+만든 얼굴 (얼굴 만들기 T7, ADR 0015; id "built-<12 hex>", 그 계정에게만, 남의 얼굴은 404 error.E_UNKNOWN_FACE):
+- /api/sim/faces: 샘플 얼굴 뒤에 {"face_id", "kind": "built", "name_key": "builder.built_face.name",
+  "label_key": "label.original", "thumb"} 하나 (샘플 항목 모양은 그대로). 안전 경로 세션에는 없다.
+- /api/sim/faces/<built>: {"face_id", "kind", "name_key", "treatments", "badge_key": "label.auto_checked",
+  "available": ready 수, "safety_path": false}. 항목 상태: making | ready | failed_check | does_not_fit |
+  no_chosen_method (built_face_treatments 설명). 임시 예시 그림은 절대 쓰지 않는다.
+- /treatments/<t>: 열면 그 작업을 줄 맨 앞으로 (bump). 준비 전에도 200 (views 는 ready 일 때만 링크, 아니면 None).
+- 그림 주소: ready 이고 파일이 있을 때만 (라벨 붙은 저장 파일), 아니면 404.
+- 안전 경로: 목록에서 숨기고 상세, 시술, 썸네일, 그림은 모두 403 error.E_SAFETY_PATH.
 
 안전 경로 (채팅 에이전트 T10, 그 세션에만): 세션의 safety 표시가 켜져 있으면
 - GET /api/sim/faces/<face>: 시술 항목은 남지만 모두 state "no_example", reason_key "notice.safety_path_sim",
@@ -67,11 +82,13 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
 from agent import accounts as agent_accounts
 from agent import paths as agent_paths
 from agent import sessions as agent_sessions
-from simulator import agent_routes
+from builder import store as builder_store
+from simulator import agent_routes, builder_routes
 from simulator import cells as cells_mod
 from simulator import config, face_input, fit, labels, manifest, paths, placeholders, ratings, registry, summary
 
@@ -101,6 +118,16 @@ MAX_BODY_BYTES = 64 * 1024
 # 안전 경로 (채팅 에이전트 T10): 이 세션의 시뮬레이터에는 예시 그림이 없다
 SAFETY_PATH_KEY = "error.E_SAFETY_PATH"
 SAFETY_SIM_NOTICE_KEY = "notice.safety_path_sim"
+# 만든 얼굴 (얼굴 만들기 T7, ADR 0015). 상태: making | ready | failed_check | does_not_fit | no_chosen_method
+BUILT_KIND = "built"
+BUILT_NAME_KEY = "builder.built_face.name"
+BUILT_READY = "ready"
+BUILT_MAKING = "making"
+AUTO_CHECKED_BADGE_KEY = "label.auto_checked"     # "자동 확인만 거친 예시 그림 (사람이 검토하지 않음)" (안전 문구)
+WAIT_KEY = "builder.wait.making"                   # 만드는 중 안내
+ROUGH_TIME_KEY = "builder.wait.rough_time"         # 대략 걸리는 시간 (5분쯤)
+WORKER_UNAVAILABLE_KEY = "error.E_WORKER_UNAVAILABLE"
+BUILT_BUSY_KEY = "error.E_BUILT_FACE_BUSY"
 
 
 class ApiError(Exception):
@@ -196,6 +223,11 @@ class Context:
         self._accounts_lock = threading.Lock()
         # 임시 예시 그림 도우미 (placeholders.Placeholders). create_app 이 얼굴 목록 함수와 함께 넣는다
         self.placeholders = None
+        # 얼굴 만들기 (builder_routes.py): 빌드 관리자(create_app 이 넣는다, 없으면 None)와 만든 얼굴 훅
+        self.builder = None
+        self.builder_hooks = None
+        # 만든 얼굴의 예시 그림 줄 관리자 (builder_routes.IllustrationQueues, create_app 이 넣는다)
+        self.illustrations = None
         # 채팅 경로(T10)가 읽는 에이전트 파일 경로 {"config", "prompts", "sources"} (None = 기본 sim/ 의 파일)
         agent_files = agent_files or {}
         self.agent_config_path = agent_files.get("config")
@@ -408,6 +440,54 @@ def safety_path_item(item):
     return out
 
 
+def built_face_treatments(states, vcs, can_run):
+    """만든 얼굴의 시술 목록 (visible_changes 순서). states = IllustrationQueue.states().
+
+    항목 모양은 샘플 얼굴 항목과 같고 (treatment, treatment_key, change_key, desc_key, region_key, trial, state,
+    state_key "state.<state>", reason_key, placeholder (언제나 false: 임시 예시 그림은 만든 얼굴에 절대 쓰지 않는다),
+    badge_key (ready 만 label.auto_checked), views {장면: {state, state_key, reason_key}}) 다음이 더해진다:
+      job (making 만: pending | running), position (기다림 줄 0부터 | None),
+      wait_key / rough_time_key (making 만: builder.wait.making, builder.wait.rough_time),
+      paused_key (making 이고 줄이 멈췄으면 그 이유 키; 줄을 돌릴 수 없으면 error.E_WORKER_UNAVAILABLE).
+    -> [항목, ...]
+    """
+    by_vc = {st["visible_change"]: st for st in states.values()}
+    out = []
+    for vc_id, vc in vcs.items():
+        st = by_vc.get(vc_id)
+        if st is None:
+            continue
+        state = st["state"]
+        making = state == BUILT_MAKING
+        item = _treatment_info(vc)
+        item.update(state=state, state_key="state." + state, reason_key=st["reason_key"], placeholder=False,
+                    badge_key=AUTO_CHECKED_BADGE_KEY if state == BUILT_READY else None)
+        paused = st.get("paused_key") if making else None
+        if making and paused is None and not can_run:
+            paused = WORKER_UNAVAILABLE_KEY   # 이 서버에는 예시 그림을 만들 클라이언트가 없다
+        item.update(job=st["job"] if making else None, position=st["position"] if making else None,
+                    wait_key=WAIT_KEY if making else None, rough_time_key=ROUGH_TIME_KEY if making else None,
+                    paused_key=paused)
+        item["views"] = {view: {"state": state, "state_key": "state." + state, "reason_key": st["reason_key"]}
+                         for view in VIEWS}
+        out.append(item)
+    return out
+
+
+def _labelled_built_thumb(ctx, bf):
+    """만든 얼굴의 정면 얼굴 입력에 label.original 띠를 붙인 PNG 바이트 (파일 시각으로 캐시)."""
+    img_p = paths.face_input_dir(bf["built_face_id"], view=manifest.FRONT, root=bf["face_input_root"]) \
+        / face_input.IMAGE_FILE
+    key = (str(img_p), img_p.stat().st_mtime_ns)
+    if key not in ctx._thumbs:
+        fi = face_input.load_face_input(bf["built_face_id"], root=bf["face_input_root"], view=manifest.FRONT)
+        labelled, _ = labels.add_label(fi["image"], "original", ctx.strings(), font=ctx.font())
+        buf = io.BytesIO()
+        Image.fromarray(labelled).save(buf, format="PNG", compress_level=1)
+        ctx._thumbs[key] = buf.getvalue()
+    return ctx._thumbs[key]
+
+
 def _labelled_thumb(ctx, face_id):
     """정면 얼굴 입력 이미지에 label.original 띠를 붙인 PNG 바이트 (파일 시각으로 캐시)."""
     img_p = paths.face_input_dir(face_id, view=manifest.FRONT, root=ctx.root) / face_input.IMAGE_FILE
@@ -472,12 +552,41 @@ def tuning_results(mdoc, rdoc, all_cells, vcs, methods):
     return out
 
 
+# ---------------- 얼굴 만들기 ----------------
+
+class _LazyAccounts:
+    """계정 저장소를 처음 쓸 때 연다 (앱을 만들기만 해서는 계정 DB 파일이 생기지 않게)."""
+
+    def __init__(self, ctx):
+        self._ctx = ctx
+
+    def __getattr__(self, name):
+        return getattr(self._ctx.accounts(), name)
+
+
+def _make_build_manager(ctx, image_client, detector, build_manager, model_client=None, options=None):
+    """빌드 관리자를 정한다 (create_app 설명 참고). -> BuildManager 또는 None.
+    model_client: 빌더의 Haiku 클라이언트 (없으면 채팅의 ctx.model_client). options: BuildManager 에 더 넘길 값
+    (예: log_dir, daily_limit; serve 의 가짜 모드가 빌드 기록을 따로 둘 때)."""
+    if build_manager is not None:
+        return build_manager
+    mc = model_client if model_client is not None else ctx.model_client
+    if image_client is None or detector is None or mc is None:
+        return None
+    from builder import runner_bg   # 얼굴 만들기를 켤 때만 읽는다
+    # 서버 시작: BuildManager 가 만들어질 때 고르지 않고 남은 후보와 멈춘 저장 폴더를 지운다
+    return runner_bg.BuildManager(model_client=mc, image_client=image_client, detector=detector,
+                                  accounts=_LazyAccounts(ctx), data_root=ctx.root, face_settings=ctx.settings(),
+                                  **dict(options or {}))
+
+
 # ---------------- 앱 ----------------
 
 def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path=None, registry_path=None,
                ratings_path=None, strings_path=None, viewer_dir=None, app_dir=None, model_client=None, clock=None,
                placeholders_path=None, agent_config_path=None, prompts_path=None, source_list_path=None,
-               trace_secrets=()):
+               trace_secrets=(), image_client=None, detector=None, build_manager=None, builder_model_client=None,
+               builder_options=None, illustrations=None, illustration_spawn=None):
     """FastAPI 앱을 만든다. 경로 규칙은 모듈 설명과 resolve_paths 를 본다.
 
     viewer_dir / app_dir: 정적 폴더 (기본 sim/viewer/ -> /review/, web/dist/ -> /app/). 앱을 만들 때
@@ -488,6 +597,20 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     agent_config_path / prompts_path / source_list_path: 채팅 경로가 읽는 sim/agent_config.json, sim/prompts.json,
         sim/source_list.json 대신 쓸 파일 (테스트가 임시 출처 목록을 줄 때). 요청마다 새로 읽는다.
     trace_secrets: 추적 기록에서 지울 비밀 값 (serve 가 API 키를 넣는다; 테스트의 가짜 클라이언트는 키가 없다).
+    image_client / detector / build_manager: 얼굴 만들기 (builder_routes.py).
+        build_manager 를 주면 그것을 쓴다 (테스트: 가짜 클라이언트, 시계, 스레드 시작 함수를 넣은 BuildManager).
+        아니면 image_client(imagegen.client.ImageClient), detector(정사각 RGB -> 랜드마크 목록), model_client 가
+        모두 있을 때만 BuildManager 를 만든다 (만들 때 고르지 않고 남은 후보를 지운다 = 서버 시작 정리).
+        하나라도 없으면 빌더는 "쓸 수 없음" (error.E_BUILDER_UNAVAILABLE) 이고 다른 경로는 그대로 돈다.
+    builder_model_client: 빌더(빌드 에이전트)의 Haiku 클라이언트 (없으면 model_client). serve 의 가짜 모드는
+        채팅을 끄고 빌더에만 가짜 클라이언트를 준다.
+    builder_options: BuildManager 에 더 넘길 값 (log_dir, daily_limit ...).
+    illustrations: 만든 얼굴의 예시 그림 줄 설정 dict (builder_routes.IllustrationQueues 의 options):
+        "model_client" (판정 Haiku) 와 "detector" 가 있어야 줄이 돈다. 나머지(allow_fake, methods, runner_factory,
+        worker_options, ...)는 IllustrationQueue 로 그대로 간다. None 이면 줄은 돌지 않고 상태만 보인다
+        (만드는 중 시술에는 paused_key error.E_WORKER_UNAVAILABLE). 돌 수 있으면 앱을 만들 때 (= 서버 시작)
+        만든 얼굴이 있는 계정의 줄을 저장된 상태로 다시 만들어 남은 작업을 돌린다 (AC-18).
+    illustration_spawn: 줄 스레드 시작 함수 (테스트용; 기본은 데몬 스레드).
     """
     rp = resolve_paths(data_root, config_dir, cells_path, registry_path, ratings_path)
     ctx = Context(rp["data_root"], review_mode, rp["config_dir"], rp["cells_path"], rp["registry_path"],
@@ -496,6 +619,9 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
                   trace_secrets=trace_secrets)
     app = FastAPI(title="simulator local backend", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.ctx = ctx
+    # 얼굴 만들기: 빌드 관리자 (없으면 None = 빌더를 쓸 수 없음)
+    ctx.builder = _make_build_manager(ctx, image_client, detector, build_manager, builder_model_client,
+                                      builder_options)
 
     @app.exception_handler(ApiError)
     async def _api_error(request, exc):
@@ -682,19 +808,6 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
                 return face, item, rec
         raise ApiError(404, "error.E_UNKNOWN_TREATMENT")
 
-    @app.get("/api/sim/faces")
-    async def sim_face_list():
-        faces = sim_faces(ctx.registry())
-        return {"count": len(faces), "views": list(VIEWS), "view_keys": VIEW_KEYS,
-                "faces": [{"face_id": f["id"], "number": i + 1, "thumb": "/api/sim/faces/%s/thumb" % f["id"]}
-                          for i, f in enumerate(faces)]}
-
-    @app.get("/api/sim/faces/{face_id}/thumb")
-    async def sim_thumb(face_id: str):
-        sim_face(ctx.registry(), face_id)
-        return Response(content=_labelled_thumb(ctx, face_id), media_type="image/png",
-                        headers={"Cache-Control": "no-store"})
-
     def on_safety_path(request):
         """이 요청의 세션이 안전 경로인지 (다른 세션과 상관없다: 세션마다 따로 본다)."""
         s = agent_routes.current_session(ctx, request)
@@ -705,8 +818,76 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         if on_safety_path(request):
             raise ApiError(403, SAFETY_PATH_KEY)
 
+    # ---- 만든 얼굴 (T7): 주인 계정에게만, 안전 경로에는 아무것도 (목록에서 숨기고 나머지는 403) ----
+    def is_built_id(face_id):
+        return bool(builder_store.BUILT_ID_RE.fullmatch(face_id or ""))
+
+    def own_built_face(request):
+        """이 세션 계정의 만든 얼굴 (없으면 None). 다른 계정의 얼굴은 절대 돌려주지 않는다."""
+        s = agent_routes.current_session(ctx, request)
+        if s is None:
+            return None, None
+        return s.account_id, builder_store.load_built_face(s.account_id, ctx.root, ctx.accounts())
+
+    def built_face_or_404(request, face_id):
+        """주소의 만든 얼굴 id 가 이 계정의 얼굴이면 (계정 id, 얼굴). 안전 경로면 403, 아니면 404 (남의 얼굴도)."""
+        refuse_on_safety_path(request)
+        account_id, bf = own_built_face(request)
+        if bf is None or bf["built_face_id"] != face_id:
+            raise ApiError(404, "error.E_UNKNOWN_FACE")
+        return account_id, bf
+
+    def built_queue(account_id, open_treatment=None):
+        """그 계정의 예시 그림 줄. open_treatment 를 주면 그 시술을 줄 맨 앞으로 (bump). 지우는 중이면 409."""
+        if open_treatment is not None:
+            q = ctx.illustrations.open_treatment(account_id, open_treatment)
+        else:
+            q = ctx.illustrations.queue_for(account_id)
+        if q is builder_routes.BUSY:
+            raise ApiError(409, BUILT_BUSY_KEY)
+        if q is None:
+            raise ApiError(404, "error.E_UNKNOWN_FACE")
+        return q
+
+    def built_items(account_id, open_treatment=None):
+        q = built_queue(account_id, open_treatment)
+        return built_face_treatments(q.states(), ctx.vcs(), ctx.illustrations.can_run)
+
+    @app.get("/api/sim/faces")
+    async def sim_face_list(request: Request):
+        faces = sim_faces(ctx.registry())
+        out = [{"face_id": f["id"], "number": i + 1, "thumb": "/api/sim/faces/%s/thumb" % f["id"]}
+               for i, f in enumerate(faces)]
+        # 만든 얼굴은 그 계정에게만, 샘플 얼굴 뒤에 하나. 안전 경로 세션에는 보이지 않는다
+        if not on_safety_path(request):
+            account_id, bf = own_built_face(request)
+            if bf is not None:
+                out.append({"face_id": bf["built_face_id"], "kind": BUILT_KIND, "name_key": BUILT_NAME_KEY,
+                            "label_key": "label.original",
+                            "thumb": "/api/sim/faces/%s/thumb" % bf["built_face_id"]})
+                if ctx.illustrations.can_run:
+                    # 다시 로그인했거나 안전 경로로 멈췄던 줄: 남은 작업을 이어서 돌린다
+                    await run_in_threadpool(ctx.illustrations.queue_for, account_id)
+        return {"count": len(out), "views": list(VIEWS), "view_keys": VIEW_KEYS, "faces": out}
+
+    @app.get("/api/sim/faces/{face_id}/thumb")
+    async def sim_thumb(face_id: str, request: Request):
+        if is_built_id(face_id):
+            _, bf = built_face_or_404(request, face_id)
+            body = await run_in_threadpool(_labelled_built_thumb, ctx, bf)
+            return Response(content=body, media_type="image/png", headers={"Cache-Control": "no-store"})
+        sim_face(ctx.registry(), face_id)
+        return Response(content=_labelled_thumb(ctx, face_id), media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
+
     @app.get("/api/sim/faces/{face_id}")
     async def sim_face_treatments(face_id: str, request: Request):
+        if is_built_id(face_id):
+            account_id, bf = built_face_or_404(request, face_id)
+            treatments = await run_in_threadpool(built_items, account_id)
+            return {"face_id": bf["built_face_id"], "kind": BUILT_KIND, "name_key": BUILT_NAME_KEY,
+                    "treatments": treatments, "badge_key": AUTO_CHECKED_BADGE_KEY,
+                    "available": sum(1 for t in treatments if t["state"] == BUILT_READY), "safety_path": False}
         face, items = sim_state(face_id)
         treatments = [item for item, _ in items]
         if on_safety_path(request):
@@ -721,6 +902,8 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     @app.get("/api/sim/faces/{face_id}/treatments/{treatment}")
     async def sim_treatment(face_id: str, treatment: str, request: Request):
         refuse_on_safety_path(request)
+        if is_built_id(face_id):
+            return await built_treatment(face_id, treatment, request)
         face, item, _ = sim_available(face_id, treatment)
         base = "/api/sim/faces/%s/treatments/%s" % (face["id"], item["treatment"])
         out = dict(item)
@@ -736,11 +919,41 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         # 시뮬레이터 종류(원본, 예시 그림)가 아니면 404. outline 도 여기서 404 가 된다.
         if view not in VIEWS or kind not in SIM_IMAGE_KINDS:
             raise ApiError(404, "error.E_NOT_FOUND")
+        if is_built_id(face_id):
+            account_id, bf = built_face_or_404(request, face_id)
+            q = await run_in_threadpool(built_queue, account_id)
+            # ready 이고 파일이 있을 때만 (만드는 중, 확인 실패, 맞지 않음, 방법 없음은 모두 404)
+            return _png_response(q.file_path(treatment, view, kind), bf["illustrations_dir"])
         _, _, rec = sim_available(face_id, treatment)
         return _png_response(manifest.file_path(rec, IMAGE_FILE_KIND[kind], ctx.root, view), ctx.root)
 
+    async def built_treatment(face_id, treatment, request):
+        """만든 얼굴의 시술 상세. 열면 그 작업이 줄 맨 앞으로 간다 (bump).
+
+        -> 목록 항목 + face_id, kind "built", name_key, region_note_key, view_keys, label_keys,
+           views: ready 면 {장면: {"original": 주소, "illustration": 주소}} (ADR 0014), 아니면 None.
+           (샘플 얼굴과 달리 준비 전 상태도 200 으로 준다: 만드는 중이면 wait_key 와 rough_time_key 로 기다림을 보인다.)
+        없는 시술은 404 error.E_UNKNOWN_TREATMENT."""
+        account_id, bf = built_face_or_404(request, face_id)
+        items = await run_in_threadpool(built_items, account_id, treatment)
+        item = next((t for t in items if t["treatment"] == treatment), None)
+        if item is None:
+            raise ApiError(404, "error.E_UNKNOWN_TREATMENT")
+        base = "/api/sim/faces/%s/treatments/%s" % (bf["built_face_id"], item["treatment"])
+        out = dict(item)
+        out.update(face_id=bf["built_face_id"], kind=BUILT_KIND, name_key=BUILT_NAME_KEY, region_note_key="region.note",
+                   view_keys=VIEW_KEYS, label_keys=dict(SIM_LABEL_KEYS),
+                   views=_view_links(base, SIM_IMAGE_KINDS) if item["state"] == BUILT_READY else None)
+        return out
+
     # ---------- 채팅 에이전트 경로 (가입, 로그인 ...) ----------
     agent_routes.register(app, ctx)
+    # ---------- 얼굴 만들기 경로 (/api/builder/*) ----------
+    builder_routes.register_builder(app, ctx)
+    # ---------- 만든 얼굴의 예시 그림 줄 (T7): 고르면 시작, 지우기/바꾸기/안전 경로 전에 멈춤, 서버 시작에 이어서 ----------
+    ctx.illustrations = builder_routes.IllustrationQueues(ctx, illustrations, illustration_spawn)
+    builder_routes.attach_illustration_queues(ctx, ctx.illustrations)
+    ctx.illustrations.resume_all()
 
     # ---------- 정적 파일 (폴더가 있을 때만) ----------
     from starlette.staticfiles import StaticFiles

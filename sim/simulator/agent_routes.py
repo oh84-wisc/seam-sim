@@ -414,6 +414,17 @@ def _answer_offer(ctx, s, offer_id, answer):
         return fn(ctx, s, offer, answer)
 
 
+def _notify_safety_path(ctx, s):
+    """세션이 안전 경로로 바뀐 그때 부른다: ctx.builder_hooks.on_safety_path 의 함수들 (없으면 아무것도 안 함).
+    실패는 로그에 종류만 남기고 채팅 응답은 그대로 둔다."""
+    hooks = getattr(ctx, "builder_hooks", None)
+    for fn in list(getattr(hooks, "on_safety_path", None) or ()):
+        try:
+            fn(s.account_id)
+        except Exception as e:  # noqa: BLE001
+            log.warning("safety path hook failed (%s)", type(e).__name__)
+
+
 def register_chat(app, ctx):
     """채팅 메시지, 제안 답, 채팅 상태 경로."""
 
@@ -428,7 +439,13 @@ def register_chat(app, ctx):
         if not text:
             raise RouteError(400, EMPTY_MESSAGE_KEY)
         # 모델 호출은 느리므로 이벤트 루프 밖 스레드에서
-        return await run_in_threadpool(_chat_turn, ctx, s, text)
+        was_safety = bool(s.safety)
+        try:
+            return await run_in_threadpool(_chat_turn, ctx, s, text)
+        finally:
+            # 이 메시지로 안전 경로가 켜졌으면 바로 알린다 (얼굴 만들기: 그 계정의 빌드 취소, 후보 지우기)
+            if not was_safety and s.safety:
+                _notify_safety_path(ctx, s)
 
     @app.post("/api/chat/offer")
     async def chat_offer(request: Request):

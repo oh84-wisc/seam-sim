@@ -1,0 +1,157 @@
+{
+ "fictional": true,
+ "status": "FICTIONAL",
+ "_note": "FICTIONAL eval mixes for `python -m builder eval` and `smoke` (face builder, ADR 0016). Each mix is a made-up trait-pick combination, not a real person. Every value of every trait in sim/builder_config.json appears in at least one mix. One build per mix (seed 1000 + position unless a mix gives \"seed\"), the first candidate is picked and its illustration queue is run.",
+ "mixes": [
+  {
+   "id": "mix-01",
+   "picks": {
+    "gender": "woman",
+    "age_band": "20s",
+    "hairstyle": "short",
+    "body_build": "slim",
+    "eyelid": "monolid",
+    "nose": "low_flat",
+    "jaw": "broad_square",
+    "skin": "lines_pores",
+    "lips": "thin",
+    "face_shape": "even"
+   }
+  },
+  {
+   "id": "mix-02",
+   "picks": {
+    "gender": "man",
+    "age_band": "30s",
+    "hairstyle": "tied_back",
+    "body_build": "average",
+    "eyelid": "double",
+    "nose": "high_straight",
+    "jaw": "slim_v",
+    "skin": "smooth",
+    "lips": "full",
+    "face_shape": "slight_asymmetry"
+   }
+  },
+  {
+   "id": "mix-03",
+   "picks": {
+    "gender": "woman",
+    "age_band": "40s",
+    "hairstyle": "long_loose",
+    "body_build": "full",
+    "eyelid": "monolid",
+    "nose": "aquiline",
+    "jaw": "broad_square",
+    "skin": "smooth",
+    "lips": "thin",
+    "face_shape": "even"
+   }
+  },
+  {
+   "id": "mix-04",
+   "picks": {
+    "gender": "man",
+    "age_band": "50s",
+    "hairstyle": "buzz_cut",
+    "body_build": "muscular",
+    "eyelid": "double",
+    "nose": "low_flat",
+    "jaw": "slim_v",
+    "skin": "lines_pores",
+    "lips": "full",
+    "face_shape": "even"
+   }
+  },
+  {
+   "id": "mix-05",
+   "picks": {
+    "gender": "woman",
+    "age_band": "60s",
+    "hairstyle": "bangs",
+    "body_build": "average",
+    "eyelid": "monolid",
+    "nose": "high_straight",
+    "jaw": "broad_square",
+    "skin": "lines_pores",
+    "lips": "full",
+    "face_shape": "slight_asymmetry"
+   }
+  },
+  {
+   "id": "mix-06",
+   "picks": {
+    "gender": "man",
+    "age_band": "70s_plus",
+    "hairstyle": "long_over_jaw",
+    "body_build": "slim",
+    "eyelid": "monolid",
+    "nose": "low_flat",
+    "jaw": "slim_v",
+    "skin": "smooth",
+    "lips": "thin",
+    "face_shape": "even"
+   }
+  },
+  {
+   "id": "mix-07",
+   "picks": {
+    "gender": "woman",
+    "age_band": "30s",
+    "hairstyle": "short",
+    "body_build": "full",
+    "eyelid": "double",
+    "nose": "aquiline",
+    "jaw": "broad_square",
+    "skin": "lines_pores",
+    "lips": "thin",
+    "face_shape": "slight_asymmetry"
+   }
+  },
+  {
+   "id": "mix-08",
+   "picks": {
+    "gender": "man",
+    "age_band": "20s",
+    "hairstyle": "tied_back",
+    "body_build": "muscular",
+    "eyelid": "monolid",
+    "nose": "low_flat",
+    "jaw": "broad_square",
+    "skin": "smooth",
+    "lips": "full",
+    "face_shape": "even"
+   }
+  },
+  {
+   "id": "mix-09",
+   "picks": {
+    "gender": "woman",
+    "age_band": "50s",
+    "hairstyle": "long_loose",
+    "body_build": "slim",
+    "eyelid": "double",
+    "nose": "high_straight",
+    "jaw": "slim_v",
+    "skin": "lines_pores",
+    "lips": "thin",
+    "face_shape": "even"
+   }
+  },
+  {
+   "id": "mix-10",
+   "picks": {
+    "gender": "man",
+    "age_band": "40s",
+    "hairstyle": "buzz_cut",
+    "body_build": "average",
+    "eyelid": "monolid",
+    "nose": "aquiline",
+    "jaw": "broad_square",
+    "skin": "smooth",
+    "lips": "thin",
+    "face_shape": "slight_asymmetry"
+   }
+  }
+ ]
+}

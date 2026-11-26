@@ -1,0 +1,167 @@
+{
+  "status": "DRAFT",
+  "_note": "Face builder pick table (ADR 0016). DRAFT: the agent wrote every phrase, scene and fix line below; the owner reads and approves this file before the live smoke test (set status to APPROVED then). Code fills the face prompt only from this file and the two approved templates (docs/training-face-prompts.md, docs/sample-face-prompts-v2.md); no LLM writes prompt text. Users see the names from sim/strings.json (name_key), never these phrases. No phrase names a surgery or a treatment, and no phrase judges a face.",
+  "_fields": "traits {trait id: {name_key, slot person|face, values [{id, name_key, icon_key (optional), front, profile, warning_key (optional), default true|false, fit {trait eyelid|nose_bridge|jaw|skin|lips, value <face registry value>} or null}]}} in the fixed trait order. Exactly one default per trait. scenes [{id, text}]. framing_phrase: one sentence added to the front prompt just before 'Square image.'. fix_lines {failure id: text}: a retry appends exactly one. person_rule: how {PERSON} is built.",
+  "_prompt_rule": "Front: the training-face front template; {PERSON} from person_rule; {SCENE} from one scene; {TRAITS} = the front phrases of the face-slot traits in face_order, joined with commas, 'and' before the last, first letter capital (as in docs/sample-face-prompts-v2.md); then framing_phrase before 'Square image.'. Profile: the training-face profile template with {P_TRAITS} = the profile phrases of the face-slot traits in face_order, joined with commas, no 'and'. The profile phrases of person-slot traits are kept for the owner to read but are not used: 'The same person as in the uploaded photo' already covers them.",
+  "person_rule": {
+    "order": ["gender", "age_band", "body_build"],
+    "possessive_placeholder": "{POSS}",
+    "_note": "{PERSON} = the front phrases of gender, age_band and body_build joined with one space, e.g. 'woman in her 30s with an average build'. {POSS} inside the age phrase is replaced by the gender value's possessive (her/his)."
+  },
+  "face_order": ["eyelid", "nose", "jaw", "skin", "lips", "face_shape", "hairstyle"],
+  "traits": {
+    "gender": {
+      "name_key": "builder.trait.gender",
+      "slot": "person",
+      "values": [
+        {"id": "woman", "name_key": "builder.value.gender.woman", "front": "woman", "profile": "same woman", "possessive": "her", "default": true, "fit": null},
+        {"id": "man", "name_key": "builder.value.gender.man", "front": "man", "profile": "same man", "possessive": "his", "default": false, "fit": null}
+      ]
+    },
+    "age_band": {
+      "name_key": "builder.trait.age_band",
+      "slot": "person",
+      "values": [
+        {"id": "20s", "name_key": "builder.value.age_band.20s", "front": "in {POSS} 20s", "profile": "same age", "default": false, "fit": null},
+        {"id": "30s", "name_key": "builder.value.age_band.30s", "front": "in {POSS} 30s", "profile": "same age", "default": true, "fit": null},
+        {"id": "40s", "name_key": "builder.value.age_band.40s", "front": "in {POSS} 40s", "profile": "same age", "default": false, "fit": null},
+        {"id": "50s", "name_key": "builder.value.age_band.50s", "front": "in {POSS} 50s", "profile": "same age", "default": false, "fit": null},
+        {"id": "60s", "name_key": "builder.value.age_band.60s", "front": "in {POSS} 60s", "profile": "same age", "default": false, "fit": null},
+        {"id": "70s_plus", "name_key": "builder.value.age_band.70s_plus", "front": "in {POSS} 70s or older", "profile": "same age", "default": false, "fit": null}
+      ]
+    },
+    "hairstyle": {
+      "name_key": "builder.trait.hairstyle",
+      "slot": "face",
+      "values": [
+        {"id": "short", "name_key": "builder.value.hairstyle.short", "front": "short hair", "profile": "same short hair", "default": true, "fit": null},
+        {"id": "tied_back", "name_key": "builder.value.hairstyle.tied_back", "front": "hair tied back", "profile": "same hair tied back", "default": false, "fit": null},
+        {"id": "long_loose", "name_key": "builder.value.hairstyle.long_loose", "front": "long, loose hair", "profile": "same long, loose hair", "default": false, "fit": null},
+        {"id": "buzz_cut", "name_key": "builder.value.hairstyle.buzz_cut", "front": "a buzz cut", "profile": "same buzz cut", "default": false, "fit": null},
+        {"id": "bangs", "name_key": "builder.value.hairstyle.bangs", "front": "bangs over the forehead", "profile": "same bangs over the forehead", "warning_key": "builder.warn.bangs", "default": false, "fit": null},
+        {"id": "long_over_jaw", "name_key": "builder.value.hairstyle.long_over_jaw", "front": "long hair falling over the jaw", "profile": "same long hair falling over the jaw", "warning_key": "builder.warn.hair_over_jaw", "default": false, "fit": null}
+      ]
+    },
+    "body_build": {
+      "name_key": "builder.trait.body_build",
+      "slot": "person",
+      "values": [
+        {"id": "slim", "name_key": "builder.value.body_build.slim", "front": "with a slim build", "profile": "same slim build", "default": false, "fit": null},
+        {"id": "average", "name_key": "builder.value.body_build.average", "front": "with an average build", "profile": "same average build", "default": true, "fit": null},
+        {"id": "full", "name_key": "builder.value.body_build.full", "front": "with a full, rounded build", "profile": "same full, rounded build", "default": false, "fit": null},
+        {"id": "muscular", "name_key": "builder.value.body_build.muscular", "front": "with a muscular build", "profile": "same muscular build", "default": false, "fit": null}
+      ]
+    },
+    "eyelid": {
+      "name_key": "builder.trait.eyelid",
+      "slot": "face",
+      "values": [
+        {"id": "monolid", "name_key": "builder.value.eyelid.monolid", "front": "smooth single eyelids (monolids) with no crease", "profile": "same smooth single eyelid (monolid) with no crease", "default": true, "fit": {"trait": "eyelid", "value": "monolid"}},
+        {"id": "double", "name_key": "builder.value.eyelid.double", "front": "natural double eyelids with a crease", "profile": "same natural double eyelid with a crease", "default": false, "fit": {"trait": "eyelid", "value": "double"}}
+      ]
+    },
+    "nose": {
+      "name_key": "builder.trait.nose",
+      "slot": "face",
+      "values": [
+        {"id": "low_flat", "name_key": "builder.value.nose.low_flat", "front": "a low, flat nose bridge", "profile": "same low, flat nose bridge", "default": true, "fit": {"trait": "nose_bridge", "value": "low"}},
+        {"id": "high_straight", "name_key": "builder.value.nose.high_straight", "front": "a high, straight nose bridge", "profile": "same high, straight nose bridge", "default": false, "fit": {"trait": "nose_bridge", "value": "high"}},
+        {"id": "aquiline", "name_key": "builder.value.nose.aquiline", "front": "a high nose bridge with a natural bump (aquiline nose)", "profile": "same high nose bridge with a natural bump (aquiline nose)", "default": false, "fit": {"trait": "nose_bridge", "value": "high"}}
+      ]
+    },
+    "jaw": {
+      "name_key": "builder.trait.jaw",
+      "slot": "face",
+      "values": [
+        {"id": "broad_square", "name_key": "builder.value.jaw.broad_square", "front": "a broad, square jaw", "profile": "same broad, square jaw", "default": true, "fit": {"trait": "jaw", "value": "wide"}},
+        {"id": "slim_v", "name_key": "builder.value.jaw.slim_v", "front": "a slim, V-shaped jaw", "profile": "same slim, V-shaped jaw", "default": false, "fit": {"trait": "jaw", "value": "narrow"}}
+      ]
+    },
+    "skin": {
+      "name_key": "builder.trait.skin",
+      "slot": "face",
+      "values": [
+        {"id": "lines_pores", "name_key": "builder.value.skin.lines_pores", "front": "forehead lines and visible pores", "profile": "same forehead lines and visible pores", "default": true, "fit": {"trait": "skin", "value": "lines"}},
+        {"id": "smooth", "name_key": "builder.value.skin.smooth", "front": "smooth skin", "profile": "same smooth skin", "default": false, "fit": {"trait": "skin", "value": "smooth"}}
+      ]
+    },
+    "lips": {
+      "name_key": "builder.trait.lips",
+      "slot": "face",
+      "values": [
+        {"id": "thin", "name_key": "builder.value.lips.thin", "front": "thin lips", "profile": "same thin lips", "default": true, "fit": {"trait": "lips", "value": "thin"}},
+        {"id": "full", "name_key": "builder.value.lips.full", "front": "full lips", "profile": "same full lips", "default": false, "fit": {"trait": "lips", "value": "full"}}
+      ]
+    },
+    "face_shape": {
+      "name_key": "builder.trait.face_shape",
+      "slot": "face",
+      "values": [
+        {"id": "even", "name_key": "builder.value.face_shape.even", "front": "even facial features", "profile": "same even facial features", "default": true, "fit": null},
+        {"id": "slight_asymmetry", "name_key": "builder.value.face_shape.slight_asymmetry", "front": "a slight natural asymmetry between the two sides of the face", "profile": "same slight natural asymmetry", "default": false, "fit": null}
+      ]
+    }
+  },
+  "_scenes_note": "Everyday scenes, one per candidate (a different one each). Most are copied word for word from the owner-approved training-face and v2 scene lists; all are plain enough for an upper-body photo. DRAFT list for the owner.",
+  "scenes": [
+    {"id": "home_friend", "text": "taken at home by a friend"},
+    {"id": "outdoors_cloudy", "text": "outdoors on a cloudy day"},
+    {"id": "cafe_window", "text": "in a café by the window"},
+    {"id": "park_afternoon", "text": "in a park in the late afternoon"},
+    {"id": "living_room_lamp", "text": "in a living room under lamp light"},
+    {"id": "library_table", "text": "at a library table"},
+    {"id": "white_wall", "text": "against a white wall, like an ID photo"},
+    {"id": "tree_shade", "text": "outdoors in the shade of a tree"},
+    {"id": "balcony", "text": "on an apartment balcony"},
+    {"id": "studio_backdrop", "text": "in a photo studio with a plain backdrop"},
+    {"id": "bookshop", "text": "in a bookshop"},
+    {"id": "home_window_daylight", "text": "at home by a window in daylight"}
+  ],
+  "framing_phrase": "Upper-body photo.",
+  "_fix_lines_note": "A retry appends exactly one of these, chosen by the build agent by failure id. The agent never writes prompt text. DRAFT wording for the owner.",
+  "fix_lines": {
+    "not_90_degrees": "The head must be turned fully to a true 90-degree side profile, so only one eye is visible.",
+    "wrong_direction": "The face must point toward the right edge of the image.",
+    "trait_wrong": "Every face trait listed above must be clearly visible exactly as described.",
+    "different_person": "It must be the same person as in the uploaded photo, with the same face and the same hair.",
+    "more_than_one_face": "Only one person and one face in the image.",
+    "face_too_small": "The face must be large and clearly visible, filling more of the image."
+  },
+  "agent": {
+    "_note": "Build agent limits and the two Haiku judge prompts (ADR 0016, spec 'The build agent'). DRAFT like the rest of this file: the agent wrote the prompts; the owner reads them before the live smoke test. Code enforces every limit below; the prompts only explain them to the model. face_check is the system prompt of the build loop (Haiku call type face_check). illustration_check is the judge prompt for the illustration auto-check (ADR 0015), used by T5 (Haiku call type illustration_check).",
+    "max_images": 12,
+    "max_retries_per_image": 2,
+    "target_candidates": 3,
+    "max_candidates": 6,
+    "max_model_turns": 40,
+    "drop_reasons": ["front_failed", "profile_failed", "retries_used", "budget_low", "other"],
+    "judge_prompts": {
+      "face_check": [
+        "You run the check-and-retry loop of a face builder. One build makes up to three fictional adult faces from the user's trait picks. Each face (a candidate) is a pair: a front photo and a profile photo made from that front photo.",
+        "You never write prompt text: code builds every image prompt from an approved table. You only choose the next tool. Call exactly one tool in each reply.",
+        "The first message lists the trait picks as JSON (trait id, value id, and looks_like: how the pick should look) and the build limits. Start with generate_front for candidate 1.",
+        "Steps for one candidate: generate_front(candidate) -> look at the image and the code check -> report_check(candidate, view 'front', verdicts) -> if the front passed, make_profile(candidate) -> report_check(candidate, view 'profile', verdicts) -> if the profile passed, accept_candidate(candidate). Number candidates 1, 2, 3 and so on; start a new candidate only with the next unused number.",
+        "When a view fails, either retry that view with the fix_line_id that best matches the failure (at most two retries per view), or drop_candidate(candidate, reason_id). A retry of the front makes a new front photo, so its profile is made again too.",
+        "The code check (one face found, landmarks found, the expected view) comes with each image. If the code check failed, the view fails, whatever you see.",
+        "Face check items. Front: adult_look (the person clearly looks like an adult), one_person (exactly one person and one face). Profile: adult_look, true_90_degrees (a true 90-degree side view: only one eye visible), faces_right_edge (the face points toward the right edge of the image), same_person (the same person, with the same traits, as this candidate's front photo).",
+        "Also give one verdict for every trait pick, using the trait id as the item: 'yes' when the pick is clearly visible as described, 'no' when it is not. For body_build and hairstyle, answer 'not_in_frame' when that part cannot be seen in the photo. Every other item is 'yes' or 'no'.",
+        "Judge only whether each item is visible as described. Do not rate looks, do not judge the face, and do not suggest any change to the person. Keep each reason short and neutral, a few words.",
+        "Code ends the build when three candidates are accepted, when the image budget is used up, or when you call finish. Call finish when no open candidate can still pass within the images left."
+      ],
+      "illustration_check": {
+        "_note": "DRAFT. The four conditions are ADR 0001's four 'yes' conditions, as ADR 0015 uses them for built faces. One Haiku vision call gets the original and the illustration for BOTH views (front and profile) and answers each condition yes or no with a short reason. The ids are stable; T5 defines the output format and parsing.",
+        "prompt": [
+          "You check one AI-generated illustration of a visible change on a fictional face made by the face builder. You get four images: the original and the illustration for the front view, and the original and the illustration for the profile view. You are told the visible change, its region and its direction.",
+          "Answer each of the four conditions below with yes or no and a short neutral reason of a few words. If you cannot tell, answer no.",
+          "Judge only these conditions. Do not rate looks, do not judge the face, and do not say whether anyone should have any treatment."
+        ],
+        "conditions": [
+          {"id": "visible_in_one_view", "text": "The visible change can be seen when the original and the illustration are side by side at normal size, in at least one view (front or profile). A change that shows only when zoomed in is a no."},
+          {"id": "right_region_and_direction", "text": "In every view, the change is in the stated region and goes in the stated direction (for example, a nose that came out wider for 'nose narrower' is a no)."},
+          {"id": "nothing_else_changed", "text": "In every view, no other feature visibly changes shape, size or colour. Small whole-photo differences in tone, lighting or skin texture are fine, as in real before-and-after photos."},
+          {"id": "looks_like_real_photo", "text": "Every image looks like a real photo. Smeared skin, odd teeth or a plastic look is a no."}
+        ]
+      }
+    }
+  }
+}

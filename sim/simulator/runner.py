@@ -901,3 +901,85 @@ def run_tune(cell_ids=None, *, root=None, config_dir=None, cells_path=None, regi
         cell = cells_mod.current_cells(ctx["cells"])[cell_ids[0]]
         summary["lora_sweep"] = [lora_notes(c) for c in _sweep_cells(cell, sweep_settings(cell, lora_sweep))]
     return summary
+
+
+# ---------------- 만든 얼굴: 셀 하나를 얼굴 하나에 (ADR 0015) ----------------
+# 일괄 실행(run_batch)과 같은 장면 단계(_run_view: 시드 규칙, LoRA 옵션, 작업 크기, 합성, 드리프트 검사)를 쓰지만,
+# 등록부, 기록(manifest), 데이터 루트의 illustrations/ 폴더는 건드리지 않는다. 파일 저장은 부르는 쪽이 한다.
+# 아래 세 함수는 기존 동작을 하나도 바꾸지 않는 "더하기만 한" 입구다.
+
+def cell_context(*, root, config_dir=None, methods=None, strings=None, font_path=None, font=None):
+    """만든 얼굴용 실행 설정. root = 얼굴 입력이 있는 폴더 (만든 얼굴의 face_input_root).
+
+    등록부는 읽지 않는다 (만든 얼굴은 등록부에 없다). 셀 목록도 읽지 않는다 (셀 항목을 직접 받는다).
+    font: 이미 읽은 글꼴 (없으면 font_path 또는 기본 글꼴을 읽는다).
+    """
+    vcs = config.load_visible_changes(config.config_path("visible_changes", config_dir))
+    if methods is None:
+        methods = config.load_methods(config.config_path("methods", config_dir), vcs)
+    settings = config.load_settings(config.config_path("settings", config_dir))
+    missing = [k for k in V2_SETTINGS if k not in settings]
+    if missing:
+        raise RunnerError("simulator_config.json lacks %s (simulator v2 settings); re-copy the template"
+                          % ", ".join(missing))
+    return {"config_dir": config_dir, "visible_changes": vcs, "methods": methods, "settings": settings,
+            "cells": [], "registry": {"faces": {}}, "root": root,
+            "strings": strings if strings is not None else config.load_strings(),
+            "font": font if font is not None else labels.load_font(font_path), "face_inputs": {}}
+
+
+def open_cell_runner(ctx, cell, *, allow_fake=False, swap_reader=None, worker_options=None, tmp_root=None):
+    """셀의 방법을 돌릴 실행기 (InProcessRunner 또는 WorkerRunner). LoRA 셀이면 그 셀의 고정된 LoRA 설정으로.
+
+    일괄 실행과 같은 규칙: 같은 프로세스 방법은 항목의 "lora" 로, worker 방법은 worker 의 lora 옵션으로 받는다.
+    다 쓰면 부르는 쪽이 .close() 한다. LoRA 값이 비어 있으면 ValueError (lora_option).
+    """
+    mid = cell["method"]
+    entry = ctx["methods"][mid]
+    lora = lora_option(cell)
+    if entry["process"] == "in_process":
+        return InProcessRunner(mid, entry if lora is None else dict(entry, lora=lora), ctx["settings"], allow_fake)
+    tmp = Path(tmp_root) if tmp_root is not None else Path(ctx["root"]) / ".worker_tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    return WorkerRunner(mid, ctx["settings"], ctx["config_dir"], allow_fake, swap_reader, tmp, worker_options,
+                        lora=lora)
+
+
+def run_cell_on_face(ctx, cell, face_id, method_runner, *, seed_shift=0, post_composite=None):
+    """셀 하나(고정된 설정 그대로)를 얼굴 하나의 두 장면에 돌린다. 파일은 저장하지 않는다.
+
+    seed_shift: 시드 규칙의 base_seed 에 더할 값 (0 = 셀의 시드 규칙 그대로; 자동 확인 재시도는 다른 값).
+    post_composite: 합성 뒤 고리 (기본: fake 방법의 드리프트 주입만, 진짜 방법은 없음).
+    -> {"ok": bool, "views": {장면: 장면 기록 필드 (edit_prompt, seed, attempts, ...)},
+        ok 면 "images": {장면: {"result", "original", "lm"}} (원래 크기 배열),
+        실패면 "reason" (drift|error|not_supported), "detail" ("<장면>:<코드>"), "message"}
+    정면을 먼저, 그다음 측면. 정면이 실패하면 측면은 부르지 않는다 (_run_pair 와 같다).
+    """
+    entry = ctx["methods"][cell["method"]]
+    hook = post_composite if post_composite is not None else _default_post_composite(entry)
+    run_ctx = ctx
+    if seed_shift:
+        # 시드만 옮긴 설정 사본 (얼굴 입력 캐시는 같이 쓴다)
+        run_ctx = dict(ctx, settings=dict(ctx["settings"], base_seed=ctx["settings"]["base_seed"] + int(seed_shift)))
+    pair = {"face_id": face_id, "cell": cell}
+    views = {v: {"edit_prompt": cells_mod.prompt_for(cell, v)} for v in VIEWS}
+    images = {}
+    for view in VIEWS:
+        out = _run_view(run_ctx, pair, method_runner, view, hook)
+        views[view] = out["view"]
+        if not out["ok"]:
+            return {"ok": False, "views": views, "reason": out["reason"], "detail": out["detail"],
+                    "message": out["message"]}
+        images[view] = {"result": out["result"], "original": out["original"], "lm": out["lm"]}
+    return {"ok": True, "views": views, "images": images}
+
+
+def labelled_images(ctx, result, original):
+    """예시 그림과 원본에 라벨 띠를 붙인다 (일괄 실행의 저장과 같은 라벨). -> {"illustration", "original"} 배열."""
+    return {"illustration": labels.add_label(result, "result", ctx["strings"], font=ctx["font"])[0],
+            "original": labels.add_label(original, "original", ctx["strings"], font=ctx["font"])[0]}
+
+
+def write_png(img, path):
+    """PNG 를 안전하게 쓴다 (임시 파일 -> os.replace). 만든 얼굴 예시 그림 저장에 쓴다."""
+    _write_png(img, path)

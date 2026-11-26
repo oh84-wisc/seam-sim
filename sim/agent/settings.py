@@ -33,8 +33,9 @@ AGENT_FILES = {
 ROUTE_LABELS = ("answer", "idk", "refuse", "safety", "crisis", "offer_illustration", "suggest_handoff",
                 "consult_notes", "profile_check", "error")
 SAFETY_CLASSES = ("none", "possible_minor", "appearance_distress", "possible_self_harm")
+# face_check: 얼굴 만들기 에이전트 반복(얼굴 확인), illustration_check: 만든 얼굴 예시 그림 자동 확인 (ADR 0016)
 CALL_TYPES = ("safety_check", "agent_turn", "citation_check", "profile_check", "handoff_summary",
-              "consult_notes", "count_tokens")
+              "consult_notes", "count_tokens", "face_check", "illustration_check")
 PROFILE_FIELDS = ("surgeries", "allergies", "illnesses", "medicines", "smoking", "pregnancy", "note")
 CLINICIAN_TOPICS = ("cost", "recovery", "side_effects", "booking", "other")
 PROFILE_FINDINGS = ("none_with_text", "not_answered", "contradiction", "check_unavailable")
