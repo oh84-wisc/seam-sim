@@ -13,6 +13,7 @@ import re
 import unittest
 
 import sim_support  # noqa: F401  (sim/ 을 sys.path 에 넣는다)
+from source_comments import strip_comments
 
 WEB_DIR = sim_support.REPO_ROOT / "web"
 SRC_DIR = WEB_DIR / "src"
@@ -53,9 +54,10 @@ class WebStaticTest(unittest.TestCase):
         self.assertTrue(any(p.suffix == ".jsx" for p in self.files))
 
     def test_no_hangul(self):
-        # AC-S4: 소스 어디에도 한글 글자가 없어야 한다 (주석 포함)
+        # AC-S4: 코드와 문자열에는 한글 글자가 없어야 한다. 주석은 한국어로 써도 된다
+        # (주석 규칙, 2026-11-26 주인 승인). 줄 번호는 그대로라서 실패 메시지의 줄이 맞다.
         for path in self.files:
-            for n, line in enumerate(read(path).splitlines(), 1):
+            for n, line in enumerate(strip_comments(read(path), path.suffix).splitlines(), 1):
                 self.assertIsNone(HANGUL.search(line), "%s:%d has Hangul" % (path.name, n))
 
     def test_string_keys_exist(self):

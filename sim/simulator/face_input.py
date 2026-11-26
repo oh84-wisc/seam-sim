@@ -10,12 +10,13 @@
 3. 주입된 검출기(detector)로 얼굴을 찾는다. 0개 -> no_face, 2개 이상 -> multiple_faces.
 4. 장면 검사 (offset = x(코끝 1) - (x234 + x454) / 2):
    - 정면: |offset| / W <= frontal_limit_frac_W 이면 통과, 아니면 not_frontal. W = |x454 - x234| (그대로).
-   - 측면: 측면에서는 234 와 454 가 거의 겹쳐 |x454 - x234| 가 안정된 너비가 아니므로,
-     랜드마크 478 개 전체의 가로 폭 span = max x - min x 로 나눈다.
+   - 측면: 측면에서는 234 와 454 가 겹치지는 않지만 얼굴의 절반 정도만 덮고, 고개를 돌린 정도에 따라
+     |x454 - x234| 가 달라진다 (진짜 측면 세 장에서 159~181 px, 전체 폭은 327~352 px). 그래서 안정된 너비가
+     아니므로, 랜드마크 478 개 전체의 가로 폭 span = max x - min x 로 나눈다.
        offset / span >= profile_limit_frac             -> 통과 (코가 오른쪽 가장자리를 향한 측면)
        offset < 0 이고 |offset| / span >= profile_limit_frac -> wrong_direction (왼쪽을 향함, 좌우 뒤집힘)
        그 밖 (덜 돌아감, 정면, 3/4 측면)              -> not_profile
-     이 정의와 profile_limit_frac 값은 UNVERIFIED 다: T12 가 진짜 측면 세 장(face-02, -05, -06)으로 재서 정한다.
+     이 정의와 profile_limit_frac 값은 2026-11-19 에 진짜 측면 세 장(face-02, -05, -06)으로 재서 정했다 (T12).
      (simulator_config.json 의 _profile_W_note, _profile_limit_note 가 여기를 가리킨다.)
 5. 통과하면 face_inputs/<face id>/<view>/ 에 이미지와 랜드마크를 저장한다. 부위 면적 검사는 장면별 범위로 한다
    (측면은 넓힌 부위, regions.view_mask).

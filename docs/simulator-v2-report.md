@@ -425,9 +425,9 @@ These were your approvals or the orchestrator's decisions under your standing ap
 ### Follow-ups worth doing (not done in this run)
 
 1. ~~Delete `sim/viewer/practice.html`~~ done by you on 2026-11-19; suite then 493 OK.
-2. Reword `_profile_W_note` in `sim/simulator_config.json` and the matching text in `face_input.py`. On real profiles, landmarks 234 and 454 are 159-181 px apart, not "nearly overlapping"; the span definition itself works.
-3. The fixture writes face-06 P-03 final records although face-06 is out of bounds for P-03 on the profile. Drop them or comment why they are there.
-4. The no-Hangul tests for `sim/viewer/` and `web/src/` ban Hangul in comments too. That conflicts with the "comment key code in Korean" rule, so those files have English comments. The fix would be to let the tests skip comments; you decide.
+2. ~~Reword `_profile_W_note` in `sim/simulator_config.json` and the matching text in `face_input.py`. On real profiles, landmarks 234 and 454 are 159-181 px apart, not "nearly overlapping"; the span definition itself works.~~ Done 2026-11-26: the config note was already reworded; the Korean comment in `face_input.py` now says the same.
+3. ~~The fixture writes face-06 P-03 final records although face-06 is out of bounds for P-03 on the profile. Drop them or comment why they are there.~~ Done 2026-11-26: kept on purpose and commented in `fixture.py` (they check that records of a face that is not tried are never counted or shown).
+4. ~~The no-Hangul tests for `sim/viewer/` and `web/src/` ban Hangul in comments too. That conflicts with the "comment key code in Korean" rule, so those files have English comments. The fix would be to let the tests skip comments; you decide.~~ Done 2026-11-26 (owner OK): the three no-Hangul tests strip comments first (`sim/tests/source_comments.py`, tested in `test_source_comments.py`); Hangul in code and strings is still caught.
 5. Stray files the delete hook kept: `/tmp/x.jpg` (a copy of a fictional screenshot) and the critics' scratch fixtures in the session scratchpad.
 
 ### Run diagram

@@ -11,8 +11,10 @@
 import json
 import re
 import unittest
+from pathlib import Path
 
 import sim_support  # noqa: F401  (sim/ 을 sys.path 에 넣는다)
+from source_comments import strip_comments
 
 VIEWER_DIR = sim_support.SIM_DIR / "viewer"
 STRINGS_PATH = sim_support.SIM_DIR / "strings.json"
@@ -71,9 +73,10 @@ class ViewerV2StaticTest(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_no_hangul_in_sources(self):
-        # AC-S4: 보이는 글은 모두 /api/strings 에서 온다. 주석에도 한글을 쓰지 않는다.
+        # AC-S4: 보이는 글은 모두 /api/strings 에서 온다. 코드와 문자열에는 한글을 쓰지 않는다.
+        # 주석은 한국어로 써도 된다 (주석 규칙, 2026-11-26 주인 승인).
         for name in SOURCES:
-            found = HANGUL.findall(read(name))
+            found = HANGUL.findall(strip_comments(read(name), Path(name).suffix))
             self.assertEqual(found, [], "%s has Hangul: %r" % (name, found[:5]))
 
     def test_review_page_is_blind(self):

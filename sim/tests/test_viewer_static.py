@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 import sim_support  # noqa: F401  (sim/ 을 sys.path 에 넣는다)
+from source_comments import strip_comments
 
 VIEWER_DIR = sim_support.SIM_DIR / "viewer"
 STRINGS_PATH = sim_support.SIM_DIR / "strings.json"
@@ -57,9 +58,10 @@ class ViewerStaticTest(unittest.TestCase):
             self.assertTrue((VIEWER_DIR / name).is_file(), name)
 
     def test_no_hangul_anywhere(self):
-        # AC-S4: 뷰어 폴더 어디에도 한글 글자가 없어야 한다
+        # AC-S4: 뷰어 폴더의 코드와 문자열에는 한글 글자가 없어야 한다.
+        # 주석은 한국어로 써도 된다 (주석 규칙, 2026-11-26 주인 승인).
         for path in all_viewer_files():
-            text = path.read_text(encoding="utf-8")
+            text = strip_comments(path.read_text(encoding="utf-8"), path.suffix)
             found = HANGUL.findall(text)
             self.assertEqual(found, [], "%s has Hangul: %r" % (path.name, found[:5]))
 

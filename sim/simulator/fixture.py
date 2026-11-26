@@ -24,8 +24,10 @@
 - face-06 은 측면 입술 부위가 면적 범위보다 작다 -> 입술 시술(P-03)의 시도한 얼굴이 아니다.
 
 시나리오 "full" (최종 라운드, 모두 고정된 현재 버전):
-- lip_filler (P-03): P-03.FLUX3K 2/2 통과 (face-02, face-05 yes) -> 선택. face-06 의 최종 답은 no ->
-  face-06 은 no_example (fit.reason.no_example), 그림 경로는 404.
+- lip_filler (P-03): P-03.FLUX3K 2/2 통과 (face-02, face-05 yes) -> 선택. face-06 은 시도한 얼굴이 아니라서
+  2/2 에 들어가지 않는다 -> face-06 은 no_example (fit.reason.no_example), 그림 경로는 404.
+  face-06 의 P-03 최종 기록 (FLUX3K 답 no, A 평가 전) 은 일부러 남긴다: 시도한 얼굴이 아닌 얼굴의 기록은
+  요약에서 절대 세지 않는다는 것 (summary.py), 그리고 그 기록이 있어도 그림이 안 보인다는 것을 확인하려고.
   P-03.A: face-02 yes, face-05 실패(측면 드리프트) -> 통과 못 함.
 - double_eyelid (P-01): P-01.QWEN21 3/3 통과 -> 선택. P-01.FLUX3K 는 face-06 not_sure -> 통과 못 함.
 - rhinoplasty (P-06): P-06.FLUX3K 와 P-06.QWEN21 모두 3/3, FLUX3K 가 더 빨라 선택.
@@ -475,6 +477,8 @@ FULL_CELLS = [("P-03.FLUX3K", 1, True), ("P-03.A", 1, True), ("P-01.QWEN21", 1, 
               ("P-06.FLUX2K4", 1, False), ("P-01.FLUX2K4", 1, False)]
 # 최종 기록: 셀 버전 -> 얼굴마다 답. None = 평가 전, "FAILED" = 실패 기록 (측면 드리프트).
 PLAN = {
+    # face-06 의 P-03 기록은 시도한 얼굴이 아닌 얼굴의 기록이다 (측면 입술이 범위 밖). 일부러 남긴다:
+    # 요약이 이 기록을 세지 않고, 시뮬레이터가 이 그림을 보여 주지 않는지 확인하는 용도 (위 설명 참고).
     ("P-03.FLUX3K", 1): {"face-02": "yes", "face-05": "yes", "face-06": "no"},
     ("P-03.A", 1): {"face-02": "yes", "face-05": "FAILED", "face-06": None},
     ("P-01.QWEN21", 1): {"face-02": "yes", "face-05": "yes", "face-06": "yes"},
