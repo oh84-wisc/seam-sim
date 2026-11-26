@@ -1003,6 +1003,17 @@ def _runs_locally(ctx, cell):
     return ctx["methods"][cell["method"]].get("run_locally") is True
 
 
+def _ratings_path(root):
+    """평가 파일 경로: 백엔드(backend.resolve_paths)와 같은 규칙.
+
+    기본 데이터 루트(sim/data)면 sim/results/ratings.json, 다른 데이터 루트면 <root>/ratings.json.
+    (예전에는 늘 <root>/ratings.json 을 읽어서, 기본 루트에서는 평가가 하나도 없는 것으로 보였다.)"""
+    r = Path(paths.data_root(root))
+    if r.resolve() == Path(paths.DEFAULT_DATA_ROOT).resolve():
+        return paths.DEFAULT_RATINGS_PATH
+    return paths.ratings_path(r)
+
+
 def _chosen_cells_from_summary(ctx):
     """요약(summary.chosen_methods)의 보이는 변화마다 선택된 방법 -> {vc id: 그 (vc, 방법) 의 현재 셀 또는 None}.
 
@@ -1014,7 +1025,7 @@ def _chosen_cells_from_summary(ctx):
     has, reg_status = summary_mod.face_status(reg, ctx["visible_changes"], ctx["root"], ctx["settings"])
     s = summary_mod.summarize(registry_doc=reg, visible_changes=ctx["visible_changes"], methods=ctx["methods"],
                               cells=ctx["cells"], records=manifest.load(ctx["root"]),
-                              ratings_doc=ratings_mod.load(ctx["root"]), face_inputs=has,
+                              ratings_doc=ratings_mod.load(path=_ratings_path(ctx["root"])), face_inputs=has,
                               region_status=reg_status, settings=ctx["settings"])
     cur = cells_mod.current_cells(ctx["cells"])
     out = {}
