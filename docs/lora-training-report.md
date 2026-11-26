@@ -311,3 +311,40 @@ Done by the owner and Claude after the build. Result: **passed** (`lora_runs rev
 - **Picking among passing settings.** The owner found all six passing settings usable. Rule used: strength 0.8, then the most change inside the region and the least drift outside (manifest `change_inside_mean` / `drift_outside_mean`). Rough pixel measures from one face, used only as a tie-breaker.
 - **Frozen by the owner:** P-01.FLUX2K4L step 1000 @ 0.8; P-01.FLUX2K9L final @ 0.8; P-03.FLUX2K9L step 1000 @ 0.8; P-03.FLUX2K4L final @ 1.5.
 - **Batch.** The four cells on face-02, face-05 and face-06, both views: 12 of 12 ok. Not rated yet: the final round waits until the owner has frozen every other cell wanted in the final version (one final round, ADR 0001).
+
+## 18. Re-tune, final round and summary (2026-11-25 to 2026-11-26)
+
+- **Re-tune.** All 23 unfrozen cells (A, QWEN21, FLUX3K, FLUX2K4, FLUX2K9) on the new face-05: 23 of 23 ok. Blind ratings: 9 yes, 2 not sure, 12 no. Most "no" notes describe method limits (A warps the side view; FLUX3K mostly shifts the tone), so no prompts were changed.
+- **Plain vs LoRA (presentation).** Same face, same seeds, tuning ratings. P-01: plain 4B no (wrinkles, one eye in side view), plain 9B not sure (thicker eyebrows), both LoRAs yes. P-03: plain 4B no, LoRA 4B not sure; plain 9B and LoRA 9B both yes. Sheets: `sim/results/screenshots/plain-vs-lora-P-01.jpg` and `-P-03.jpg` (git-ignored). The plain P-01/P-03 FLUX2K cells stay unfrozen on the owner's choice.
+- **Frozen by the owner (2026-11-26):** P-03.QWEN21, P-06.FLUX2K9, P-07.FLUX3K, P-07.FLUX2K4, P-07.FLUX2K9, P-08.FLUX3K, P-08.FLUX2K4, P-08.FLUX2K9.
+- **Batch.** Those 8 cells: 15 of 15 ok (P-07 and P-08 do not fit face-02; P-08 does not fit face-06).
+- **Final round.** 27 items (these 15 plus the 12 LoRA items), all rated by the owner.
+
+| Visible change | Cell | face-02 | face-05 | face-06 | Yes |
+|---|---|---|---|---|---|
+| P-01 | FLUX2K4L | not sure | yes | not sure | 1/3 |
+| P-01 | FLUX2K9L | yes | yes | not sure | 2/3 |
+| P-03 | FLUX2K4L | yes | not sure | yes | 2/3 |
+| P-03 | FLUX2K9L | yes | yes | yes | 3/3 |
+| P-03 | QWEN21 | yes | yes | no | 2/3 |
+| P-06 | FLUX2K9 | yes | yes | no | 2/3 |
+| P-07 | FLUX2K4 | - | yes | no | 1/2 |
+| P-07 | FLUX2K9 | - | yes | yes | 2/2 |
+| P-07 | FLUX3K | - | yes | not sure | 1/2 |
+| P-08 | FLUX2K4 | - | yes | - | 1/1 |
+| P-08 | FLUX2K9 | - | yes | - | 1/1 |
+| P-08 | FLUX3K | - | yes | - | 1/1 |
+
+- **Summary code brought in line with ADR 0001 (2026-11-26, owner-approved).** `sim/simulator/summary.py` still applied the older "every face tried is yes" pass line (as amended 2026-11-18), so P-01 and P-06 had no chosen method. It now follows the 2026-11-20 per-face rule: the chosen method is the current cell with the most yes faces (then the shorter mean generation time, then the cell list order), among cells that are fully rated, not dropped and have at least one yes. A cell's own verdict still shows whether every face is yes; the labels now read "모든 얼굴 예" / "예 아닌 얼굴 있음". The simulator tab code was already per face (only yes illustrations of the chosen cell are shown) and is unchanged. Existing tests that asserted the old rule were changed with the owner's OK: `test_backend.py`, `test_backend_v2.py`, `test_summary_ratings.py` and `test_pass_line_v2.py` (pass-line key, the chosen-method expectations, and the "no proven cell" cases, now split into "most yes faces is still chosen" and "no yes face means no chosen method").
+- **Chosen methods (final):**
+
+| Visible change | Chosen method | Yes faces | What users see |
+|---|---|---|---|
+| P-01 eyelid | klein 9B + edit LoRA | 2/3 | face-02, face-05; face-06 "no example" |
+| P-03 lips | klein 9B + edit LoRA | 3/3 | all three faces |
+| P-06 nose bridge | klein 9B | 2/3 | face-02, face-05; face-06 "no example" |
+| P-07 jawline | klein 9B | 2/2 | face-05, face-06 (does not fit face-02) |
+| P-08 skin (trial) | klein 4B | 1/1 | face-05 only (a three-way 1/1 tie broken by the shorter generation time) |
+
+  The simulator states above were checked by calling the backend's `face_treatments` on the real data. Screenshots: `sim/results/screenshots/final-summary.jpg` (before) and `final-summary-per-face.jpg` (after), both git-ignored.
+- **Caveat.** Prompts were tuned on face-05, so its final ratings may be a little optimistic. P-08 rests on face-05 alone.
