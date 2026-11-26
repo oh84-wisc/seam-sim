@@ -1,0 +1,307 @@
+{
+  "spec": "docs/comparison-modes-spec.md",
+  "glossary": "GLOSSARY.md",
+  "adrs": [
+    "docs/adr/0006-two-fixed-views-not-3d.md",
+    "docs/adr/0011-placeholder-illustrations.md",
+    "docs/adr/0014-comparison-modes-replace-region-outline.md"
+  ],
+  "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests",
+  "notes": [
+    "Unrelated working-tree changes: sim/placeholders.json (and earlier sim/measurements.json) were modified by the owner before this feature. No unit touches, reverts or commits them. GLOSSARY.md and docs/adr/0014 are uncommitted outputs of the /grill-with-docs session; they are protected and no unit edits them.",
+    "Plan decision (owner confirms on reading): 'locked' is today a leftover prop from the old adult gate. TreatmentView never passes locked=true, and while a treatment loads the whole TreatmentView is not shown (only the loading shimmer). So AC-15's 'while locked' part cannot be reached in the running app. T2 keeps the locked prop and disables every tab and control with it; the critic checks that statically (every <button>/<input> in the comparison files has disabled={locked} or a stricter condition) and with a short throwaway render probe if the worker finds one easy. The safety-path half of AC-15 is a real browser check (T3, T4).",
+    "Plan decision: the new comparison component goes in a new file web/src/ComparisonBox.jsx (mode tabs + the three bodies). web/src/CompareSlider.jsx stays as the Split body and keeps exporting LoadingCover (SimulatorTab imports it). This keeps the hint code where it is and makes 'the hint plays only in split' fall out of the structure: the Split body is the only one that calls startHint.",
+    "Only T1 edits sim/simulator/backend.py and the four backend/agent test files. Only T2 and T3 edit sim/strings.json (T2 adds compare.* keys, T3 removes region.caption and region.outline_alt), so T3 runs after T2.",
+    "Existing tests may be edited only in the lines that pin the outline on the simulator tab or in /api/sim (owner-approved, ADR 0014): test_backend.py, test_backend_v2.py, test_agent_placeholders.py, test_agent_safety_path.py (T1), test_web_static.py and test_web_v2_static.py (T3). The review-route outline assertions (e.g. test_backend_v2.py around line 373, test_archived_records.py, test_face_input*.py) stay unchanged. Each changed test is listed with its reason in the unit's result and in the report.",
+    "Browser checks run on the 'web-dev' preview (.claude/launch.json, port 5173) with a local backend. Real local sample faces are AI-generated and may be used. A placeholder illustration for AC-17 comes from a throwaway data root in the session scratchpad (as in ui-polish T4), never by editing sim/placeholders.json. No paid API call; SPEND.md unchanged.",
+    "Screenshots go to the git-ignored folder sim/data/screens/comparison-modes/ (named <unit>_<screen>_<theme>.png). Never committed. Check `git check-ignore` before saving.",
+    "Uncertain until checked in the browser: whether a 500 ms swap is comfortable on the real faces. AC-11 measures the rate; the owner judges comfort from the screenshots/run."
+  ],
+  "parallelReasons": {
+    "T1 | T2": "T1 changes only sim/simulator/backend.py and backend/agent tests; T2 changes only web/src comparison files and adds compare.* keys to sim/strings.json. No shared file, neither plugs into the other's interface, and each one's checks (backend server tests vs. build + static checks) run without the other's code.",
+    "T3": "Not parallel: it wires T2's ComparisonBox and stop function into the tab (seam), edits sim/strings.json after T2, and its 'region.caption not used in the backend' check needs T1.",
+    "T4": "Not parallel: it checks T1-T3 together."
+  },
+  "units": [
+    {
+      "id": "T1",
+      "title": "/api/sim treatment detail lists only original and illustration",
+      "goal": "The /api/sim treatment detail answer gives, per view, exactly `original` and `illustration` links (same PNG bytes as before) and label keys exactly `original` and `illustration`, for real and placeholder illustrations. It no longer sends a region caption key but still sends the region note key and the region key. `/api/sim/.../<view>/outline` answers 404 like any unknown kind. The review image route still serves `outline`, the pipeline still draws overlay images, and `label.overlay` stays.",
+      "method": "- sim/simulator/backend.py: give /api/sim its own kind tuple (original, illustration) and its own label-key map; keep the review route's REVIEW_IMAGE_KINDS, IMAGE_FILE_KIND['outline'] and LABEL_KEYS['outline'] (or an equivalent review-only map) as they are. The sim image route checks the sim tuple, so 'outline' falls into the existing 404 branch. Drop `region_caption_key` from the detail answer; keep `region_note_key` and `region_key`. Placeholder details go through the same code path, so they follow the same rule; confirm it.\n- Update the module docstring route list for /api/sim (review line unchanged). Korean comments on the changed lines.\n- New test file sim/tests/test_comparison_modes_backend.py with the local Server harness from test_backend_v2.py (and the placeholder setup from test_agent_placeholders.py): AC-1, AC-2, AC-3.\n- Change only the outline lines in: test_backend.py (~519 view link set), test_backend_v2.py (treatment-detail label/view-set test ~452-466, profile-outline test ~468 -> same plain-profile-region check against the review image route of the same record, the no-example 404 loop ~540, the host-check path ~708 -> another /api/sim image), test_agent_placeholders.py (KINDS, FILE_KIND, label_keys ~175), test_agent_safety_path.py (KINDS). Record each change and why.",
+      "verification": [
+        "AC-1: for every available treatment on every rated face in the test data, and for one placeholder illustration, `set(d['views'][view]) == {'original','illustration'}` for both views, each link serves 200 image/png with bytes equal to manifest.file_path(rec, kind, root, view), and `d['label_keys'] == {'original':'label.original','illustration':'label.result'}`.",
+        "AC-2: GET /api/sim/faces/<face>/treatments/<available>/<front|profile>/outline returns 404 with error.E_NOT_FOUND; GET /api/review/images/<id>/<view>/outline still returns 200 image/png (existing review tests pass unchanged).",
+        "AC-3: the detail answer has no `region_caption_key`; it still has `region_note_key == 'region.note'` and `region_key`.",
+        "`git diff` of the four existing test files touches only lines that pin outline on /api/sim; nothing deleted besides those assertions; the profile-region check still exists (now on the review route).",
+        "sim/strings.json, web/, the pipeline (compose.py, regions.py, runner.py, commands.py, fixture.py) and the review routes are unchanged.",
+        "Full suite `.venv/bin/python -W ignore -m unittest discover -s sim/tests` passes (except test_web_static's backend key list, which is unaffected by T1 because region.caption still exists in strings until T3)."
+      ],
+      "files": [
+        "sim/simulator/backend.py",
+        "sim/tests/test_comparison_modes_backend.py",
+        "sim/tests/test_backend.py",
+        "sim/tests/test_backend_v2.py",
+        "sim/tests/test_agent_placeholders.py",
+        "sim/tests/test_agent_safety_path.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/measurements.json",
+        "sim/strings.json",
+        "web/",
+        "sim/simulator/compose.py",
+        "sim/simulator/regions.py",
+        "sim/simulator/runner.py",
+        "sim/viewer/",
+        "every other existing file under sim/tests/"
+      ],
+      "dependsOn": [],
+      "parallelWith": [
+        "T2"
+      ],
+      "adrs": [
+        "docs/adr/0014-comparison-modes-replace-region-outline.md",
+        "docs/adr/0011-placeholder-illustrations.md",
+        "docs/adr/0006-two-fixed-views-not-3d.md"
+      ],
+      "stories": [
+        26,
+        27,
+        29
+      ],
+      "existingTestChanges": [
+        "test_backend.py, test_backend_v2.py, test_agent_placeholders.py, test_agent_safety_path.py: only the lines that pin outline on /api/sim (owner-approved, ADR 0014)."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Comparison box with Split, Overlay and Blink comparison modes",
+      "goal": "A ComparisonBox component takes the original link, the illustration link and the locked flag and shows three mode tabs (나눠 보기, 겹쳐 보기, 번갈아 보기) above one box of a fixed size. Split is today's drag split with the one-time hint. Overlay puts the illustration over the original with a 0-100 blend slider that starts at 0, end labels 원본 / 예시 그림, no number, and the 'not a treatment amount' note. Blink swaps the two pictures every 500 ms from the original, with a 멈추기 / 다시 보기 toggle; under reduced motion it starts paused with a 바꾸기 button. The chosen comparison mode lives in a module variable (starts as split, survives remounts, resets on reload). The blink timer lives in a module with an exported stop function and stops itself when its box is gone. All new visible text is in sim/strings.json under `compare.` in ko and en.",
+      "method": "- web/src/comparisonMode.js (new): module-level `let chosenMode = \"split\"` with getMode()/setMode(name), like sliderHint.js's hintPlayed flag. No hook.\n- web/src/blinkTimer.js (new): module-level interval id. startBlink(boxElement, onSwap) starts a 500 ms setInterval; every tick first checks `boxElement.isConnected` and calls stopBlink() if false; stopBlink() clears the id and is safe to call when nothing runs. Exported stopBlink is the one the tab handlers will call (T3). The box element comes from a ref callback, not an effect hook.\n- web/src/ComparisonBox.jsx (new): props { t, originalSrc, illustrationSrc, locked }. State: mode (initial getMode()). Tabs: a role=group (or tablist) of three buttons with aria-pressed (or aria-selected), styled like ViewSwitcher (chosen = accent), all `disabled={locked}`. A tab click calls stopBlink(), setMode(), sets state. Bodies, all inside the same box size:\n  * Split: the existing CompareSlider (line at 50, pointer drag, range input, shimmer, startHint/cancelHint), unchanged in behaviour.\n  * Overlay: original underneath, illustration absolutely on top with inline `style.opacity = value/100`; a range input 0-100 starting at 0 with an accessible label (compare.overlay_slider), end labels compare.overlay_from / compare.overlay_to, no number or %, the note compare.overlay_note under it. Disabled when locked.\n  * Blink: one place showing either picture (both <img> stacked, only the inactive one hidden, so no reload flicker); starts on the original. Normal motion: start the timer when the body's ref is attached (ref callback), toggle button 멈추기 / 다시 보기 (aria-pressed or a clear label). Reduced motion (matchMedia checked when the mode starts, like startHint): starts paused, shows 바꾸기 that swaps once per press. Buttons disabled when locked; when locked the timer does not start.\n  Only the two <img> elements inside the box may change opacity or visibility. No animate-/transition-/opacity- classes on anything outside the box. The component never renders the label caption or badge (T3 places them under it).\n- web/src/CompareSlider.jsx: keep as the Split body and keep exporting LoadingCover; only small changes if needed (e.g. accept a size class). sliderHint.js unchanged unless a tiny change is needed for 'no hint outside split' (it should not be: only the split body calls startHint).\n- sim/strings.json: add under ko and en: compare.group (tab group label), compare.split, compare.overlay, compare.blink, compare.overlay_slider, compare.overlay_from, compare.overlay_to, compare.overlay_note, compare.pause, compare.resume, compare.swap (names may vary but all under `compare.`). Korean drafts from the spec: 나눠 보기, 겹쳐 보기, 번갈아 보기, 원본, 예시 그림, '투명도는 두 그림을 섞어 보는 정도일 뿐, 시술의 정도가 아닙니다', 멈추기, 다시 보기, 바꾸기. No existing key changes.\n- Korean comments on key code (module variables, timer self-stop, reduced-motion check). No Hangul, URLs or effect hooks in code.",
+      "verification": [
+        "`npm --prefix web run build` succeeds; web/package.json and package-lock.json unchanged.",
+        "Static: no `use\\w*Effect` in any changed/new web file; no Hangul and no URL in web/src (existing test_web_static passes unchanged).",
+        "Static: blinkTimer.js exports a stop function; the interval callback checks isConnected (or an equivalent 'box still on page' test) and stops itself.",
+        "Static: comparisonMode.js holds the mode in a module-level variable whose initial value is \"split\".",
+        "Static: every <button> and <input> in ComparisonBox.jsx and CompareSlider.jsx has disabled={locked} (or a condition that includes locked); the tab buttons carry aria-pressed or role=tab+aria-selected.",
+        "Static: only the split body calls startHint; the overlay body shows no `%` and no `{value}` text; the overlay slider starts at 0 and the split line at 50.",
+        "AC-8 subset: every `compare.` key used in web/src exists in ko and en of sim/strings.json, and none of the new strings contains need / suitable / recommend / 필요 / 추천 / 적합 (case-insensitive), nor 더 / 덜 used about the face.",
+        "`git diff sim/strings.json` only adds compare.* keys.",
+        "Full suite passes (ComparisonBox is not yet wired in; the tab still renders as before)."
+      ],
+      "files": [
+        "web/src/ComparisonBox.jsx",
+        "web/src/comparisonMode.js",
+        "web/src/blinkTimer.js",
+        "web/src/CompareSlider.jsx",
+        "web/src/sliderHint.js",
+        "web/src/index.css",
+        "sim/strings.json"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/measurements.json",
+        "sim/tests/ (existing files)",
+        "sim/simulator/",
+        "web/src/TreatmentView.jsx",
+        "web/src/SimulatorTab.jsx",
+        "web/src/App.jsx",
+        "web/src/api.js",
+        "web/package.json",
+        "web/package-lock.json"
+      ],
+      "dependsOn": [],
+      "parallelWith": [
+        "T1"
+      ],
+      "adrs": [
+        "docs/adr/0014-comparison-modes-replace-region-outline.md",
+        "docs/adr/0006-two-fixed-views-not-3d.md"
+      ],
+      "stories": [
+        2,
+        3,
+        4,
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        19,
+        20,
+        21,
+        28
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Simulator tab uses the comparison box; outline picture and its wording leave",
+      "goal": "The treatment view is one column: heading and description, view switcher, ComparisonBox (at most about two thirds of the page width), the illustration label caption with the placeholder badge when it applies (safety text, full strength), then one region line 'region.note: <region>'. No outline image, no 'region.caption' text and no outline alt text anywhere in the web app, backend or strings file. Image preloading asks only for original and illustration. Every handler that changes mode, view, treatment or face, leaving the simulator tab and switching on the safety path calls the blink stop function. The new static test file passes, and the two existing web static tests are changed only where they pin the outline.",
+      "method": "- web/src/TreatmentView.jsx: remove the outline <figure>; render ViewSwitcher, then `<ComparisonBox key={view} ... />` inside a container capped at ~2/3 width (max-w-2xl or similar), then the existing data-safety-text figcaption (unchanged classes, no motion/opacity classes), then a <p> with `t(detail.region_note_key): t(detail.region_key)`. Keep the `key={view}` reset and `detail.views[view]` link choice.\n- web/src/SimulatorTab.jsx: call stopBlink() at the start of pickFace, pickTreatment, pickView and enterSafetyPath (a new treatment/face already remounts the box because detail goes to null first; confirm in the browser).\n- web/src/App.jsx: openTab calls stopBlink() when leaving the simulator tab (and onOpenIllustration, which remounts the tab).\n- web/src/api.js: treatmentImageLinks asks only for original and illustration; update its comment.\n- sim/strings.json: remove region.caption and region.outline_alt from ko and en. Keep region.note, region.common, label.overlay.\n- sim/tests/test_web_static.py: drop region.caption and region.outline_alt from the backend key list only. sim/tests/test_web_v2_static.py: preload test kinds -> original, illustration; view-link test drops links.outline (keeps links.original, links.illustration, key={view}, label key). Record each change and why.\n- New sim/tests/test_web_compare_static.py (Korean docstring, prior art test_web_polish_static.py): AC-4, AC-5, AC-6 (re-assert the marker on the caption and badge), AC-7 (no effect hook in web/src; blinkTimer exports a stop function; that name is called inside pickFace, pickTreatment, pickView, enterSafetyPath in SimulatorTab.jsx, inside the tab-leave path of openTab in App.jsx, and inside the mode-tab handler in ComparisonBox.jsx), AC-8 (all ko/en values of compare.* keys free of the banned words).",
+      "verification": [
+        "New static test file passes and covers AC-4..AC-8; mutation check: removing one stopBlink call, re-adding 'outline' to treatmentImageLinks, or re-adding region.caption to a source each makes it fail (worker proves, critic spot-checks one).",
+        "AC-6: test_web_polish_static.py AC-2/AC-3 pass unchanged.",
+        "`git diff` of test_web_static.py and test_web_v2_static.py touches only the outline/caption lines named in the method.",
+        "grep: `region.caption`, `region.outline_alt`, `links.outline` and `\"outline\"` appear nowhere in web/src, sim/simulator/backend.py or sim/strings.json (`label.overlay` and the review/pipeline code are untouched).",
+        "Browser (web-dev + local backend), light theme: AC-9 (opens in 나눠 보기, line at 50, hint plays once on the first illustration, no outline <img>, no '표시된 곳' text, the region line reads '이 시술에 대해 사람들이 흔히 문의하는 부위: <region>'); AC-10 (overlay img computed opacity 0 at start, 1 at slider max, end labels and note shown, no '%' in the box); AC-11 (5-7 swaps in 3 s by sampling which img is visible; 멈추기 stops, 다시 보기 restarts; with reduced motion emulated, no self swap in 3 s and 바꾸기 swaps once per press); AC-12 (overlay kept and reset to 0 across 정면->측면, another treatment, another face; split back to 50; blink restarts on the original; reload opens in split); AC-13 (after leaving blink by another mode, view, treatment, face and the chat tab, no swap in 2 s); AC-16 (Tab reaches the mode tabs, sliders and blink buttons; Enter/Space/arrow keys work; the chosen tab is exposed as pressed/selected in the accessibility tree).",
+        "Browser: AC-14 sampled in split, overlay and mid-blink: every [data-safety-text] element and all its ancestors have computed opacity 1 and animation-name none.",
+        "Browser: AC-15 safety path shows no tabs and no box; the illustration offer from the chat still opens the offered treatment in 나눠 보기 (story 25).",
+        "One screenshot per mode in light saved to sim/data/screens/comparison-modes/ (git-ignored) as proof; the full set is T4's.",
+        "`npm --prefix web run build` succeeds; full suite passes."
+      ],
+      "files": [
+        "web/src/TreatmentView.jsx",
+        "web/src/SimulatorTab.jsx",
+        "web/src/App.jsx",
+        "web/src/api.js",
+        "web/src/ComparisonBox.jsx",
+        "web/src/index.css",
+        "sim/strings.json",
+        "sim/tests/test_web_compare_static.py",
+        "sim/tests/test_web_static.py",
+        "sim/tests/test_web_v2_static.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/measurements.json",
+        "sim/simulator/",
+        "sim/viewer/",
+        "every other existing file under sim/tests/",
+        "web/package.json",
+        "web/package-lock.json"
+      ],
+      "dependsOn": [
+        "T1",
+        "T2"
+      ],
+      "parallelWith": [],
+      "adrs": [
+        "docs/adr/0014-comparison-modes-replace-region-outline.md",
+        "docs/adr/0011-placeholder-illustrations.md",
+        "docs/adr/0006-two-fixed-views-not-3d.md"
+      ],
+      "stories": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        28,
+        29
+      ],
+      "existingTestChanges": [
+        "test_web_static.py (backend key list: drop region.caption, region.outline_alt) and test_web_v2_static.py (preload kinds, view-link fields): only the outline lines (owner-approved, ADR 0014)."
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Integrated browser check, screenshot set and feature report",
+      "goal": "T1-T3 work together in the running app; AC-1..AC-17 are re-run and recorded with measured values; the full AC-17 screenshot set exists in the git-ignored folder; docs/comparison-modes-report.md maps every user story (1-30) to how it was verified, lists every changed existing test with its reason, and says what stays unverified (the 'locked' state, swap comfort).",
+      "method": "Run the full suite and `npm --prefix web run build`. Start the local backend (with a scratchpad data root that has one placeholder illustration for the badge) and the 'web-dev' preview. Re-run AC-9..AC-16 in light and dark, AC-11/AC-14 also with reduced motion emulated, using small JavaScript probes (getComputedStyle up the ancestor chain, getAnimations, sampling the visible blink image every 50 ms for 3 s, setInterval counting via a probe that counts visible swaps). Take the AC-17 set: split, overlay (mid-blend), blink on the original and on the illustration, each in light and dark; a placeholder illustration with its badge; a narrow window (375 px) view; safety-path tab. Write docs/comparison-modes-report.md: unit results, AC table with numbers, story-to-check map, changed-tests list (file, test, why), screenshot list, open points (swap comfort for the owner; Korean wording drafts for the owner). Check `git status`: only intended files changed, sim/placeholders.json and sim/measurements.json still as the owner left them, no images or logs tracked.",
+      "verification": [
+        "Full suite passes; build succeeds.",
+        "Report exists and has a row for every user story 1-30 and every AC 1-17, each with how it was checked (test name, probe value or screenshot file).",
+        "Every screenshot listed in the report exists under sim/data/screens/comparison-modes/ and `git check-ignore` confirms the folder is ignored.",
+        "AC-11 measured swap count over 3 s is between 5 and 7 in the report.",
+        "AC-14 report shows opacity 1 / animation none for every [data-safety-text] element in every mode and theme, including mid-blink.",
+        "The report lists each changed existing test (test_backend.py, test_backend_v2.py, test_agent_placeholders.py, test_agent_safety_path.py, test_web_static.py, test_web_v2_static.py) with why, and `git diff --stat sim/tests` shows no other existing test changed.",
+        "`git status` shows no images, logs, .env or tokens; sim/placeholders.json and sim/measurements.json are unchanged from the session start."
+      ],
+      "files": [
+        "docs/comparison-modes-report.md"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        ".env",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/measurements.json",
+        "sim/tests/",
+        "web/",
+        "sim/simulator/",
+        "sim/strings.json"
+      ],
+      "dependsOn": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "parallelWith": [],
+      "adrs": [
+        "docs/adr/0014-comparison-modes-replace-region-outline.md",
+        "docs/adr/0011-placeholder-illustrations.md",
+        "docs/adr/0006-two-fixed-views-not-3d.md"
+      ],
+      "stories": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ]
+    }
+  ]
+}
