@@ -7,6 +7,10 @@
 // The caption and the badge are safety texts: data-safety-text marks them, their amber style is
 // fixed per theme, and they never get motion or opacity classes. They sit OUTSIDE the box, so
 // they never blend, fade or swap with the pictures.
+// When a treatment opens (picked in the list or from the chat's offer), the page scrolls down until
+// the bottom of this section (box, caption and region line) meets the bottom of the window, so the
+// whole face (and the slider hint) can be seen.
+import { useState } from "react";
 import ComparisonBox from "./ComparisonBox.jsx";
 import ViewSwitcher from "./ViewSwitcher.jsx";
 import { lines } from "./strings.js";
@@ -17,8 +21,32 @@ export default function TreatmentView({ strings, t, detail, view, onView }) {
   const links = detail.views[view] || detail.views.front;
   // Badge key from the backend (label.placeholder) when this is a placeholder illustration.
   const badgeKey = detail.placeholder ? detail.badge_key || "label.placeholder" : null;
+
+  // ref 콜백: effect 훅 대신, 이 칸이 화면에 붙는 순간(= 시술을 새로 열 때) 그쪽으로 스크롤한다.
+  // 보기(정면/측면)나 비교 방식을 바꿀 때는 이 칸이 그대로 있으므로 스크롤하지 않는다.
+  // 함수를 한 번만 만들어 두어야(useState 의 처음 값) 다시 그릴 때마다 스크롤하지 않는다.
+  const [scrollHere] = useState(() => (element) => {
+    if (element === null || typeof element.scrollIntoView !== "function") return;
+    // 움직임 줄이기면 부드러운 스크롤 대신 바로 이동한다.
+    const reduced =
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function scrollToBottom() {
+      // block "end": 이 칸의 아래 끝을 창의 아래 끝에 맞춘다 (얼굴 전체와 설명이 보이게).
+      element.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "end" });
+    }
+    // 그림이 아직 안 그려졌으면 칸의 높이가 작아서 덜 내려간다.
+    // 그래서 첫 그림(원본)이 다 불러와진 뒤에 스크롤한다 (실패해도 한 번은 스크롤한다).
+    const firstImage = element.querySelector("img");
+    if (!firstImage || (firstImage.complete && firstImage.naturalHeight > 0)) {
+      scrollToBottom();
+      return;
+    }
+    firstImage.addEventListener("load", scrollToBottom, { once: true });
+    firstImage.addEventListener("error", scrollToBottom, { once: true });
+  });
+
   return (
-    <section className="mb-4">
+    <section ref={scrollHere} className="mb-4 scroll-mb-4">
       <h2 className="font-semibold tracking-tight">
         {t(detail.change_key)}
         {detail.trial ? (
@@ -27,8 +55,8 @@ export default function TreatmentView({ strings, t, detail, view, onView }) {
       </h2>
       <p className="mb-3 text-sm text-muted">{t(detail.desc_key)}</p>
       <ViewSwitcher t={t} view={view} onPick={onView} />
-      {/* 상자는 페이지 너비의 약 2/3 까지만 넓어진다. */}
-      <div className="max-w-2xl">
+      {/* 상자는 조금 작게(최대 576px): 시술을 고르고 스크롤하면 그림 전체가 한 화면에 들어오게. */}
+      <div className="max-w-xl">
         <figure>
           {/* key = view: 보기를 바꾸면 상자를 새로 만든다 (고른 방식은 남고, 위치는 처음 값으로). */}
           <ComparisonBox

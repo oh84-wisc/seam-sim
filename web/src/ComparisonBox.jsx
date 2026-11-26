@@ -56,7 +56,7 @@ export default function ComparisonBox({ t, originalSrc, illustrationSrc, locked 
       />
     );
   } else {
-    // Split: today's drag slider, unchanged (line at 50, drag, range input, shimmer, one-time hint).
+    // Split: the drag slider (line at 50, drag, range input, shimmer, hint each time it opens).
     // Only this body starts the slider hint, so no hint plays in the other modes.
     body = <CompareSlider t={t} originalSrc={originalSrc} illustrationSrc={illustrationSrc} locked={locked} />;
   }
@@ -119,7 +119,8 @@ function OverlayBody({ t, originalSrc, illustrationSrc, locked }) {
         />
         {loaded ? null : <LoadingCover t={t} />}
       </div>
-      <label className="mt-2 block text-sm">
+      {/* 막대와 글은 상자 가운데에 맞춘다 (나눠 보기와 같게). */}
+      <label className="mt-2 block text-center text-sm">
         <span className="font-medium">{t("compare.overlay_slider")}</span>
         <input
           type="range"
@@ -128,14 +129,15 @@ function OverlayBody({ t, originalSrc, illustrationSrc, locked }) {
           value={blend}
           disabled={locked}
           onChange={(e) => setBlend(Number(e.target.value))}
-          className="mt-1 block w-full accent-accent disabled:cursor-not-allowed disabled:opacity-40"
+          // 짧은 막대: 나눠 보기와 같은 너비 (트랙패드로 밀기 쉽게).
+          className="mx-auto mt-1 block w-full max-w-xs accent-accent disabled:cursor-not-allowed disabled:opacity-40"
         />
       </label>
-      <div className="mt-1 flex justify-between text-xs text-muted">
+      <div className="mx-auto mt-1 flex max-w-xs justify-between text-xs text-muted">
         <span>{t("compare.overlay_from")}</span>
         <span>{t("compare.overlay_to")}</span>
       </div>
-      <p className="mt-1 text-xs text-muted">{t("compare.overlay_note")}</p>
+      <p className="mt-1 text-center text-xs text-muted">{t("compare.overlay_note")}</p>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // shows more of the illustration (0 = only the original, 100 = only the illustration).
 // While the illustration has not loaded yet, a shimmer placeholder covers the image area
 // (a still loading label under reduced motion); it is removed from the page once the image loads.
-// The first illustration load of the page starts the one-time slider hint (see sliderHint.js).
+// Every illustration load starts the slider hint (see sliderHint.js).
 import { useState } from "react";
 import { startHint, cancelHint } from "./sliderHint.js";
 
@@ -25,7 +25,7 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
     setPos(Math.max(0, Math.min(100, Math.round(pct))));
   }
 
-  // The illustration is ready: drop the shimmer and (only the first time per page) play the hint.
+  // The illustration is ready: drop the shimmer and play the hint (every time a new slider loads).
   function onIllustrationLoad() {
     setLoaded(true);
     startHint(setPos, locked);
@@ -77,7 +77,8 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
         <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent" style={{ left: pos + "%" }} />
         {loaded ? null : <LoadingCover t={t} />}
       </div>
-      <label className="mt-2 block text-sm">
+      {/* 막대와 글은 상자 가운데에 맞춘다. */}
+      <label className="mt-2 block text-center text-sm">
         <span className="font-medium">{t("tab.slider")}</span>
         <input
           type="range"
@@ -92,11 +93,13 @@ export default function CompareSlider({ t, originalSrc, illustrationSrc, locked 
             cancelHint();
             setPos(Number(e.target.value));
           }}
-          className="mt-1 block w-full accent-accent disabled:cursor-not-allowed disabled:opacity-40"
+          // 짧은 막대: 트랙패드로 끝에서 끝까지 밀기 쉽도록 너비를 줄인다 (그림 상자는 그대로).
+          className="mx-auto mt-1 block w-full max-w-xs accent-accent disabled:cursor-not-allowed disabled:opacity-40"
         />
       </label>
-      <p className="text-xs text-muted">{t("tab.slider_hint")}</p>
-      <div className="mt-1 flex justify-between text-xs text-muted">
+      <p className="text-center text-xs text-muted">{t("tab.slider_hint")}</p>
+      {/* 양 끝 이름도 짧은 막대의 끝에 맞춘다. */}
+      <div className="mx-auto mt-1 flex max-w-xs justify-between text-xs text-muted">
         <span>{t("tab.original")}</span>
         <span>{t("tab.illustration")}</span>
       </div>
