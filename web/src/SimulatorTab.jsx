@@ -15,6 +15,7 @@ import StatusLine from "./StatusLine.jsx";
 import ViewSwitcher from "./ViewSwitcher.jsx";
 import SafetyPathNotice from "./SafetyPathNotice.jsx";
 import { LoadingCover } from "./CompareSlider.jsx";
+import { stopBlink } from "./blinkTimer.js";
 import {
   loadFaces,
   requestJson,
@@ -71,6 +72,8 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
 
   // Switch the whole tab to the safety path: forget any detail and free its images.
   function enterSafetyPath(noticeKey) {
+    // 번갈아 보기 타이머를 먼저 멈춘다 (안전 경로에는 상자가 없다).
+    stopBlink();
     latest.current++;
     setSafetyNotice(noticeKey || "notice.safety_path_sim");
     setSelected(null);
@@ -184,6 +187,8 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
 
   // Face click: load the treatment list for that face.
   async function pickFace(id) {
+    // 다른 얼굴: 번갈아 보기 타이머를 먼저 멈춘다.
+    stopBlink();
     const ticket = ++latest.current;
     setFaceId(id);
     // A new face always opens in the front view.
@@ -202,6 +207,8 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
   // Treatment click: available -> load the illustration; otherwise show the neutral reason.
   // The view is NOT changed here: the chosen view stays when the treatment changes.
   async function pickTreatment(item) {
+    // 다른 시술: 번갈아 보기 타이머를 먼저 멈춘다.
+    stopBlink();
     if (safetyNotice) return;
     if (item.state !== "available") {
       latest.current++;
@@ -225,6 +232,8 @@ export default function SimulatorTab({ strings, t, initialFaces, initialSelectio
 
   // View button click: only the shown images change (the slider starts again at its default).
   function pickView(name) {
+    // 다른 보기: 번갈아 보기 타이머를 먼저 멈춘다 (새 상자가 원본부터 다시 시작한다).
+    stopBlink();
     setView(name);
   }
 

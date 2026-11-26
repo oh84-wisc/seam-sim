@@ -121,12 +121,13 @@ export function loadTreatment(faceId, treatment) {
   );
 }
 
-// Every image link of a treatment answer (both views: original, outline, illustration).
+// Every image link of a treatment answer (both views: original and illustration only;
+// there is no outline picture any more, ADR 0014).
 export function treatmentImageLinks(detail) {
   const links = [];
   const views = detail && detail.views ? detail.views : {};
   for (const name of Object.keys(views)) {
-    for (const kind of ["original", "outline", "illustration"]) {
+    for (const kind of ["original", "illustration"]) {
       if (views[name] && views[name][kind]) {
         links.push(views[name][kind]);
       }

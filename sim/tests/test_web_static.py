@@ -74,7 +74,7 @@ class WebStaticTest(unittest.TestCase):
 
     def test_backend_keys_exist(self):
         # 백엔드가 돌려주는 고정 키(영역 문구, 라벨)도 두 언어에 있어야 한다
-        for key in ("region.caption", "region.note", "region.outline_alt", "label.result",
+        for key in ("region.note", "label.result",
                     "label.original", "label.overlay", "fit.reason.no_example",
                     "state.available", "state.does_not_fit", "state.no_example"):
             self.assertIn(key, self.strings["ko"], key)

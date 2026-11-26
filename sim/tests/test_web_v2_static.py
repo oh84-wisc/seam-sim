@@ -74,7 +74,7 @@ class WebViewSwitcherTest(unittest.TestCase):
         api = read("api.js")
         self.assertIn("treatmentImageLinks", function_body(api, "preloadTreatmentImages"))
         links = function_body(api, "treatmentImageLinks")
-        for kind in ("original", "outline", "illustration"):
+        for kind in ("original", "illustration"):
             self.assertIn('"%s"' % kind, links)
 
     def test_treatment_view_uses_chosen_view_links(self):
@@ -83,7 +83,7 @@ class WebViewSwitcherTest(unittest.TestCase):
         self.assertIn("ViewSwitcher", view)
         self.assertIn("detail.views[view]", view)
         self.assertNotIn("detail.images", view)
-        for field in ("links.outline", "links.original", "links.illustration"):
+        for field in ("links.original", "links.illustration"):
             self.assertIn(field, view)
         self.assertIn("key={view}", view)
         # 예시 그림 라벨은 보기와 상관없이 늘 붙는다

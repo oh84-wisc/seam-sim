@@ -516,7 +516,7 @@ class SimulatorRoutesTest(unittest.TestCase):
                 self.assertEqual(st, 200)
                 self.assertEqual(set(d["views"]), {"front", "profile"})
                 for view, links in d["views"].items():
-                    self.assertEqual(set(links), {"original", "outline", "illustration"})
+                    self.assertEqual(set(links), {"original", "illustration"})   # ADR 0014: 윤곽선 링크 없음
                     for kind, url in links.items():
                         st3, ctype, b = self.s.req(url)
                         self.assertEqual((st3, ctype), (200, "image/png"))
@@ -729,7 +729,8 @@ class StringKeysTest(unittest.TestCase):
                      "fit.reason.jaw.narrow", "error.E_FORBIDDEN_HOST", "error.E_REVIEW_MODE_OFF",
                      "error.E_UNKNOWN_FACE", "error.E_UNKNOWN_TREATMENT", "error.E_BAD_ANSWER",
                      "error.E_UNKNOWN_ILLUSTRATION", "error.E_BAD_REQUEST", "rating.question", "rating.hint_views",
-                     "label.result", "label.overlay", "view.front", "view.profile", "round.final", "round.tuning",
+                     # ADR 0014: label.overlay 는 /api/sim 에서만 나왔으므로 필수 목록에서 뺐다 (문자열은 남아 있다)
+                     "label.result", "view.front", "view.profile", "round.final", "round.tuning",
                      "tuning.title", "tuning.no_answer", "rating.answer.yes",
                      "summary.pass_line_per_face", "summary.faces_format", "summary.tuning_face"):
             self.assertIn(must, keys)

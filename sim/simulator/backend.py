@@ -25,15 +25,16 @@
   GET  /api/review/images/<id>/<view>/<kind>        kind = original | illustration | outline
   GET  /api/sim/faces, /api/sim/faces/<face>/thumb, /api/sim/faces/<face>
   GET  /api/sim/faces/<face>/treatments/<t>, /api/sim/faces/<face>/treatments/<t>/<view>/<kind>
+                                                    kind = original | illustration (outline 은 404, ADR 0014)
   POST /api/chat/message, /api/chat/offer; GET /api/chat/state   (agent_routes.py, T10)
 
 안전 경로 (채팅 에이전트 T10, 그 세션에만): 세션의 safety 표시가 켜져 있으면
 - GET /api/sim/faces/<face>: 시술 항목은 남지만 모두 state "no_example", reason_key "notice.safety_path_sim",
   placeholder false, badge_key null 이고 "available": 0, "safety_path": true, "notice_key": "notice.safety_path_sim".
   (보통 세션의 응답에는 "safety_path": false 가 붙는다.)
-- GET /api/sim/faces/<face>/treatments/<t> 와 그 아래 그림 주소(원본, 윤곽선, 예시 그림)는 모두 403 error.E_SAFETY_PATH.
+- GET /api/sim/faces/<face>/treatments/<t> 와 그 아래 그림 주소(원본, 예시 그림)는 모두 403 error.E_SAFETY_PATH.
 - 얼굴 목록 /api/sim/faces 와 썸네일 /thumb 는 그대로다: 샘플 얼굴 원본(AI 로 만든 얼굴)일 뿐 시술 예시 그림이 아니다.
-  시술 부위 윤곽선은 시술별 주소 아래에 있으므로 함께 막힌다.
+  (시뮬레이터 탭은 윤곽선 그림을 더 이상 주지 않는다. 윤곽선은 검토 모드의 그림 주소에만 남는다, ADR 0014.)
 
 경로 정하기 (create_app):
 - data_root: 데이터 루트 (기본 sim/data).
@@ -82,10 +83,14 @@ VIEWS = manifest.VIEWS                      # ("front", "profile")
 VIEW_KEYS = {v: "view." + v for v in VIEWS}
 # 주소에 쓰는 그림 종류 -> 기록의 파일 종류 (윤곽선 = 기록의 overlay 파일, 러너가 장면별 부위로 그린 것)
 IMAGE_FILE_KIND = {"original": "original", "outline": "overlay", "illustration": "illustration"}
-SIM_IMAGE_KINDS = ("original", "outline", "illustration")
+# 시뮬레이터 탭(/api/sim)이 주는 그림 종류: 원본과 예시 그림 두 가지뿐 (ADR 0014, 윤곽선은 빠짐).
+# 여기에 없는 종류(outline 포함)를 부르면 404 error.E_NOT_FOUND.
+SIM_IMAGE_KINDS = ("original", "illustration")
 ITEM_IMAGE_KINDS = ("original", "illustration")          # 가려진 평가 항목의 링크
 REVIEW_IMAGE_KINDS = ("original", "illustration", "outline")
 LABEL_KEYS = {"original": "label.original", "outline": "label.overlay", "illustration": "label.result"}
+# 시뮬레이터 탭 응답의 라벨 키: 원본과 예시 그림 것만 (윤곽선 라벨 label.overlay 는 검토용으로만 남는다)
+SIM_LABEL_KEYS = {k: LABEL_KEYS[k] for k in SIM_IMAGE_KINDS}
 HINT_KEY = "rating.hint_views"
 # 상태 (시뮬레이터 탭)
 AVAILABLE = "available"
@@ -719,13 +724,16 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         face, item, _ = sim_available(face_id, treatment)
         base = "/api/sim/faces/%s/treatments/%s" % (face["id"], item["treatment"])
         out = dict(item)
-        out.update(face_id=face["id"], region_caption_key="region.caption", region_note_key="region.note",
-                   views=_view_links(base, SIM_IMAGE_KINDS), view_keys=VIEW_KEYS, label_keys=dict(LABEL_KEYS))
+        # 부위 설명 키는 region_note_key 만 보낸다 (윤곽선 설명 region_caption_key 는 뺐다, ADR 0014).
+        # 그림 링크와 라벨 키는 원본, 예시 그림 두 가지만. 임시 예시 그림(placeholder)도 이 같은 길을 지난다.
+        out.update(face_id=face["id"], region_note_key="region.note",
+                   views=_view_links(base, SIM_IMAGE_KINDS), view_keys=VIEW_KEYS, label_keys=dict(SIM_LABEL_KEYS))
         return out
 
     @app.get("/api/sim/faces/{face_id}/treatments/{treatment}/{view}/{kind}")
     async def sim_image(face_id: str, treatment: str, view: str, kind: str, request: Request):
         refuse_on_safety_path(request)
+        # 시뮬레이터 종류(원본, 예시 그림)가 아니면 404. outline 도 여기서 404 가 된다.
         if view not in VIEWS or kind not in SIM_IMAGE_KINDS:
             raise ApiError(404, "error.E_NOT_FOUND")
         _, _, rec = sim_available(face_id, treatment)

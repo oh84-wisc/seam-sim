@@ -16,6 +16,7 @@ import LoginPage, { secondaryButton } from "./LoginPage.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import SignupPage from "./SignupPage.jsx";
 import { loadFaces, logout, setUnauthorizedHandler } from "./api.js";
+import { stopBlink } from "./blinkTimer.js";
 import { text } from "./strings.js";
 
 export default function App({ initialStrings, initialAccount, initialFaces, onReload }) {
@@ -88,6 +89,10 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
   // Tab bar click. Opening the simulator by hand starts without a preselected illustration.
   function openTab(id) {
     if (id === tab) return; // already open: nothing changes, nothing moves
+    if (tab === "simulator") {
+      // 시뮬레이터 탭을 떠난다: 번갈아 보기 타이머를 멈춘다.
+      stopBlink();
+    }
     if (id === "simulator") {
       setSimSelection(null);
     }
@@ -110,6 +115,8 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
 
   // Chat's illustration offer "yes": switch to the simulator with that face and treatment.
   function onOpenIllustration(faceId, treatment) {
+    // 시뮬레이터 탭이 새로 만들어진다: 이전 번갈아 보기 타이머를 멈춘다.
+    stopBlink();
     setSimSelection({ faceId, treatment });
     setSimKey(simKey + 1);
     setFadingTab("simulator");

@@ -16,7 +16,7 @@ FACE = "face-02"
 SIM_FACE = "/api/sim/faces/%s" % FACE
 DETAIL = SIM_FACE + "/treatments/lip_filler"
 VIEWS = ("front", "profile")
-KINDS = ("original", "outline", "illustration")
+KINDS = ("original", "illustration")   # ADR 0014: 시뮬레이터 탭에 윤곽선 없음
 
 
 def safety_reply(text="FICTIONAL 가상 안전 답이에요."):

@@ -19,8 +19,8 @@ from agent_support import Server, make_temp_root, remove_temp_root
 from simulator import cells, config, fixture, manifest
 
 VIEWS = ("front", "profile")
-KINDS = ("original", "outline", "illustration")
-FILE_KIND = {"original": "original", "outline": "overlay", "illustration": "illustration"}
+KINDS = ("original", "illustration")                              # ADR 0014: 시뮬레이터 탭에 윤곽선 없음
+FILE_KIND = {"original": "original", "illustration": "illustration"}
 TEMPS = []
 ROOTS = {}
 
@@ -172,7 +172,7 @@ class PlaceholderShownTest(unittest.TestCase):
             rec = manifest.get(mdoc, rid)
             st, d = self.c.json("/api/sim/faces/%s/treatments/%s" % (face_id, treatment))
             self.assertEqual(st, 200)
-            self.assertEqual(d["label_keys"], {"original": "label.original", "outline": "label.overlay",
+            self.assertEqual(d["label_keys"], {"original": "label.original",   # ADR 0014
                                                "illustration": "label.result"})
             self.assertEqual((d["placeholder"], d["badge_key"]), (True, "label.placeholder"))
             for view in VIEWS:
@@ -189,11 +189,15 @@ class PlaceholderShownTest(unittest.TestCase):
         vcs = config.load_visible_changes()
         st, d = self.c.json("/api/sim/faces/face-02/treatments/lip_filler")
         self.assertEqual(st, 200)
-        self.assertEqual((d["region_key"], d["region_caption_key"], d["region_note_key"]),
-                         (vcs["P-03"]["region_key"], "region.caption", "region.note"))
+        # ADR 0014: 응답에서 region_caption_key 는 빠졌다 (부위 설명은 region_note_key 만)
+        self.assertNotIn("region_caption_key", d)
+        self.assertEqual((d["region_key"], d["region_note_key"]),
+                         (vcs["P-03"]["region_key"], "region.note"))
         strings = config.load_strings()
         self.assertIn("areas where people commonly ask about this procedure", strings["en"]["region.note"].lower())
-        self.assertIn("where people commonly ask about this procedure", strings["en"]["region.caption"])
+        # ADR 0014: 표시된 곳 문구 키는 지웠다
+        self.assertNotIn("region.caption", strings["en"])
+        self.assertNotIn("region.caption", strings["ko"])
 
     def test_open_target_and_illustratable(self):
         ph = self.srv.ctx.placeholders

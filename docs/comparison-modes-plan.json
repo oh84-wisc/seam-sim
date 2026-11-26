@@ -75,6 +75,15 @@
       ],
       "existingTestChanges": [
         "test_backend.py, test_backend_v2.py, test_agent_placeholders.py, test_agent_safety_path.py: only the lines that pin outline on /api/sim (owner-approved, ADR 0014)."
+      ],
+      "status": "pass",
+      "critic": "AC-1..AC-3 via own probe on 10 real details + placeholder; outline and 10 adversarial kinds 404; review outline 200 with overlay bytes; safety path still 403 first; mutations fail 4/5 new tests; only outline pins changed in existing tests (label.overlay must-list removal judged legitimate); 1174 tests OK.",
+      "nits": [
+        "test_backend_v2.py:462 dead file_kind outline->overlay mapping",
+        "No test pins /api/sim outline on safety path is 403 (verified by hand)",
+        "backend.py:704 comment still lists 윤곽선 among sim kinds",
+        "backend.py:91-92 comment says label.overlay kept for review, but only pipeline overlay strip uses it",
+        "test_comparison_modes_backend.py assertGreaterEqual(checked, 8) looser than actual 10"
       ]
     },
     {
@@ -144,6 +153,17 @@
         20,
         21,
         28
+      ],
+      "status": "pass",
+      "critic": "All 9 rules checked (own vite build of ComparisonBox, greps, strings diff 22 adds/0 dels, 1174 tests OK); harness probes: 6 swaps/3 s, 1 live interval after remounts/lock toggles/20-click stress, self-stop 1 tick after DOM removal, reduced-motion (matchMedia stub) no timer + 바꾸기, hint only in split, keyboard OK, 320 px fits, light/dark readable.",
+      "nits": [
+        "ComparisonBox.jsx:107 overlay range has no aria-valuetext (screen reader reads bare 0-100)",
+        "Overlay/blink bodies have no loading cover/min-h/onError; box collapses while images load",
+        "Pause/resume button has no aria-pressed (label changes instead)",
+        "BlinkBody ref callback relies on key={locked} to see fresh locked/reduced",
+        "Toggling locked in blink loses focus and resets to original",
+        "Disabled blink button reads 다시 보기 while locked",
+        "Reduced motion checked only with a matchMedia stub"
       ]
     },
     {
@@ -228,6 +248,17 @@
       ],
       "existingTestChanges": [
         "test_web_static.py (backend key list: drop region.caption, region.outline_alt) and test_web_v2_static.py (preload kinds, view-link fields): only the outline lines (owner-approved, ADR 0014)."
+      ],
+      "status": "pass",
+      "critic": "11 static tests OK, 8/8 mutations caught (scratch copy); only approved test lines changed (+1 orchestrator-approved assertNotIn in test_agent_placeholders); greps clean; browser AC-9..AC-16 incl. ≤1 live interval under rapid switching and 0 after every leave route, box 672x724 in all modes (67.7% width), placeholder badge full strength in every mode, dark + 375 px OK; build OK; 1185 tests OK. Follow-up (from T4): re-clicking the chosen blink tab froze the timer; fixed with an early return in pick(), verified by T4 critic (1 live interval, 6 swaps/3 s, 4/4 mutations caught).",
+      "nits": [
+        "TreatmentView.jsx:34 locked not passed to ComparisonBox (as at HEAD; story 21 unreachable)",
+        "Story 25: offer opens in the mode last picked this page load, not always 나눠 보기",
+        "ComparisonBox.jsx:152 after isConnected self-stop, running stays true (button label stale; only reachable by manual DOM detach)",
+        "ComparisonBox.jsx:122 overlay range lacks aria-valuetext",
+        "Overlay/blink loading uses min-h-64, not final size (not observable with preloaded blobs)",
+        "Overlay at mid value blends the baked label strips into garbled text (by design, ADR 0014)",
+        "Reduced motion only via matchMedia stub"
       ]
     },
     {
@@ -301,7 +332,16 @@
         28,
         29,
         30
+      ],
+      "status": "pass",
+      "critic": "Own suite run 1185 OK; report has one row per AC-1..17 and story 1..30 (scripted check); 12 screenshots exist, git-ignored, 4 opened and match; AC-10/11/12/13/14/15 numbers reproduced in the browser (AC-14 0 failures over 118-177 checks per case); only 6 approved test files changed; placeholders.json diff is owner's only.",
+      "nits": [
+        "Report lines 25/81/144 still call the re-click bug open; empty Orchestrator checks heading",
+        "AC-7 row could mention the early-return assertion",
+        "Hint 50->30 leg not reproduced by critic (hidden pane stalled rAF); hint code untouched",
+        "AC-14 row's 'page disclaimer' sits in the hidden chat panel on the sim tab"
       ]
     }
-  ]
+  ],
+  "completed": "2026-11-26"
 }

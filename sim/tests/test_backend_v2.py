@@ -449,12 +449,12 @@ class SimulatorViewsTest(unittest.TestCase):
         rec = manifest.get(m, self.info["records"]["P-03.FLUX3K.v1.face-02"])
         st, d = self.s.json("/api/sim/faces/face-02/treatments/lip_filler")
         self.assertEqual(st, 200)
-        self.assertEqual(d["label_keys"], {"original": "label.original", "outline": "label.overlay",
+        self.assertEqual(d["label_keys"], {"original": "label.original",   # ADR 0014: 윤곽선 라벨 없음
                                            "illustration": "label.result"})
         self.assertEqual(d["view_keys"], {"front": "view.front", "profile": "view.profile"})
         got = {}
         for view in VIEWS:
-            self.assertEqual(set(d["views"][view]), {"original", "outline", "illustration"})
+            self.assertEqual(set(d["views"][view]), {"original", "illustration"})   # ADR 0014
             for kind, url in d["views"][view].items():
                 self.assertEqual(url, "/api/sim/faces/face-02/treatments/lip_filler/%s/%s" % (view, kind))
                 st, ctype, b = self.s.req(url)
@@ -462,13 +462,20 @@ class SimulatorViewsTest(unittest.TestCase):
                 file_kind = "overlay" if kind == "outline" else kind
                 self.assertEqual(b, manifest.file_path(rec, file_kind, self.info["root"], view).read_bytes())
                 got[(view, kind)] = b
-        for kind in ("original", "outline", "illustration"):
+        for kind in ("original", "illustration"):
             self.assertNotEqual(got[("front", kind)], got[("profile", kind)])
 
     def test_profile_outline_uses_the_plain_profile_region(self):
         # 주인 결정 (2026-11-24): 화면의 측면 윤곽선은 넓히지 않은 부위를 그린다.
         # 넓힌 부위는 방법 A 와 검사에만 쓴다 (이 테스트는 예전에 넓힌 부위를 요구했다).
-        st, _, b = self.s.req("/api/sim/faces/face-02/treatments/rhinoplasty/profile/outline")
+        # ADR 0014: 시뮬레이터 탭은 윤곽선을 주지 않으므로, 같은 기록(face-02 코 성형에 보이던 P-06.FLUX3K)의
+        # 윤곽선을 검토 모드 서버의 그림 주소에서 받는다.
+        rid = self.info["records"]["P-06.FLUX3K.v1.face-02"]
+        rs = Server(self.info["root"], review=True)
+        try:
+            st, _, b = rs.req("/api/review/images/%s/profile/outline" % rid)
+        finally:
+            rs.close()
         self.assertEqual(st, 200)
         img = np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(int)
         fi = face_input.load_face_input("face-02", root=self.info["root"], view="profile")
@@ -537,7 +544,7 @@ class SimulatorViewsTest(unittest.TestCase):
         self.assertEqual((st, d["error"], d["state"], d["reason_key"]),
                          (404, "error.E_UNKNOWN_TREATMENT", "no_example", "fit.reason.no_example"))
         for view in VIEWS:
-            for kind in ("original", "outline", "illustration"):
+            for kind in ("original", "illustration"):   # ADR 0014: outline 은 어디서나 404 라 뺐다
                 st, _, _ = s.req("/api/sim/faces/%s/treatments/%s/%s/%s" % (face_id, treatment, view, kind))
                 self.assertEqual(st, 404)
 
@@ -661,7 +668,8 @@ class StringKeysV2Test(unittest.TestCase):
         for must in ("rating.hint_views", "round.tuning", "round.final", "view.front", "view.profile",
                      "tuning.title", "tuning.empty", "tuning.no_answer", "rating.answer.yes",
                      "rating.answer.not_sure", "summary.pass_line_per_face", "summary.faces_format",
-                     "summary.tuning_face", "summary.tuning_face_note", "label.overlay", "label.result",
+                     # ADR 0014: label.overlay 는 /api/sim 에서만 나왔으므로 필수 목록에서 뺐다 (문자열은 남아 있다)
+                     "summary.tuning_face", "summary.tuning_face_note", "label.result",
                      "fit.reason.no_example", "fit.reason.jaw.narrow", "state.does_not_fit", "status.ok",
                      "error.E_BAD_REQUEST", "error.E_UNKNOWN_ILLUSTRATION", "error.E_FORBIDDEN_HOST"):
             self.assertIn(must, keys)
@@ -705,7 +713,7 @@ class LocalOnlyTest(unittest.TestCase):
             rid = ROOTS["full"]["records"]["P-03.FLUX3K.v1.face-02"]
             for path in ("/api/review/items?round=tuning", "/api/review/tuning",
                          "/api/review/images/%s/profile/illustration" % rid,
-                         "/api/sim/faces/face-02/treatments/lip_filler/profile/outline"):
+                         "/api/sim/faces/face-02/treatments/lip_filler/profile/illustration"):   # ADR 0014
                 st, _, b = s.req(path, host="evil.example")
                 self.assertEqual((st, json.loads(b)), (403, {"error": "error.E_FORBIDDEN_HOST"}), path)
                 self.assertEqual(s.req(path, host="localhost:%d" % s.port)[0], 200, path)
