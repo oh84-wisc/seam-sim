@@ -9,7 +9,7 @@ A Korean-first plastic-surgery information agent for people before a consultatio
 - consult notes for a real consultation;
 - a face-illustration simulator with labelled AI illustrations ("not a prediction").
 
-Working title: 성형 정보 도우미 (kept for now).
+Name: 심심 (Seam-Sim) · 성형 정보 도우미 (ADR 0018, 2026-11-26). ToMe below stays the name of the bigger vision; 심심 would be its procedure-information part.
 
 ## Vision: 내일의 나 / Tomorrow's Me (ToMe)
 
@@ -35,7 +35,7 @@ The name fits the habit parts best: there, tomorrow really does depend on what t
 ## Open questions
 
 1. How the procedure part is reached from the main service, and how clearly it is separated from goals and progress tracking.
-2. Whether the project name changes before or only after the bigger scope exists.
+2. ~~Whether the project name changes before or only after the bigger scope exists.~~ Settled 2026-11-26: today's app is 심심 (Seam-Sim); ToMe stays the umbrella name (ADR 0018).
 
 ## Ideas not built (roadmap candidates)
 
@@ -51,4 +51,7 @@ Collected 2026-11-26 from `docs/open-questions.md` and the specs' out-of-scope l
 | Compare / cost-factor tab | Compare procedures and what drives cost | Deferred; cost talk is close to advertising | 1 grill + 1 run, plus a rule check |
 | Mixed methods across views | Front from one method, profile from another | Unclear if better; each chosen method keeps one clear claim (ADR 0001) | Summary rule change + re-rating |
 | Consistency LoRAs (ADR 0008) | Downloaded add-on LoRAs that keep the rest of the face unchanged (dx8152 for 9B, lrzjason for 4B) | Stacking them on the edit LoRAs mixes two effects and doubles tuning | Tuning sweeps on Colab and the Mac; possible after the presentation (Colab Pro+ kept) |
-| Own-photo upload | Apply changes to the user's own photo | Highest risk: privacy, the Kontext license ban on biometric processing, never tested on real faces | Large; privacy and license work first |
+| Own-photo upload | Apply changes to the user's own photo | Highest risk: privacy, the Kontext license ban on biometric processing. Tested only on two consented real faces run ahead of time for the presentation (ADR 0017) | Large; privacy and license work first |
+| Own-photo upload tab (working version) | Turn the "내 사진으로 보기 [준비 중]" card (ADR 0017) into a working upload: front photo required, side photo optional, checked, then illustrations made on this Mac | Each face takes about {minutes} min with local models (measured 2026-11-26), too slow to wait for in the app; needs a job queue, storage and deletion rules | 1 grill + 1-2 runs, after the privacy work above |
+| Photo at sign-up | Optional photo (upload or camera) linked to the account at sign-up, used by the simulator and the chat agent | Today photos are never linked to accounts or sent to any API (ADR 0017); chat-agent use would send a face to an API | Rule change and privacy check first, then 1 grill + 1 run |
+| Face-area-clear check | Retake hint when a hand, hair or an object covers part of the face | MediaPipe still guesses landmarks under a hand; needs a hand or occlusion detector (UNVERIFIED) | Small research + 1 run |

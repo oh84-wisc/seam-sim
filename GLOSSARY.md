@@ -1,4 +1,4 @@
-# Plastic-surgery information agent
+# 심심 (Seam-Sim) · 성형 정보 도우미
 
 A Korean-first information agent for adults who are thinking about a cosmetic procedure before their first consultation. It shows labeled face illustrations and sourced answers; it never gives personal medical advice.
 
@@ -71,7 +71,7 @@ The fixed, pre-written text added to the safety path when a message suggests pos
 _Avoid_: hotline popup, emergency mode
 
 **Safety text**:
-One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the auto-checked badge on built-face illustrations, the safety-path notice that replaces illustrations, and the placeholder clinician label. Always shown at full strength from the moment it appears; never animated, faded or dimmed. The label strip baked into an image may blend or swap in a comparison mode; the caption copy under the comparison is the one kept at full strength.
+One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the auto-checked badge on built-face illustrations, the safety-path notice that replaces illustrations, and the placeholder clinician label, and the "실제 사진 · 본인 동의" badge on a real face. Always shown at full strength from the moment it appears; never animated, faded or dimmed. The label strip baked into an image may blend or swap in a comparison mode; the caption copy under the comparison is the one kept at full strength.
 _Avoid_: disclaimer (for the whole set), warning, banner
 
 ## Treatments and changes
@@ -95,11 +95,15 @@ An AI-edited image showing one visible change on a sample face, always labeled "
 _Avoid_: result, prediction, after photo, simulation result
 
 **Sample face**:
-An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations, with one image per view. Never a real person. A sample face that is remade keeps its id; the replaced images become an archived face, which keeps its tuning history but is never rated or shown again.
+An AI-generated face of a fictional adult (currently made with ChatGPT) used as input for illustrations, with a front view and usually a profile view. Never a real person. A sample face that is remade keeps its id; the replaced images become an archived face, which keeps its tuning history but is never rated or shown again.
 _Avoid_: patient photo, user photo, test subject
 
+**Real face**:
+A photo of a real adult who agreed to its use, shown in the simulator for the presentation only, labelled "실제 사진 · 본인 동의" and never by name. It stays on this Mac, is never sent to any API or used for training, belongs to no account, and is deleted after the course. Only each visible change's chosen method runs on it, and its ratings never count toward the pass line.
+_Avoid_: patient photo, user photo, my face, sample face
+
 **View**:
-The camera angle of a face image: the front view (looking at the camera) or the profile view (a 90-degree side view, facing the right edge of the image). Every visible change is illustrated in both views.
+The camera angle of a face image: the front view (looking at the camera) or the profile view (a 90-degree side view, facing the right edge of the image). Every face has a front view; the profile view is optional. A visible change is illustrated in every view the face has.
 _Avoid_: angle, pose, side shot
 
 **Face trait**:
@@ -119,7 +123,7 @@ The text used to create a face: what the owner gives ChatGPT for a sample face, 
 _Avoid_: prompt (alone), generation prompt
 
 **View switcher**:
-The two buttons on the simulator tab, 정면 and 측면, that switch the shown original and illustration between the front view and the profile view. Not 3D and not free rotation.
+The two buttons on the simulator tab, 정면 and 측면, that switch the shown original and illustration between the front view and the profile view. On a front-only face 측면 is disabled with a short note. Not 3D and not free rotation.
 _Avoid_: angle switcher, 3D view, rotation
 
 **Comparison mode**:
@@ -127,7 +131,7 @@ One of the three ways the simulator tab shows the original and the illustration 
 _Avoid_: compare view, viewer mode, slider (alone)
 
 **Split (나눠 보기)**:
-The comparison mode where a draggable line divides the box, the illustration on one side and the original on the other. The mode a page opens in, and the only one with the one-time slider hint.
+The comparison mode where a draggable line divides the box, the illustration on one side and the original on the other. The mode a page opens in, and the only one with the slider hint, which plays every time it opens.
 _Avoid_: slider view, before/after slider
 
 **Overlay (겹쳐 보기)**:
@@ -139,8 +143,12 @@ The comparison mode where the original and the illustration take turns in the sa
 _Avoid_: flicker, toggle view, animation
 
 **Face input**:
-What the simulator takes in: one face image together with its landmarks. Sample faces now, and later face-builder output or the user's own photo, all arrive in this form.
+What the simulator takes in: one face image together with its landmarks. Sample faces, real faces and built faces now, and later the user's own photo, all arrive in this form.
 _Avoid_: upload, source image
+
+**Upload placeholder**:
+The "내 사진으로 보기 [준비 중]" card in the face picker that shows the planned own-photo upload. It checks a front (and optional side) photo on this Mac and says whether it would work, but keeps nothing and makes no illustration.
+_Avoid_: upload feature, my-photo mode
 
 **Method**:
 One way of producing an illustration: either A (landmark warp, no AI model) or one image-editing model run in a fixed way (e.g. FLUX.2 klein 9B as it is, or FLUX.2 klein 9B with an edit LoRA). The same model with and without an edit LoRA counts as two methods. Different visible changes may end up using different methods.
@@ -199,11 +207,11 @@ _Avoid_: verified result, approved illustration, passing illustration
 ## Rating
 
 **Rating**:
-The owner's single answer for one sample face and one cell, looking at the front and profile illustrations next to their own originals, to the question "'{visible change}' 예시로 쓸 수 있나요?": yes, no or not sure, plus an optional note explaining why.
+The owner's single answer for one rated face (sample or real) and one cell, looking at the illustration of every view the face has next to its own original, to the question "'{visible change}' 예시로 쓸 수 있나요?": yes, no or not sure, plus an optional note explaining why.
 _Avoid_: score, scale, grade
 
 **Yes (rating)**:
-The visible change can be seen at 1x side by side in at least one view, and in every view: it is in the stated region and the stated direction, no other feature visibly changes shape, size or colour (small whole-photo differences in tone, light or skin texture are fine), and the image looks like a real photo. For P-01, slightly darker lashes, and for P-03, a slightly pinker or glossier lip, do not by themselves make a no; a mascara or lipstick look does. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
+The visible change can be seen at 1x side by side in at least one view, and in every view the face has: it is in the stated region and the stated direction, no other feature visibly changes shape, size or colour (small whole-photo differences in tone, light or skin texture are fine), and the image looks like a real photo. For P-01, slightly darker lashes, and for P-03, a slightly pinker or glossier lip, do not by themselves make a no; a mascara or lipstick look does. If any one fails, the answer is no; if the owner cannot tell one of them, it is not sure.
 _Avoid_: good, pass, intended change
 
 **Not sure (rating)**:

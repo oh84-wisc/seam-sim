@@ -12,3 +12,5 @@ The instructor asked for a way to see the nose from the side, because a front ph
 - Profile regions are built from the landmarks found on the visible side, widened toward the background so that a change in the face's outline (a higher nose bridge, fuller lips) stays inside the region.
 - Method A (landmark warp) is tried on profile views too; whether it works there is not known yet.
 - Twice the illustrations per round, so tuning and final rounds take about twice as long.
+
+(Amended 2026-11-26 with ADR 0017: the profile view is optional for any face. It exists to make some changes easier to see, such as a higher nose bridge, and was never meant as a requirement. Faces and pipelines that already make both views keep doing so; on a front-only face the 측면 button is shown disabled with a short note.)

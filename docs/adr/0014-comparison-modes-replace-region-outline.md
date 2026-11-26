@@ -11,3 +11,5 @@ The simulator tab showed two pictures: the original with the region outline draw
 ## Consequences
 - In 겹쳐 보기 and 번갈아 보기 the label strips baked into the two images blend or swap. This is a deliberate narrowing of the Safety text rule: the "AI-generated illustration, not a prediction" caption under the box (and the placeholder badge) stays at full strength in every mode, so the label is always readable.
 - Existing tests that pin the outline on the simulator tab and in /api/sim responses are changed on purpose by this feature (owner-approved). The review-route outline tests stay.
+
+(Amended 2026-11-26, owner, commit 654fe71: the slider hint in 나눠 보기 is no longer one-time. It plays every time 나눠 보기 opens: after a 0.6 s pause the line sweeps 50 -> 15 -> 85 -> 50.)

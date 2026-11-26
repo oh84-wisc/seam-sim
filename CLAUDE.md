@@ -33,7 +33,7 @@ Feature pipeline (skills are typed by the owner): `/grill-with-docs` -> `/to-spe
 
 ## Data rules
 - NO real patient data or patient photos, anywhere.
-- Faces are AI-generated. If the owner brings a real photo, they will say so; ask before using it anywhere outside the machine.
+- Faces are AI-generated, except consented real faces (ADR 0017): any adult who agreed (owner's word), presentation only, kept on this Mac, git-ignored, never sent to any API, never used for training, linked to no account, deleted after the course. Ask before using any real photo anywhere outside the machine.
 - Do not copy source text verbatim at length; write own summaries with citation, and record each source's license.
 - Synthetic data is fine for tests, labeled as fictional.
 - Health profiles are fictional demo data, the owner's included; the owner's real ID and birth date are allowed (ADR 0010). Passwords are hashed; the accounts database stays local and git-ignored.

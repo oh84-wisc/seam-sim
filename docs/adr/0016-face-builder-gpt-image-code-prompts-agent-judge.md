@@ -30,3 +30,5 @@ Exactly one face; an adult look; landmarks found; every trait pick visible; for 
 - **Eval:** about 10 fixed trait mixes, one build each (about USD 5): first-try and after-retry pass rates, builds with at least one candidate, images, cost and time per build. Once, offline, before the presentation, the owner marks each candidate's picks as visible or not and blind-rates the auto-checked illustrations, so judge-owner agreement can be reported. Nothing waits for the owner in the demo.
 - **Known limit:** there is no automatic check that a built face does not resemble a real person; the prompt says "fictional", as for every face.
 - UNVERIFIED until built: how reliably GPT Image 2.5 follows the trait phrases and turns the head to 90 degrees through the API, and how well Haiku 5.5 judges traits from images.
+
+(Note 2026-11-26: consented real faces (ADR 0017) never go through the face builder or any API; the face builder still never takes a photo.)

@@ -33,3 +33,5 @@ The viewer shows only the question line and the three buttons, plus one short hi
 - Keep F0's three scales with better anchors. Rejected: slower, and anchors did not stop drift.
 - Rate only "intended change" and leave naturalness and outside changes to automatic checks. Rejected: the owner judged that an image that looks fake, or changes other features, cannot be shown to a user, so it is a no.
 - Count not sure as excluded. Rejected: it can make a cell look better than it is.
+
+(Amended 2026-11-26 with ADR 0017: "every view" means every view the face has. On a front-only face the change must be visible at 1x in the front, and conditions 2 to 4 hold in the front. Real faces are rated with this same question in a round of their own, which never counts toward the pass line or the chosen method.)

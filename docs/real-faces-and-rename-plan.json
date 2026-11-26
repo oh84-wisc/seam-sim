@@ -1,0 +1,754 @@
+{
+  "spec": "docs/real-faces-and-rename-spec.md",
+  "glossary": "GLOSSARY.md",
+  "adrs": [
+    "docs/adr/0001-one-question-yes-no-rating.md",
+    "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+    "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+    "docs/adr/0006-two-fixed-views-not-3d.md",
+    "docs/adr/0009-sources-in-prompt-with-citations.md",
+    "docs/adr/0011-placeholder-illustrations.md",
+    "docs/adr/0014-comparison-modes-replace-region-outline.md",
+    "docs/adr/0015-auto-checked-illustrations-on-built-faces.md",
+    "docs/adr/0016-face-builder-gpt-image-code-prompts-agent-judge.md",
+    "docs/adr/0017-consented-real-faces-and-optional-profile-view.md",
+    "docs/adr/0018-rename-to-simsim-seam-sim.md"
+  ],
+  "baseline": ".venv/bin/python -W ignore -m unittest discover -s sim/tests",
+  "notes": [
+    "Part A (T2-T5) must be finished first: the owner registers, intakes, runs and rates the real faces tonight (2026-11-26). Parts B (T6, T8), C (T7, T9) and D (T10) follow; the owner may stop after any part. T1 (strings) and T10 (rename) are small and file-disjoint, so they may run beside Part A.",
+    "The face-builder plan (docs/face-builder-plan.json) still has T8-T12 open. No unit here edits sim/builder/, sim/imagegen/, sim/simulator/builder_routes.py or the face-builder plan. The web has no built-face picker entry yet: web units keep the /api/sim list order (sample, real, built) and must not add or remove a built-face entry.",
+    "Workers and critics NEVER open, copy, list contents of, or screenshot the owner's real photos or anything derived from them (registry entries with role real in sim/data/face_registry.json, real face inputs, real records). Use fictional fixtures only (sim_support.py, fixture.py). Screenshots go to sim/data/screens/real-faces/ (git-ignored).",
+    "Owner-approved existing-test changes (ADR 0017): only lines that require a profile view on every face, expected in sim/tests/test_registry_v2.py (the 'both views' approval message and missing-view checks), and any line in test_commands_v2.py / test_face_input_views.py that refuses a face without a profile. Any other existing test that must change: STOP and report to the orchestrator. The report lists every changed test line and why.",
+    "No paid API call anywhere. Real faces never reach any model-API client by construction."
+  ],
+  "units": [
+    {
+      "id": "T1",
+      "title": "Strings for real faces, the upload placeholder and the app subtitle",
+      "goal": "sim/strings.json has every new UI text of the spec in ko and en: the real-face name (with {number}), the badge 실제 사진 · 본인 동의, the real-photo original label, the disabled-profile note 이 얼굴은 정면 사진만 있어요, the upload placeholder card, its 준비 중 badge, intro, the 정면/측면 slot labels (required/optional), file and camera buttons, the pass line with {minutes}, the five retake hints, and app.subtitle. The old tab.no_upload text no longer says photos cannot be uploaded. app.title is NOT changed here (T10).",
+      "method": "Add keys under existing prefixes (e.g. real.*, upload.*, label.real_original, view.profile_missing, app.subtitle) using the exact approved Korean wording from ADR 0017 and the spec's user stories 41-46; English pair for app.subtitle is 'Cosmetic treatment information'. Reword or remove tab.no_upload (check with grep that no code/test needs the old wording; if a test pins it, STOP and report). Retake-hint keys map one-to-one to face_input reason codes no_face, multiple_faces, not_frontal, not_profile, wrong_direction so the backend can return a reason_key. Update the file's _note fields to record the new keys and the date. Add a new static test file covering AC-15 (keys exist in ko and en) and AC-18 (no banned words: need / suitable / recommend / improve / 필요 / 추천 / 적합 / 개선; no 봉합 or 'stitch' in any UI string).",
+      "verification": [
+        "New test file (e.g. sim/tests/test_real_faces_strings.py) passes: every new key exists in both ko and en and is non-empty; the five retake hints and the pass line equal the ADR 0017 approved Korean text exactly; the pass line contains {minutes}; the real-face name contains {number}.",
+        "AC-18: none of the new strings contains need / suitable / recommend / improve / 필요 / 추천 / 적합 / 개선; no ko or en UI string in sim/strings.json contains 봉합 or 'stitch' (case-insensitive).",
+        "app.subtitle ko is '성형 정보 도우미', en is 'Cosmetic treatment information'. app.title is unchanged by this unit.",
+        "tab.no_upload no longer states that photos cannot be uploaded (or the key is removed and no code references it: grep web/src and sim/).",
+        "No Hangul is added to any code file by this unit (only sim/strings.json and the new test change).",
+        "Full suite passes: .venv/bin/python -W ignore -m unittest discover -s sim/tests"
+      ],
+      "files": [
+        "sim/strings.json",
+        "sim/tests/test_real_faces_strings.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "docs/real-faces-and-rename-spec.md",
+        "docs/face-builder-plan.json",
+        "sim/agent/ (prompt and config)"
+      ],
+      "dependsOn": [],
+      "parallelWith": [
+        "T2",
+        "T3"
+      ],
+      "adrs": [
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md",
+        "docs/adr/0018-rename-to-simsim-seam-sim.md"
+      ],
+      "stories": [
+        28,
+        29,
+        31,
+        33,
+        41,
+        42,
+        43,
+        45,
+        46,
+        60
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Registry: the real role and the optional profile view",
+      "goal": "A registry face may have a front view only; role 'real' (id real-NN) exists next to 'rated'; approval needs a hash for every view present; a real face's owner checks are adult_looking only; the committed template sim/face_registry.json refuses any role real entry while the working registry (sim/data/face_registry.json) accepts it; a helper gives 'the views this face has' in front-then-profile order.",
+      "method": "In sim/simulator/registry.py: ROLES gains 'real'; a real face's id must match ^real-\\d{2}$ and a rated face's id must not; views must contain front, profile is optional (when present, its made_from / hash / generated_on rules stay); the duplicate file/hash loop in validate_registry walks only present views; approval rule text becomes 'every present view has a hash'; for role real, owner_checks must be exactly adult_looking (not_real_person does not apply) and face_prompt / follow_ups may be empty because the image is a photo (record this decision in the module docstring, it is a technical choice the spec leaves open). Add face_views(face) -> tuple of present views in (front, profile) order. load_registry refuses a role real entry when the path is the committed template (DEFAULT_REGISTRY_PATH) with a clear ConfigError; save_registry likewise never writes a real face into the template. approved_rated_faces stays role rated only (so batch/tune never see real faces); add approved_real_faces. Sample faces, archived faces and archive-face are unchanged. Change only the owner-approved lines of test_registry_v2.py (the 'both views' approval message / missing-view checks); add a new test file for the new rules.",
+      "verification": [
+        "New test file (e.g. sim/tests/test_registry_real.py) with synthetic dicts only: a front-only face (role rated and role real) validates; a face without a front view is refused; a front-only face approves with one hash; a two-view face with a missing profile hash still cannot be approved; role real with id 'face-07' is refused and role rated with id 'real-01' is refused; role real with owner check not_real_person is refused; face_views returns ('front',) and ('front','profile') in that order.",
+        "AC-2: load_registry on a temp copy treated as the template path (patch DEFAULT_REGISTRY_PATH or pass the template path) refuses a role real entry; the same document loads from a working-registry path.",
+        "approved_rated_faces never returns a role real face (test).",
+        "The committed sim/face_registry.json still loads and contains no role real entry.",
+        "Only the owner-approved lines in sim/tests/test_registry_v2.py are changed (git diff shows only the 'both views'/missing-view assertions); the critic lists them.",
+        "Full suite passes."
+      ],
+      "files": [
+        "sim/simulator/registry.py",
+        "sim/face_registry.json (_note/_fields text only)",
+        "sim/tests/test_registry_real.py",
+        "sim/tests/test_registry_v2.py (owner-approved lines only)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (other existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/data/ (never read real entries or photos)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [],
+      "parallelWith": [
+        "T1",
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0006-two-fixed-views-not-3d.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md",
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md"
+      ],
+      "stories": [
+        2,
+        4,
+        5,
+        6,
+        10,
+        22,
+        23
+      ],
+      "existingTestChanges": [
+        "sim/tests/test_registry_v2.py: the 'both views' approval message / missing-view checks (owner-approved, ADR 0017)"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Register and intake for a front-only face",
+      "goal": "register records hashes only for the views a face has; intake --check prints a missing profile as 'not present' (not a failure) and still checks the front; intake makes face input and region overlays for every view the face has; a face with no front view is still refused; a two-view sample face behaves exactly as before.",
+      "method": "In sim/simulator/commands.py (cmd_register, cmd_intake, _intake_check) replace the fixed config.VIEWS loops that iterate over a face's views with registry.face_views(face); keep fixed two-view loops only where no face is involved. The 'all views got' completion checks (e.g. lines comparing got against config.VIEWS) use the face's views. The check summary line says which views were checked instead of always 'front and profile'. face_input.py needs no rule change (it already works per view); touch it only if a helper there assumes both views. Real faces go through the same register/approve/intake steps as sample faces (traits confirmed by hand). Never open real photos: tests use sim_support synthetic images and fake detectors. Update sim/COMMANDS.md with a short 'Real faces (front-only)' note for the owner's run tonight: put the photo as PNG in the faces folder with the template file name rule (<id>.png), add a role real entry with id real-NN to the working registry only.",
+      "verification": [
+        "AC-1 (new test file, e.g. sim/tests/test_intake_front_only.py, fake detector, synthetic images): a front-only face, role rated and role real, registers (only the front hash is written), approves, and passes intake --check, whose output names the profile as 'not present'; intake creates only the front face-input folder and front overlay folder; a registry face without a front view is refused.",
+        "AC-7: test_commands_v2.py, test_face_input_views.py and test_registry_v2.py pass (apart from owner-approved changed lines, if any, listed by the worker with the reason).",
+        "grep shows no remaining per-face loop over config.VIEWS in cmd_register / cmd_intake / _intake_check.",
+        "COMMANDS.md has the real-face steps and says the real photo never leaves sim/data / the faces folder and is never committed.",
+        "Full suite passes."
+      ],
+      "files": [
+        "sim/simulator/commands.py",
+        "sim/simulator/face_input.py (only if a helper assumes both views)",
+        "sim/COMMANDS.md",
+        "sim/tests/test_intake_front_only.py",
+        "sim/tests/test_commands_v2.py / sim/tests/test_face_input_views.py (owner-approved lines only)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (other existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/simulator/archive.py",
+        "sim/data/ (real entries and photos)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T2"
+      ],
+      "parallelWith": [
+        "T1",
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+        "docs/adr/0006-two-fixed-views-not-3d.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md"
+      ],
+      "stories": [
+        1,
+        3,
+        7,
+        8,
+        9,
+        10,
+        24
+      ],
+      "existingTestChanges": [
+        "sim/tests/test_commands_v2.py / test_face_input_views.py: only lines that refuse a face without a profile, if any (owner-approved, ADR 0017)"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Real manifest kind and the real-batch command with timing",
+      "goal": "The manifest has a kind 'real' whose records hold only the face's views; new owner command 'real-batch FACE' runs each fitting visible change's current chosen method on a role real face (or the frozen cells named with --cells), only methods that run on this Mac, one illustration per face x view x cell with saved seeds, and prints wall time per illustration and per face; batch and tune never select a real face; real-batch refuses a sample face.",
+      "method": "manifest.py: KINDS gains REAL; record validation accepts a front-only views dict only when the record's face has no profile (validation gets the face's views from the registry or the record carries them); a real record never mixes with tuning/final in queries that filter by kind. runner.py: per-face loops use registry.face_views; add run_real(face_id, cell_ids=None, ...) that picks, per fitting visible change, summary.chosen_methods' current cell (or the given --cells), refuses an unfrozen cell, a cell whose method's working-copy run_locally is not true (so nothing is sent to any API or Colab), and a face that is not role real; it reuses the existing make-one-illustration path, seed rules, drift checks and file saving; times each illustration with a monotonic clock and stores the seconds in the record like batch records. The original's baked label strip for a real record uses the real-photo label key from T1 instead of label.original; illustrations keep label.result. Placeholder illustrations are never used. commands.py: add the real-batch sub-command (FACE positional, --cells), printing per-illustration and per-face seconds; batch/tune keep using approved_rated_faces (role rated only). COMMANDS.md: document real-batch and how to read the minutes figure for real_run_minutes.",
+      "verification": [
+        "AC-3 (new test file, e.g. sim/tests/test_real_batch.py, fake models, synthetic fixture, temp data root): real-batch on a front-only real face writes exactly one kind real record per fitting visible change, with that change's chosen-method current cell, views == {front}, status ok, all files present; output contains a seconds figure per illustration and a per-face total; nothing is written for unfitting changes.",
+        "AC-4: --cells makes records only for the named frozen cells; an unfrozen cell, a cell whose method has run_locally not true, and a role rated face are each refused with a clear message and no record written.",
+        "AC-5: batch and tune with a role real face in the working registry never select it (records list unchanged for it); real-batch on a sample face is refused.",
+        "A real record's original file differs from the label.original version on the same fixture (baked with the real-photo label key); its illustration uses label.result.",
+        "No model-API client (Anthropic, OpenAI) or Colab code path is imported or called by real-batch (test patches them to raise).",
+        "AC-7: existing runner/commands/manifest v2 tests pass unchanged.",
+        "Full suite passes."
+      ],
+      "files": [
+        "sim/simulator/manifest.py",
+        "sim/simulator/runner.py",
+        "sim/simulator/commands.py",
+        "sim/simulator/labels.py (only if a label key parameter is needed)",
+        "sim/COMMANDS.md",
+        "sim/tests/test_real_batch.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/simulator/lora_pack.py",
+        "sim/simulator/training_faces.py",
+        "sim/colab/",
+        "sim/data/ (real entries and photos)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "parallelWith": [
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0007-ai-methods-edit-whole-photo.md",
+        "docs/adr/0011-placeholder-illustrations.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md"
+      ],
+      "stories": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        22,
+        23,
+        24
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Real rating round in the review page; summary ignores it",
+      "goal": "Ratings have a round 'real' rated with the same yes / no / not sure question, blind order and saved shuffle seed; the review page lists it and shows one pair (front original + front illustration) for a front-only record; the summary's pass line and chosen-method choice count only final, so real-round entries never move them.",
+      "method": "ratings.py: ROUNDS gains REAL; an existing ratings file without a 'real' round still loads (the round is added with a null seed on first use), so the owner's current ratings file keeps working; rateable_ids for round real are current ok kind real records. backend.py review routes (/api/review/items, /api/review/ratings, review images) accept round real and send only the record's views; sim/viewer/review.html + viewer.js add the round to the round picker and render one pair when the item has only front (no empty profile slot). summary.py: keep the existing final-only counting; add a test that proves it; real-round counts are not shown on the summary page (allowed by the spec: 'separately, if at all'). Do not touch /api/sim routes (T6).",
+      "verification": [
+        "AC-6 (new test file, e.g. sim/tests/test_real_round.py): with the same final ratings, summarize() returns an equal result with and without added real-round entries (pass-line counts and chosen methods identical).",
+        "AC-14: /api/review/items?round=real lists only current ok real records in the saved-seed shuffled order; a front-only record's item lists only front; posting a rating for round real saves it; an old ratings file without the real round loads.",
+        "The review page source lists the real round and renders a single pair for a front-only item (static test reading sim/viewer files).",
+        "Existing test_backend_v2.py / test_summary_* tests pass unchanged; if one pins the rounds set exactly, STOP and report (not an owner-approved change).",
+        "Full suite passes."
+      ],
+      "files": [
+        "sim/simulator/ratings.py",
+        "sim/simulator/backend.py (review routes only)",
+        "sim/simulator/summary.py (only if needed)",
+        "sim/viewer/review.html",
+        "sim/viewer/viewer.js",
+        "sim/viewer/viewer.css",
+        "sim/tests/test_real_round.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "web/",
+        "sim/data/ (real entries and photos)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T4"
+      ],
+      "parallelWith": [
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md"
+      ],
+      "stories": [
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Real faces in /api/sim behind the local switch",
+      "goal": "With show_real_faces on (working copy only) and not on the safety path, /api/sim/faces lists real faces after the sample faces and before the built face with kind real, a name key taking {number}, the badge key, the real-photo original-label key and the face's views; every real-face image/thumb/treatment route returns 404 when the switch is off and 403 on the safety path; a real face's treatment is available only for a current ok real record of the shown cell with a real-round yes; a missing view's image returns 404; the chat agent's illustration offer never picks a real face.",
+      "method": "config.py: load_settings reads show_real_faces (bool, default false) and real_run_minutes (number or null) and optional real_override_cells {face_id: {visible_change: cell_id}}; sim/simulator_config.json (committed template) gets show_real_faces false, real_run_minutes null with _note fields; the owner's working copy in sim/data/config/ is NOT edited by the worker. backend.py /api/sim: add real faces from registry.approved_real_faces with a numbered name (실제 인물 1, 2 by registry order; never a person's name or the id in visible text); face detail and treatments: shown cell = chosen method's current cell unless real_override_cells names one; available only with a current ok kind real record of that cell with all files and a real-round 'yes' answer; otherwise unavailable with the existing neutral reason; placeholders never used; treatment items' views = face's views; image route for an absent view -> 404. Real thumb uses the real-photo label key, not label.original. The placeholders face_states feed (used by the chat agent's open_target) must not include real faces. Do not touch builder_routes.py or the built-face logic.",
+      "verification": [
+        "AC-8 (new test file, e.g. sim/tests/test_real_faces_sim_api.py, temp data root, fictional fixture registered as role real): switch off -> no real face listed and every real-face route (thumb, detail, treatment, image) returns 404; switch on -> real faces listed after sample faces and before the built face with kind 'real', the name key, the badge key, the original-label key and views ['front'] for a front-only face.",
+        "AC-9: on the safety path no real face is listed and every real-face route returns 403.",
+        "AC-10: available only for a current ok real record with a real-round yes; a no, a not sure, a missing rating, an archived record or a final-kind record leaves it unavailable with the neutral reason; an override cell in the settings is used instead of the chosen method.",
+        "AC-11: the profile image of a front-only real face returns 404; its treatment items list only front.",
+        "AC-12: a real face's original image bytes differ from the label.original version on the same fixture; its illustration carries label.result (compare with labels.add_label output).",
+        "US 40: placeholders.open_target never returns a real face id even when a real face has an available treatment (test).",
+        "Committed sim/simulator_config.json has show_real_faces false (test); a fresh load without the key defaults to false.",
+        "Existing test_backend_v2.py, test_builder_sim_api.py, test_comparison_modes_backend.py, test_config_v2.py pass unchanged.",
+        "Full suite passes."
+      ],
+      "files": [
+        "sim/simulator/config.py",
+        "sim/simulator_config.json",
+        "sim/simulator/backend.py (/api/sim routes)",
+        "sim/simulator/placeholders.py (only the face_states filter, if it lives there)",
+        "sim/tests/test_real_faces_sim_api.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/agent/ (prompt and config)",
+        "sim/data/ (never edit the working config or read real entries)",
+        "web/",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T1",
+        "T4",
+        "T5"
+      ],
+      "parallelWith": [
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0011-placeholder-illustrations.md",
+        "docs/adr/0015-auto-checked-illustrations-on-built-faces.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md",
+        "docs/adr/0014-comparison-modes-replace-region-outline.md"
+      ],
+      "stories": [
+        25,
+        26,
+        27,
+        28,
+        31,
+        32,
+        35,
+        38,
+        39,
+        40,
+        47
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Upload placeholder photo check endpoint (in memory only)",
+      "goal": "POST /api/sim/photo-check takes view (front | profile) and one PNG or JPEG body up to 10 MB, needs a signed-in session, returns 403 on the safety path, decodes the image in memory, runs the existing face-input check for that view (one face, frontal offset, profile direction) without the registry step, and returns {ok, reason_key, minutes} with minutes from real_run_minutes; it writes no file, adds nothing to any database or log beyond the request line, and calls no model API.",
+      "method": "face_input.py: add an in-memory check (e.g. check_photo_bytes(data, view, detector, config)) that reuses square_image, the injected detector and check_landmarks but skips registration and never writes; it returns a reason code. Map reason codes to the T1 retake-hint keys. backend.py: the route reads the raw body with a size cap before decoding, checks magic bytes / Pillow format is PNG or JPEG, uses the detector the serve command already builds (the same one the face builder uses; inject a fake in tests), runs the check in a thread pool and drops the bytes after. Validation errors return 400/413 with existing error-key style. Not built: no illustration, no next step, no account link.",
+      "verification": [
+        "AC-13 (new test file, e.g. sim/tests/test_photo_check.py, fake detector, synthetic images): one face facing front -> ok true and minutes from config; no face, several faces, not frontal, not profile and wrong direction each return their reason key; non-PNG/JPEG input and a body over 10 MB are refused; not signed in -> 401 or 403; safety path -> 403.",
+        "The data root's full file list (paths and sizes) is identical before and after every call; the accounts database file is byte-identical; no model-API client (Anthropic, OpenAI) is constructed or called (patched to raise).",
+        "The endpoint never logs image bytes or base64 (grep the route; test captures logging).",
+        "Full suite passes."
+      ],
+      "files": [
+        "sim/simulator/face_input.py",
+        "sim/simulator/backend.py (photo-check route only)",
+        "sim/simulator/commands.py (only to pass the existing detector to the app, if not already passed)",
+        "sim/tests/test_photo_check.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/agent/",
+        "web/",
+        "sim/data/",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T1",
+        "T3",
+        "T4",
+        "T6"
+      ],
+      "parallelWith": [
+        "T8",
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0002-face-input-is-image-plus-landmarks.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md"
+      ],
+      "stories": [
+        47,
+        48,
+        49,
+        50
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Web: real faces in the face picker and the front-only view switcher",
+      "goal": "The face picker shows real faces with their numbered name and the badge 실제 사진 · 본인 동의 marked as safety text; the original of a real face carries the real-photo label; every illustration keeps the AI-generated illustration label; on a front-only face 측면 is shown disabled with the note 이 얼굴은 정면 사진만 있어요 and the switcher keeps the same layout; the three comparison modes work on a real face's front view; nothing real shows on the safety path.",
+      "method": "FacePicker.jsx: render items by kind (sample as now; real with name_key + {number} and a badge element with data-safety-text, fixed full-strength style, no motion classes on the badge); keep list order from the API; do not add a built-face entry (face-builder T10's job). ViewSwitcher.jsx: take the face's views; a missing profile renders a disabled 측면 button with aria-disabled and the note (from strings) linked by aria-describedby; same size and place. SimulatorTab.jsx: pass views; if the current view is missing, show front. TreatmentView/ComparisonBox: caption under the box uses the original-label key from the face item for the original side when present; label.result caption unchanged. No React useEffect or similar hooks; plain handlers and state. All text from strings via t(); no Hangul in code. Add a static test file. Browser check with a fictional front-only fixture face registered as role real in a temp data root, switch on in that temp config.",
+      "verification": [
+        "Static test (new file, e.g. sim/tests/test_web_real_faces_static.py): FacePicker marks the real badge with data-safety-text and gives it no motion/animate/opacity classes (AC-16 for the badge and the real-photo label); ViewSwitcher handles a missing profile with a disabled button and the note key; no useEffect / useLayoutEffect in changed files (AC-17 part); no Hangul in changed web files.",
+        "AC-20 browser check (worker, repeated by critic): switch on, fictional front-only real fixture -> picker shows '실제 인물 1' with the badge after the sample faces; 측면 is disabled with the note; 나눠 보기, 겹쳐 보기 and 번갈아 보기 all work on its front view; the AI-generated illustration caption stays at full strength. Screenshots (light and 375px) saved to sim/data/screens/real-faces/.",
+        "AC-23 (part): on the safety path no real face is shown (screenshot).",
+        "A sample face looks and behaves as before (screenshot of a sample face, both views).",
+        "Existing web static tests pass; full suite passes; `npm run build` in web/ succeeds."
+      ],
+      "files": [
+        "web/src/FacePicker.jsx",
+        "web/src/ViewSwitcher.jsx",
+        "web/src/SimulatorTab.jsx",
+        "web/src/TreatmentView.jsx",
+        "web/src/ComparisonBox.jsx",
+        "web/src/api.js",
+        "web/src/index.css (badge style only)",
+        "sim/tests/test_web_real_faces_static.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/strings.json",
+        "web/src/App.jsx",
+        "web/src/LoginPage.jsx",
+        "web/src/SignupPage.jsx",
+        "web/index.html",
+        "web/src/main.jsx",
+        "sim/data/ (real photos; screenshots only under sim/data/screens/real-faces/ with fictional fixtures)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T1",
+        "T6"
+      ],
+      "parallelWith": [
+        "T7",
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0006-two-fixed-views-not-3d.md",
+        "docs/adr/0014-comparison-modes-replace-region-outline.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md"
+      ],
+      "stories": [
+        29,
+        30,
+        33,
+        34,
+        36,
+        37
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Web: the upload placeholder card and panel",
+      "goal": "The last card in the face picker, 내 사진으로 보기 with a 준비 중 badge, opens a panel with the intro line, a 정면 slot (required) and a 측면 slot (optional); each slot takes an uploaded PNG/JPEG or one camera frame; the result from /api/sim/photo-check shows either the retake hint or the pass line with {minutes}; no illustration and no next step; the camera stops on capture, on close and on leaving the tab; keyboard-only use works; the card is hidden on the safety path.",
+      "method": "New web/src/UploadPanel.jsx and a small plain module web/src/camera.js (start(videoEl) / captureFrame -> Blob / stop()) with Korean comments; camera start and stop only inside event handlers (button click, capture, close, tab change handler in SimulatorTab), never in an effect hook. FacePicker.jsx: append the placeholder card last (after real faces and any built face), with the 준비 중 badge marked data-safety-text. api.js: photoCheck(view, blob) posting the raw body. The panel is a dialog with focus moved in on open and back to the card on close, Escape closes, every control reachable by Tab. The photo blob is held only in component state and dropped on close. All text via t().",
+      "verification": [
+        "Static test (new file, e.g. sim/tests/test_web_upload_placeholder_static.py): the 준비 중 badge is marked data-safety-text (AC-16); no useEffect / useLayoutEffect in changed files; the camera stop function is called from the capture, close and tab-leave handlers (AC-17); no Hangul in code; no localStorage / IndexedDB / fetch to any non-/api/sim/photo-check URL with the photo.",
+        "AC-21 browser check: the card opens the panel; a fictional no-face fixture image shows the no-face hint; a good frontal fictional fixture shows the pass line with the configured minutes; no illustration appears. Keyboard-only path (Tab, Enter, Escape) works. Screenshots to sim/data/screens/real-faces/.",
+        "AC-23: on the safety path the card is not shown (screenshot).",
+        "Camera: if the pane allows no camera, the worker verifies by reading handler code and a fake-stream unit check; the report says the live camera was not tested if so.",
+        "Full suite passes; `npm run build` in web/ succeeds."
+      ],
+      "files": [
+        "web/src/UploadPanel.jsx",
+        "web/src/camera.js",
+        "web/src/FacePicker.jsx",
+        "web/src/SimulatorTab.jsx",
+        "web/src/api.js",
+        "web/src/index.css (panel style only)",
+        "sim/tests/test_web_upload_placeholder_static.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/builder_routes.py",
+        "sim/strings.json",
+        "sim/simulator/",
+        "web/src/App.jsx",
+        "web/src/LoginPage.jsx",
+        "web/src/SignupPage.jsx",
+        "web/index.html",
+        "sim/data/ (except screenshots with fictional fixtures)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T7",
+        "T8"
+      ],
+      "parallelWith": [
+        "T10"
+      ],
+      "adrs": [
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md",
+        "docs/adr/0002-face-input-is-image-plus-landmarks.md"
+      ],
+      "stories": [
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        51,
+        52,
+        53,
+        54
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Rename to 심심 (Seam-Sim) with logo J, favicon and README",
+      "goal": "The header, login and sign-up pages show logo J (two crossing lines, one solid, one dashed, theme colours), '심심 (Seam-Sim)' and the subtitle '성형 정보 도우미'; the tab title is '심심 (Seam-Sim) · 성형 정보 도우미' with the logo as an SVG favicon; a new README.md is titled 심심 (Seam-Sim) · 성형 정보 도우미 and explains the two meanings; the chat agent's prompt and config never contain the name; repo, code names and earlier docs are unchanged.",
+      "method": "strings.json: app.title becomes '심심 (Seam-Sim)' (en 'Seam-Sim'); app.subtitle comes from T1. New web/src/Logo.jsx: one small inline SVG using currentColor / CSS variables (works in dark mode), aria-hidden with the title read from text next to it. App.jsx header, LoginPage.jsx and SignupPage.jsx show logo + title + subtitle. main.jsx sets document.title to title + ' · ' + subtitle from strings. web/index.html links an SVG favicon (web/public/favicon.svg, same drawing, using a fixed colour that reads on light and dark tab bars). README.md (new; the repo has none): title, the name's meanings (seam = the stitch line of a procedure and the 이음선 dragged in 나눠 보기; sim = the simulator), one line on what the app is and is not (not medical advice), how to run tests. The stitch meaning appears only in README, never in UI strings. No useEffect. Do not edit sim/agent/.",
+      "verification": [
+        "Static test (new file, e.g. sim/tests/test_rename_static.py): app.title ko '심심 (Seam-Sim)', app.subtitle ko '성형 정보 도우미' (AC-15 title part); web/index.html links an SVG favicon and main.jsx builds the title from app.title and app.subtitle (AC-19); the files under sim/agent/ and sim/agent_config.json contain neither 심심 nor Seam-Sim (AC-19); no UI string contains 봉합 or 'stitch' (AC-18); README.md starts with the new title and mentions both meanings; no useEffect in changed files.",
+        "AC-22 browser check: header, login page and the tab title show logo J, '심심 (Seam-Sim)' and the subtitle in light and dark mode; at 375px the header does not overflow. Screenshots to sim/data/screens/real-faces/.",
+        "git diff shows no renamed files, packages or earlier docs.",
+        "Full suite passes; `npm run build` in web/ succeeds."
+      ],
+      "files": [
+        "sim/strings.json (app.title only)",
+        "web/src/Logo.jsx",
+        "web/src/App.jsx",
+        "web/src/LoginPage.jsx",
+        "web/src/SignupPage.jsx",
+        "web/src/main.jsx",
+        "web/index.html",
+        "web/public/favicon.svg",
+        "README.md",
+        "sim/tests/test_rename_static.py"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/ (existing files)",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "sim/builder/",
+        "sim/imagegen/",
+        "sim/simulator/",
+        "sim/agent/",
+        "sim/agent_config.json",
+        "web/src/FacePicker.jsx",
+        "web/src/ViewSwitcher.jsx",
+        "web/src/SimulatorTab.jsx",
+        "web/src/index.css",
+        "docs/ (earlier specs, reports)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T1"
+      ],
+      "parallelWith": [
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9"
+      ],
+      "adrs": [
+        "docs/adr/0018-rename-to-simsim-seam-sim.md"
+      ],
+      "stories": [
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Integrated verification and report",
+      "goal": "The full suite passes on the combined work, the browser checks AC-20 to AC-23 are repeated end to end with fictional fixtures, and docs/real-faces-and-rename-report.md maps every user story (1-62) and every AC to how it was verified, lists every changed existing test line and why, and states what was not verified.",
+      "method": "Run the baseline suite. Start the backend with a temp data root holding fictional fixture faces (one front-only role real fixture, switch on in that temp config) and the web dev server; repeat AC-20..AC-23 in the built-in browser, light and dark, desktop and 375px; save screenshots to sim/data/screens/real-faces/final/. Check git status: no images, logs, ratings, DB, .env or real photos staged or untracked outside ignored paths; sim/simulator_config.json still has show_real_faces false; sim/face_registry.json has no role real. Write the report with: story -> unit -> test or screenshot; changed existing tests; the owner's steps for tonight (register, intake, real-batch, rate the real round, set real_run_minutes and show_real_faces in the working copy); UNVERIFIED items from the spec (glasses P-01, front-only P-06, PIPA, live camera if not tested). Do not commit.",
+      "verification": [
+        "Full suite passes: .venv/bin/python -W ignore -m unittest discover -s sim/tests",
+        "docs/real-faces-and-rename-report.md exists, covers user stories 1-62 and AC-1..AC-23 each with a unit and evidence, and lists every changed existing test line with the reason.",
+        "Screenshots for AC-20..AC-23 exist under sim/data/screens/real-faces/final/ and use fictional fixtures only.",
+        "git status shows no image, log, ratings, DB, .env or real-photo file outside git-ignored paths; committed config has show_real_faces false; committed registry has no role real.",
+        "No commit was made."
+      ],
+      "files": [
+        "docs/real-faces-and-rename-report.md",
+        "sim/data/screens/real-faces/final/ (git-ignored)"
+      ],
+      "forbidden": [
+        "GLOSSARY.md",
+        "docs/adr/",
+        "sim/tests/",
+        "tests/cases/",
+        ".env*",
+        ".claude/settings.json",
+        "sim/placeholders.json",
+        "all source files (report only; send fixes back to the owning unit)",
+        "docs/real-faces-and-rename-spec.md"
+      ],
+      "dependsOn": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "parallelWith": [],
+      "adrs": [
+        "docs/adr/0001-one-question-yes-no-rating.md",
+        "docs/adr/0003-no-real-patient-photos-lora-synthetic-only.md",
+        "docs/adr/0006-two-fixed-views-not-3d.md",
+        "docs/adr/0014-comparison-modes-replace-region-outline.md",
+        "docs/adr/0017-consented-real-faces-and-optional-profile-view.md",
+        "docs/adr/0018-rename-to-simsim-seam-sim.md"
+      ],
+      "stories": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62
+      ]
+    }
+  ],
+  "parallelReasons": {
+    "T1 | T2": "T1 edits only sim/strings.json; T2 edits only registry.py and its tests. No shared file, seam or runtime need.",
+    "T3 | T10": "T10 (rename, after T1) edits web header/login files, index.html, README and app.title; T3 edits commands.py intake. Disjoint files; neither's tests need the other.",
+    "T7 | T8": "T7 adds the photo-check route in backend.py and face_input.py; T8 edits web picker/view-switcher files and needs only T6's /api/sim fields. T8's browser check does not call photo-check."
+  }
+}

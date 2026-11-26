@@ -19,3 +19,5 @@ The first version (2026-11-20) used a template-style prompt with option lists an
 - **OpenAI terms:** OpenAI's terms forbid using output "to develop models that compete with OpenAI". A small, non-public course LoRA is probably not that, but the term is undefined, so this is a grey zone (not legal advice; checked via a third-party copy on 2026-11-20 because openai.com refused automated access). The owner reads the live terms and mentions it to the instructor. The LoRAs stay on the owner's machine and Colab and are never published.
 - Training-face images, pairs and LoRA files are git-ignored like all images and weights; each image's prompt, follow-ups, date and hash are recorded in `sim/training_faces.json`, apart from the face registry so training faces can never be rated or shown.
 - The images were made with ChatGPT Plus, bought 2026-11-22 (`SPEND.md`). The rented GPU is Google Colab Pro+, approved 2026-11-20 (ADR 0008).
+
+(Note 2026-11-26: ADR 0017 allows consented real faces in the simulator for the presentation only. They are never training data, never sent to any API and never leave this Mac; this ADR's ban is unchanged.)
