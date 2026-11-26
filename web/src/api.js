@@ -173,3 +173,53 @@ export function releaseLinks(links) {
     URL.revokeObjectURL(link);
   }
 }
+
+// --- Upload placeholder photo check (ADR 0017) --------------------------------
+// The only place a photo leaves the page: POST /api/sim/photo-check?view=front|profile with the
+// raw image bytes as the body (not multipart, not JSON). Nothing is stored anywhere.
+// Answer: the same plain object as requestJson. data = { ok, reason_key, minutes }.
+
+// 백엔드가 받는 사진 크기의 끝 (10 MB). 이보다 크면 보내지 않는다.
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
+export async function photoCheck(view, blob) {
+  // 너무 큰 사진은 보내지 않고 바로 거절한다 (백엔드도 같은 키 error.E_BAD_REQUEST 로 거절한다).
+  // 서버가 본문을 읽기 전에 끊으면 브라우저에는 네트워크 오류로 보일 수 있어서 여기서 먼저 막는다.
+  if (!blob || blob.size === 0 || blob.size > PHOTO_MAX_BYTES) {
+    return { ok: false, status: 413, error: "error.E_BAD_REQUEST", field: null, support_key: null };
+  }
+  const path = "/api/sim/photo-check?view=" + encodeURIComponent(view);
+  let res;
+  try {
+    // 본문은 사진 바이트 그대로. 이 주소 말고 어디에도 사진을 보내지 않는다.
+    res = await fetch(path, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      body: blob,
+    });
+  } catch {
+    // 서버에 닿지 못함 (네트워크 오류): 화면은 error.E_NETWORK 를 보인다.
+    return { ok: false, status: 0, error: null, field: null, support_key: null };
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (res.ok) {
+    return { ok: true, status: res.status, data };
+  }
+  if (res.status === 401) {
+    reportUnauthorized();
+  }
+  const info = data && typeof data === "object" ? data : {};
+  return {
+    ok: false,
+    status: res.status,
+    error: typeof info.error === "string" ? info.error : null,
+    field: null,
+    support_key: null,
+  };
+}

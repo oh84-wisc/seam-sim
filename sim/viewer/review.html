@@ -8,7 +8,7 @@
 </head>
 <body data-page="review">
 <header class="top">
-  <h1 data-key="view.review_title"></h1>
+  <h1 id="page-title" data-key="view.review_title"></h1>
   <nav class="links">
     <a href="review.html" class="here" data-key="view.nav_review"></a>
     <a href="tuning.html" data-key="view.nav_tuning"></a>
@@ -16,12 +16,13 @@
   </nav>
 </header>
 <main>
-  <!-- Round bar: which round is open (tuning or final). Clicking a button reloads with ?round= -->
+  <!-- Round bar: which round is open (tuning, final or real-person). Clicking a button reloads with ?round= -->
   <div class="round-bar" id="round-bar">
     <span class="round-label" data-key="round.label"></span>
     <span class="group">
       <button type="button" id="round-tuning" data-round="tuning" aria-pressed="false" data-key="round.tuning"></button>
       <button type="button" id="round-final" data-round="final" aria-pressed="false" data-key="round.final"></button>
+      <button type="button" id="round-real" data-round="real" aria-pressed="false" data-key="round.real"></button>
     </span>
     <h2 class="round-name" id="round-name"></h2>
   </div>
@@ -69,7 +70,7 @@
         <div id="front-side-view" class="side hidden">
           <figure>
             <img id="front-side-original" alt="">
-            <figcaption data-key="view.original"></figcaption>
+            <figcaption id="front-original-caption" data-key="view.original"></figcaption>
           </figure>
           <figure>
             <img id="front-side-illustration" alt="">
@@ -108,7 +109,7 @@
         <div id="profile-side-view" class="side hidden">
           <figure>
             <img id="profile-side-original" alt="">
-            <figcaption data-key="view.original"></figcaption>
+            <figcaption id="profile-original-caption" data-key="view.original"></figcaption>
           </figure>
           <figure>
             <img id="profile-side-illustration" alt="">

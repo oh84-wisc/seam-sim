@@ -23,7 +23,8 @@ async function start() {
   let faces = null;
   try {
     strings = await loadStrings();
-    document.title = text(strings, "app.title");
+    // 탭 제목: 이름 + " · " + 부제 (이름은 언제나 부제와 함께 쓴다, ADR 0018)
+    document.title = text(strings, "app.title") + " · " + text(strings, "app.subtitle");
   } catch {
     strings = null;
   }

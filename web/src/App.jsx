@@ -14,6 +14,7 @@ import ChatTab from "./ChatTab.jsx";
 import AccountPage from "./AccountPage.jsx";
 import LoginPage, { secondaryButton } from "./LoginPage.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
+import Logo from "./Logo.jsx";
 import SignupPage from "./SignupPage.jsx";
 import { loadFaces, logout, setUnauthorizedHandler } from "./api.js";
 import { stopBlink } from "./blinkTimer.js";
@@ -184,9 +185,17 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-10 text-fg">
-      {/* The header (title + theme toggle) is shown on login, signup and the signed-in tabs. */}
+      {/* The header (logo + title + subtitle + theme toggle) is shown on login, signup and the signed-in tabs.
+          이름은 언제나 부제와 함께 쓴다 (ADR 0018): "심심 (Seam-Sim)" 아래에 "성형 정보 도우미". */}
       <header className="flex items-center justify-between gap-3 pt-5 pb-3">
-        <h1 className="text-xl font-semibold tracking-tight">{t("app.title")}</h1>
+        <div className="flex min-w-0 items-center gap-2">
+          {/* 로고는 테마의 강조색을 따른다 (그림은 aria-hidden, 이름은 옆 글이 읽힌다) */}
+          <Logo className="shrink-0 text-accent" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight">{t("app.title")}</h1>
+            <p className="text-xs text-muted">{t("app.subtitle")}</p>
+          </div>
+        </div>
         <ThemeToggle t={t} />
       </header>
       {body}

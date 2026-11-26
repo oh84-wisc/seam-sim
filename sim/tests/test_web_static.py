@@ -86,8 +86,10 @@ class WebStaticTest(unittest.TestCase):
             self.assertIsNone(EFFECT.search(read(path)), path.name)
 
     def test_no_file_input(self):
-        # 사진 올리기 입력이 없어야 한다
+        # 사진 올리기 입력이 없어야 한다. 예외는 업로드 자리 패널 하나뿐 (ADR 0017, 소유자 승인)
         for path in self.files:
+            if path == SRC_DIR / "UploadPanel.jsx":
+                continue
             self.assertIsNone(FILE_INPUT.search(read(path)), path.name)
 
     def test_no_external_urls(self):

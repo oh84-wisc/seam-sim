@@ -198,10 +198,10 @@ class RejectTest(unittest.TestCase):
 
     def test_ac_a1_approved_with_only_front_view(self):
         e = self.rejected(doc(face("face-a", "approved", h("front"), None)), "faces[0].views.profile.image_sha256")
-        self.assertIn("both views", e.problem)
+        self.assertIn("every present view", e.problem)
         # 측면만 있어도 마찬가지
         e = self.rejected(doc(face("face-a", "approved", None, h("profile"))), "faces[0].views.front.image_sha256")
-        self.assertIn("both views", e.problem)
+        self.assertIn("every present view", e.problem)
 
     def test_old_one_view_shape_is_rejected(self):
         old = {"id": "face-a", "file": "face-a.png", "role": "rated", "source": "FICTIONAL test",
@@ -214,8 +214,8 @@ class RejectTest(unittest.TestCase):
 
     def test_missing_or_unknown_view(self):
         f = face("face-a")
-        del f["views"]["profile"]
-        self.assertIn("missing view", self.rejected(doc(f), "faces[0].views.profile").problem)
+        del f["views"]["front"]
+        self.assertIn("missing view", self.rejected(doc(f), "faces[0].views.front").problem)
         f = face("face-a")
         f["views"]["side"] = view("face-a", "front")
         self.assertIn("unknown view", self.rejected(doc(f), "faces[0].views").problem)
@@ -257,7 +257,7 @@ class RejectTest(unittest.TestCase):
                                              face("face-b", "rejected", h("bf"), None),
                                              face("face-c")))
         self.assertEqual([e["id"] for e in registry.approved_rated_faces(reg)], ["face-a"])
-        self.assertEqual(registry.ROLES, ("rated",))
+        self.assertEqual(registry.ROLES, ("rated", "real"))
         self.assertFalse(hasattr(registry, "practice_face"))
 
 

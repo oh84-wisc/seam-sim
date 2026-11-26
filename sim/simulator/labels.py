@@ -15,6 +15,10 @@ from . import config, paths
 
 # 라벨 종류 -> strings.json 키
 LABEL_KINDS = ("result", "original", "overlay")
+# 실제 사진(real 얼굴)의 원본 라벨 (ADR 0017). strings.json 에서 이 키만 모양이 다르다:
+# ko 와 en 에 각각 글자 하나 ("label.real_original"). 띠의 두 줄은 (ko 글자, en 글자) 로 만든다.
+REAL_ORIGINAL = "real_original"
+PLAIN_LABEL_KINDS = (REAL_ORIGINAL,)
 
 FONT_PATH = paths.MODELS_DIR / "fonts_dl" / "NotoSansKR[wght].ttf"
 STRIP_H = 80              # 띠 높이 (픽셀), 모든 이미지에 같다
@@ -31,16 +35,29 @@ class LabelTooWide(ValueError):
 
 
 def label_key(kind):
-    if kind not in LABEL_KINDS:
-        raise ValueError("unknown label kind %r (expected one of %s)" % (kind, ", ".join(LABEL_KINDS)))
+    if kind not in LABEL_KINDS + PLAIN_LABEL_KINDS:
+        raise ValueError("unknown label kind %r (expected one of %s)"
+                         % (kind, ", ".join(LABEL_KINDS + PLAIN_LABEL_KINDS)))
     return "label." + kind
 
 
 def label_lines(kind, strings=None):
-    """kind -> (한국어 줄, 영어 줄). strings.json에서 label.<kind>는 [ko, en] 두 요소 리스트다."""
+    """kind -> (한국어 줄, 영어 줄).
+
+    보통 라벨: strings.json 의 ko.label.<kind> 가 [ko, en] 두 요소 리스트다.
+    실제 사진 원본 라벨(real_original): ko.label.real_original 과 en.label.real_original 이 각각 글자 하나라서,
+    한국어 줄은 ko 쪽, 영어 줄은 en 쪽에서 가져온다.
+    """
     if strings is None:
         strings = config.load_strings()
     key = label_key(kind)
+    if kind in PLAIN_LABEL_KINDS:
+        # 두 언어의 글자 하나씩을 모아 두 줄을 만든다
+        ko = strings.get("ko", {}).get(key)
+        en = strings.get("en", {}).get(key)
+        if not (isinstance(ko, str) and ko and isinstance(en, str) and en):
+            raise ValueError("strings.json: ko.%s and en.%s must both be non-empty strings" % (key, key))
+        return ko, en
     v = strings.get("ko", {}).get(key)
     if not (isinstance(v, list) and len(v) == 2 and all(isinstance(s, str) and s for s in v)):
         raise ValueError("strings.json: ko.%s must be a two-element [ko line, en line] list" % key)

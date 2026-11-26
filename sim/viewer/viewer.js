@@ -12,21 +12,22 @@ var BLINK_INTERVAL_MS = 250;
 var ZOOM_LEVELS = [1, 2, 3];
 // The two fixed views, in screen order (front first).
 var VIEWS = ["front", "profile"];
-// The two rounds. The review page opens the round named in ?round=, else tuning.
-var ROUNDS = ["tuning", "final"];
+// The rounds. The review page opens the round named in ?round=, else tuning.
+// "real" = real-person round (ADR 0017): rated the same way, never counted in the summary.
+var ROUNDS = ["tuning", "final", "real"];
 var ANSWERS = ["yes", "no", "not_sure"];
 
 // Every string key the pages use. The static tests read this list (and data-key attributes)
 // and check that each key exists in both "ko" and "en".
 var KEYS = [
-  "view.review_title", "view.summary_title", "tuning.title",
+  "view.review_title", "view.review_title_real", "view.summary_title", "tuning.title",
   "view.nav_review", "view.nav_tuning", "view.nav_summary",
   "view.front", "view.profile",
-  "round.label", "round.tuning", "round.final",
+  "round.label", "round.tuning", "round.final", "round.real",
   "view.compare", "view.side_by_side", "view.opacity", "view.opacity_value",
   "view.blink", "view.blink_on", "view.blink_off",
   "view.zoom", "view.zoom_1x", "view.zoom_2x", "view.zoom_3x",
-  "view.original", "view.illustration", "view.visible_change",
+  "view.original", "label.real_original", "view.illustration", "view.visible_change",
   "view.previous", "view.next", "view.progress", "view.item_position", "view.jump",
   "view.loading", "view.load_error", "view.empty", "view.review_off",
   "label.result",
@@ -287,14 +288,20 @@ function setMode(v, mode) {
 }
 
 // Load one view's pair of images into its Compare and Side by side areas.
+// Name of the original image. The real round shows a real photo, so it never says
+// "AI-generated face" there (ADR 0017 section 6): it uses label.real_original instead.
+function originalKey() {
+  return review.round === "real" ? "label.real_original" : "view.original";
+}
+
 function setImages(v, originalUrl, illustrationUrl) {
   pel(v, "cmp-original").src = originalUrl;
   pel(v, "cmp-illustration").src = illustrationUrl;
   pel(v, "side-original").src = originalUrl;
   pel(v, "side-illustration").src = illustrationUrl;
   var viewName = t("view." + v);
-  pel(v, "cmp-original").alt = viewName + " - " + t("view.original");
-  pel(v, "side-original").alt = viewName + " - " + t("view.original");
+  pel(v, "cmp-original").alt = viewName + " - " + t(originalKey());
+  pel(v, "side-original").alt = viewName + " - " + t(originalKey());
   pel(v, "cmp-illustration").alt = viewName + " - " + t("view.illustration");
   pel(v, "side-illustration").alt = viewName + " - " + t("view.illustration");
 }
@@ -435,10 +442,14 @@ function roundFromAddress() {
 }
 
 // Round buttons: the open round is pressed; the other reloads the page with its ?round=.
+// A round with no button on the page is skipped (it still opens from ?round=).
 function setupRoundBar(round) {
   for (var i = 0; i < ROUNDS.length; i++) {
     (function (r) {
       var button = el("round-" + r);
+      if (!button) {
+        return;
+      }
       button.setAttribute("aria-pressed", r === round ? "true" : "false");
       button.addEventListener("click", function () {
         if (r === review.round) {
@@ -455,6 +466,15 @@ function setupRoundBar(round) {
 function startReview() {
   review.round = roundFromAddress();
   setupRoundBar(review.round);
+  // Side-by-side captions under the original: real photo wording in the real round.
+  for (var c = 0; c < VIEWS.length; c++) {
+    el(VIEWS[c] + "-original-caption").textContent = t(originalKey());
+  }
+  // Page heading and tab title: the real round never says "AI-generated faces".
+  if (review.round === "real") {
+    el("page-title").textContent = t("view.review_title_real");
+    document.title = t("view.review_title_real");
+  }
   getJson("/api/review/items?round=" + review.round, function (data) {
     review.items = data.items || [];
     review.questionKey = data.question_key || "rating.question";
@@ -538,7 +558,8 @@ function setSaveState(text, isError) {
   box.className = isError ? "save-state error" : "save-state";
 }
 
-// Show item number i: both views of one face and cell.
+// Show item number i: every view the item has (front and profile, or front only).
+// A view the item does not have is hidden, so a front-only item shows one pair and no empty slot.
 // Only the visible change name is shown: no method, seed, cell, version, prompt or file name.
 function showReviewItem(i) {
   stopAllBlinks();
@@ -547,7 +568,13 @@ function showReviewItem(i) {
   history.replaceState(null, "", "?round=" + review.round + "#" + (i + 1));
   var views = item.views || {};
   for (var v = 0; v < VIEWS.length; v++) {
-    var pair = views[VIEWS[v]] || {};
+    var pair = views[VIEWS[v]];
+    show(el("panel-" + VIEWS[v]), !!pair);
+    if (!pair) {
+      // No such view on this item: hide the panel and clear its images.
+      setImages(VIEWS[v], "", "");
+      continue;
+    }
     setImages(VIEWS[v], pair.original || "", pair.illustration || "");
     centreStage(VIEWS[v]);
   }

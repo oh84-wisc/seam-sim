@@ -8,7 +8,7 @@ cd sim
 ../.venv/bin/python -m simulator <command> --help
 ```
 
-The commands are `register`, `intake` (with `--check`), `measure`, `tune`, `freeze`, `batch`, `archive-face` (with `--check`) and `serve` (with `--review`). There is no `practice` command any more: tuning rounds on the tuning face replace it. The edit-LoRA commands (`training_faces.py pack`, `simulator.lora_register`, `simulator.lora_runs`) are separate modules; see "Edit LoRAs" below.
+The commands are `register`, `intake` (with `--check`), `measure`, `tune`, `freeze`, `batch`, `real-batch` (one real face; see "Real faces (front-only)"), `archive-face` (with `--check`) and `serve` (with `--review`). There is no `practice` command any more: tuning rounds on the tuning face replace it. The edit-LoRA commands (`training_faces.py pack`, `simulator.lora_register`, `simulator.lora_runs`) are separate modules; see "Edit LoRAs" below.
 
 Exit codes: `0` done, `1` finished but something was refused, failed or cancelled, `2` did not start (config error, old file format, unfrozen or frozen or dropped cell, unknown cell, missing face input, ...).
 
@@ -16,7 +16,7 @@ Common options:
 - `--data-root DIR`: data root, default `sim/data` (git-ignored).
 - `--config-dir DIR`: config folder. Default: `<data-root>/config` if it has `cells.json`, else `sim/` (same rule as the backend).
 - `--registry FILE`: face registry. Default: `<data-root>/face_registry.json` if present, else `sim/face_registry.json`.
-- `--cells FILE` (tune, freeze, batch): cells file, default the `cells.json` in the config folder.
+- `--cells FILE` (tune, freeze, batch): cells file, default the `cells.json` in the config folder. (In `real-batch`, `--cells` instead names the cell ids to run.)
 
 All output folders below are under the data root, which is git-ignored (`sim/data/`). Images, ratings and logs are never committed.
 
@@ -133,10 +133,10 @@ If detection fails on a view after about three tries, make that face's scene pla
 
 ## 1. register
 
-Records the SHA-256 of each view's file (`<face>.png` front, `<face>-90.png` profile) in the registry's `faces_folder` (`sim/data/faces`). Only `image_sha256` is written; status, traits and owner checks stay as you set them. Refuses files outside the faces folder (also symlinks that point outside), files with no registry entry, and a changed image of either view of an already approved face (set its `status` to `null` by hand first). Files in the folder that are not in the registry are listed but not registered.
+Records the SHA-256 of each view the face has (`<face>.png` front, `<face>-90.png` profile when the face has one) in the registry's `faces_folder` (`sim/data/faces`). Only `image_sha256` is written; status, traits and owner checks stay as you set them. Refuses files outside the faces folder (also symlinks that point outside), files with no registry entry, and a changed image of either view of an already approved face (set its `status` to `null` by hand first). Files in the folder that are not in the registry are listed but not registered.
 
 ```
-../.venv/bin/python -m simulator register                   # every registry entry, both views
+../.venv/bin/python -m simulator register                   # every registry entry, every view it has
 ../.venv/bin/python -m simulator register data/faces/face-06-90.png
 ```
 
@@ -144,11 +144,11 @@ Writes: the registry file only (atomic write).
 
 ## 2. Confirm faces (by hand)
 
-Edit `sim/data/face_registry.json` for each face: confirm or correct each trait (`confirmed: true`), fill `owner_checks` (adult-looking, not a real person), set `status` to `approved` or `rejected`. A face can be approved only when both views are registered. The commands never change these fields.
+Edit `sim/data/face_registry.json` for each face: confirm or correct each trait (`confirmed: true`), fill `owner_checks` (adult-looking, not a real person), set `status` to `approved` or `rejected`. A face can be approved only when every view it has is registered (front, and profile when it has one). The commands never change these fields.
 
 ## 3. intake --check and intake
 
-`intake --check` checks every file in the registry (approved or not), both views: hash against the registry, detection, the view check and region bounds, with seconds per face and swap use at start and end. It writes nothing. Use it before approving faces.
+`intake --check` checks every file in the registry (approved or not), every view each face has: hash against the registry, detection, the view check and region bounds, with seconds per face and swap use at start and end. A face with no profile view prints `<face> (profile) not present` (not a problem) and its front is still checked; the last line names the views checked. It writes nothing. Use it before approving faces.
 
 The view check: a front must be frontal (`not_frontal` otherwise); a profile must be turned far enough toward the right edge of the image (`not_profile` if not turned far enough, `wrong_direction` if it faces left). The profile limit (`profile_limit_frac` in `simulator_config.json`) is a draft until it is set from the three measured profiles (face-02, face-05, face-06; plan unit T12).
 
@@ -167,6 +167,45 @@ Writes (`intake` only):
 Look at both views' overlays: profile regions are drafts until you check them on the three faces. Correct traits in the registry by hand and run `intake` again when one is wrong.
 
 Uses the MediaPipe model in `sim/models/mediapipe/` (local, no download).
+
+## Real faces (front-only)
+
+A real face is a consented photo of an adult (ADR 0017): presentation only, kept on this Mac, never sent to any API. It usually has a front photo only; that is fine for register, intake and the simulator.
+
+1. Save the photo as PNG in the faces folder, `sim/data/faces/`, named `<id>.png` with id `real-NN` (e.g. `sim/data/faces/real-01.png`; the template file-name rule). No `-90.png` profile file is needed.
+2. Add the entry by hand to the WORKING registry `sim/data/face_registry.json` only. Never to the committed `sim/face_registry.json`: `register` will not save a `real` entry there and `intake` refuses it. Start from a copy of a sample entry and change it to:
+   - `"id": "real-01"`, `"role": "real"`, `"source"`: e.g. `"consented photo, presentation only"`
+   - `"views"`: only `"front"`, with `"file": "real-01.png"`, `"image_sha256": null`, `"face_prompt": ""`, `"follow_ups": []`, `"generated_on": null` (delete the `"profile"` view)
+   - `"owner_checks": {"adult_looking": null}` (only this one check; no `not_real_person`)
+   - `"status": null`, traits with `"confirmed": false` for now
+3. `register` (records the front hash only), then `intake --check` (the profile shows as `not present`).
+4. Confirm by hand as for sample faces: each trait from the photo (`confirmed: true`), `adult_looking: true`, `status: approved`.
+5. `intake`: makes the front face input and the front overlays only. Check the overlays.
+
+```
+../.venv/bin/python -m simulator register
+../.venv/bin/python -m simulator intake --check
+../.venv/bin/python -m simulator intake
+```
+
+The real photo never leaves `sim/data/` (the faces folder and the face inputs made from it) and is never committed: `sim/data/` is git-ignored. If it shows up in `git status`, stop. Delete it after the course.
+
+### real-batch: illustrations for one real face
+
+Run this after `intake` for the real face, and after `batch` and the final rating have picked a chosen method per visible change (the summary's chosen method).
+
+```
+../.venv/bin/python -m simulator real-batch real-01
+../.venv/bin/python -m simulator real-batch real-01 --cells P-03.FLUX3K P-01.QWEN21
+```
+
+- Without `--cells` it runs, for each visible change that fits the face, that change's chosen method (its current cell) once. A change that does not fit makes no record. A change with no chosen method yet is listed as `skipped ... (no_chosen_method)`; a chosen cell whose method does not run on this Mac is listed as `skipped ... (not_run_locally)` and is not run.
+- `--cells` runs the named frozen cells instead (for example to ask for another method when a result is not what you expected). It stops and makes nothing if any named cell is unfrozen, dropped, or its method's `run_locally` is not `true` in the working `methods.json`. Only methods measured to run on this Mac are used, so the photo never goes to any API or to Colab.
+- It runs only on an approved face with role `real`; a sample face is refused (`batch` and `tune` in turn never pick a real face).
+- It makes only the views the face has (a front-only face gets a front illustration only), one illustration per face x view x cell, with the same seed rule and drift check as `batch`. Records are kind `real` in `sim/data/manifest.json`, one per face x cell version; running again skips cells already done. The original's label strip says it is a real photo (`label.real_original`); the illustration keeps the usual `label.result` strip.
+- It prints the seconds per illustration (`time real-01 P-03.FLUX3K v1 front ok 41.2 s`) and one total line per face (`time real-01 total 95.0 s = 1.6 min for 2 illustration(s), views front (includes model loading)`). The seconds are also stored in each record (`gen_seconds`, and `notes.wall_seconds` per view).
+
+How to read the minutes figure for `real_run_minutes`: use the `= N min` value of the per-face `total` line from a run that made every chosen-method illustration from scratch (no `skipped ... (done)` lines). Round it up to a whole number and write that number as `real_run_minutes` in `simulator_config.json` (the setting is added in a later step; it is the measured minutes per face, not personal data). If you have several real faces, use the largest total.
 
 ## 4. measure
 
@@ -231,7 +270,7 @@ For an edit-LoRA cell the screen also shows `LoRA checkpoint: folder/file` and `
 
 ## 7. batch
 
-Makes the final illustrations, both views, for every approved rated face x frozen cell (current version) where the treatment fits, both face inputs exist, the region is in bounds in both views and the method runs locally. Grouped by method (one model loaded at a time); resumes without redoing finished face x cells. If either view fails, the face x cell is failed and nothing showable is kept. Naming a cell that is not frozen stops with `error.E_UNFROZEN_CELL` (exit 2) and makes nothing. Without cell names, unfrozen cells are skipped and listed.
+Makes the final illustrations, both views, for every approved rated face (role `rated` only; a `real` face is never picked, see `real-batch`) x frozen cell (current version) where the treatment fits, both face inputs exist, the region is in bounds in both views and the method runs locally. Grouped by method (one model loaded at a time); resumes without redoing finished face x cells. If either view fails, the face x cell is failed and nothing showable is kept. Naming a cell that is not frozen stops with `error.E_UNFROZEN_CELL` (exit 2) and makes nothing. Without cell names, unfrozen cells are skipped and listed.
 
 ```
 ../.venv/bin/python -m simulator batch

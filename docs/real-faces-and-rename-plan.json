@@ -75,6 +75,15 @@
         45,
         46,
         60
+      ],
+      "status": "pass",
+      "critic": "21 keys in ko/en match ADR 0017/spec exactly (hand-compared, mutation-tested); app.title unchanged; no banned words/stitch; tab.no_upload reworded, still used by NeutralNote; targeted tests 174 OK",
+      "nits": [
+        "banned-word test walks a fixed NEW_KEYS list; future keys uncaught",
+        "label.real_original is a plain string while label.original/result are [ko,en] pairs read by the label strip: T4/T6 must handle it",
+        "tab.no_upload key name no longer fits; NeutralNote mentions my photo before the upload card exists",
+        "3 extra keys (upload.button.capture, upload.button.close, upload.checking) and new _real_faces_note: accepted",
+        "Owner review: worker-written ko (label.real_original, slot/button/checking labels, tab.no_upload) and all English"
       ]
     },
     {
@@ -131,6 +140,15 @@
       ],
       "existingTestChanges": [
         "sim/tests/test_registry_v2.py: the 'both views' approval message / missing-view checks (owner-approved, ADR 0017)"
+      ],
+      "status": "pass",
+      "critic": "All T2 bullets reproduced with own synthetic dicts; template refusal holds for relative/symlink/None paths and archived entries; test_registry_v2 diff is exactly 5 approved lines (incl. owner-approved ROLES line 260); targeted tests ~570 OK",
+      "nits": [
+        "_REAL_ID_RE with .match accepts trailing newline and Unicode digits; use re.fullmatch with [0-9]",
+        "rated ids like real-1 / REAL-01 are allowed; consider reserving any real* prefix",
+        "archived entries still need both views: archiving a front-only real face after the course will be refused (follow-up)",
+        "face_views reports profile present when the key holds null on unvalidated input",
+        "VIEW_ORDER duplicates config.VIEWS"
       ]
     },
     {
@@ -190,6 +208,13 @@
       ],
       "existingTestChanges": [
         "sim/tests/test_commands_v2.py / test_face_input_views.py: only lines that refuse a face without a profile, if any (owner-approved, ADR 0017)"
+      ],
+      "status": "pass",
+      "critic": "AC-1 reproduced for rated and real front-only faces; two-view face output and 38 files byte-identical to HEAD; no path writes a real face to the template; stray profile files ignored; targeted tests 364 OK",
+      "nits": [
+        "cmd_register reads registry without load_registry, so a real entry in the template is refused only at save time (prints recorded... then not saved; exit 0 when hash unchanged)",
+        "--check summary names views across all faces, not per face",
+        "trait_sheet.make_trait_sheet still lists a front-only profile in missing_views; only command output filters it"
       ]
     },
     {
@@ -256,6 +281,18 @@
         22,
         23,
         24
+      ],
+      "status": "pass",
+      "critic": "AC-3/4/5 reproduced; run_locally gate is 'is True' on both paths, dispatch is local subprocess/in-process only (no remote kind); summary, chosen methods and blind records byte-identical with real records added; real original strip = label.real_original; no existing test changed",
+      "nits": [
+        "default mode skips (exit 0) a non-local or unfrozen chosen cell instead of refusing; nothing runs",
+        "T6: placeholders.py:133 accepts any manifest.KINDS incl. real; restrict to tuning/final",
+        "manifest.check_views is test-only; load does not validate views against the face",
+        "real-batch exits 0 with planned 0 when no chosen method",
+        "NotRealFaceError reuses E_UNKNOWN_FACE for a rated face",
+        "run_real chosen=/methods= test hooks",
+        "long comment line manifest.py:23",
+        "commands.py docstring still says 8 commands"
       ]
     },
     {
@@ -310,6 +347,16 @@
         19,
         20,
         21
+      ],
+      "status": "pass",
+      "critic": "Pass 2 of 2 (first FAIL: AI-generated caption/title in real round, fixed with label.real_original + owner-approved view.review_title_real). AC-6 summary/chosen methods identical with real ratings; cross-round save tricks 400; old two-round ratings file loads unrewritten; seed fixed; one front pair in browser; no AI wording on real round",
+      "nits": [
+        "backend._all_files_exist still assumes two views (T6)",
+        "COMMANDS.md:284 review mode text omits real round",
+        "/api/review/images/<real>/front/outline returns 200 (unlinked)",
+        "figcaptions keep data-key view.original and are overwritten in startReview",
+        "ratings.validate_doc accepts hand-edited entries whose round disagrees with record kind (harmless)",
+        "test fixture real records carry AI strip (copied final PNGs)"
       ]
     },
     {
@@ -377,6 +424,15 @@
         39,
         40,
         47
+      ],
+      "status": "pass",
+      "critic": "24-case live-server script: switch off/absent → 404 everywhere; safety path → 403; order sample/real/built with exact fields; AC-10 unavailable for no/not sure/missing/archived/final/failed/other cell/old version/missing file; override used, no fallback; front-only profile 404; open_target and placeholders exclude real; no other route reaches real images; 792 targeted tests OK",
+      "nits": [
+        "switch off + safety path gives 404 on thumb/detail but 403 on treatment/image (spec does not rank)",
+        "number follows position among approved real faces; rejecting real-01 renumbers real-02",
+        "several current ok real records of the same cell: last one wins (undocumented)",
+        "a wrong-typed show_real_faces in the working config makes every /api/sim route 500 (fails closed)",
+        "AC-12 test half checks fixture-baked original bytes; runner label covered in test_real_batch"
       ]
     },
     {
@@ -431,6 +487,20 @@
         48,
         49,
         50
+      ],
+      "status": "pass",
+      "critic": "92-check live-server script: AC-13 all reason keys, formats, 10 MB edge, 401/403/405/503; data root, accounts DB and TMPDIR unchanged; no logs (access_log off), no non-loopback connects; bombs refused before decode; real serve with builder off loads MediaPipe lazily",
+      "nits": [
+        "MPO (multi-picture JPEG, common on phones) refused as bad format: T9 should re-encode via canvas",
+        "ClientDisconnect mid-body prints a traceback to stderr (no image data)",
+        "7000x7000 PNG costs ~0.9 GB peak; decode not bounded by a semaphore",
+        "Pillow DEBUG logging would print EXIF (not enabled anywhere)",
+        "early 413 not drained; browser fetch may see a network error",
+        "413 uses generic error.E_BAD_REQUEST",
+        "repeated view param uses last value",
+        "Hangul slice marker in test_photo_check.py:398",
+        "minutes may be null",
+        "test_photo_check.py imported anthropic/openai, breaking the static-import rule; caught by T10, fixed by string mock targets (test_agent* 308 OK)"
       ]
     },
     {
@@ -495,6 +565,16 @@
         34,
         36,
         37
+      ],
+      "status": "pass",
+      "critic": "Browser (light, dark, 375px, keyboard) with front-only and two-view fictional real faces: picker order and badge at full strength, disabled 측면 with note, all three modes incl. real slider drag, no AI-face wording on real faces in any mode, safety path shows no real face, sample face unchanged; build OK",
+      "nits": [
+        "native disabled on 측면: Tab skips it, so aria-describedby note is not announced from the button (note is visible text)",
+        "MISSING_NOTE_ID is a fixed id",
+        "원본(실제 사진) appears twice in 나눠 보기 (slider label + marked line)",
+        "tab.original remapped via wrapped t in ComparisonBox (indirect)",
+        "reduced motion not checked in browser",
+        "temp roots left in /var/folders/.../T/sim-t8-* (fictional; delete hook)"
       ]
     },
     {
@@ -560,6 +640,17 @@
         52,
         53,
         54
+      ],
+      "status": "pass",
+      "critic": "Browser (light/dark/375, keyboard) on fictional harness: card last, no-face/pass/not_profile hints, minutes=null clean, no illustration/next step; fake camera stops on capture/close/Escape/tab leave/late grant; rejection note; mid-panel 403 closes panel; photo only to /api/sim/photo-check, no storage; owner-approved test exemption and string exact",
+      "nits": [
+        "size check applies to re-encoded body: a 16.6 MB PNG is sent as a 4.2 MB JPEG",
+        "re-encode race: slow older pick can win over a newer one",
+        "failed decode keeps the previous blob in state",
+        "camera.start returns true if stop() runs during play()",
+        "after mid-panel 403 the real-face card stays until reload; tab.no_upload line still shows on safety path",
+        "extra GET for safety flag hides card until next tab visit on transient failure",
+        "temp roots in /var/folders/.../T/sim-t9-* (fictional; delete hook)"
       ]
     },
     {
@@ -630,6 +721,15 @@
         60,
         61,
         62
+      ],
+      "status": "pass",
+      "critic": "26 in-memory mutations all caught by test_rename_static; no stitch/봉합 in UI; agent files free of the name; no renames; README title, meanings, not-medical-advice, test commands match CLAUDE.md; browser light/dark/375 on login, sign-up, signed-in; document.title exact; favicon 200 image/svg+xml; logo aria-hidden",
+      "nits": [
+        "index.html <title> empty; title set by main.jsx after strings load (blank if /api/strings fails)",
+        "favicon #14b8a6 ~2.5:1 on white tab bar; real tab strip unverified",
+        "Logo.jsx comment mentions running stitch (comment only)",
+        "web/public/favicon.svg is an untracked image: owner should knowingly commit it",
+        "inputs looked grey after emulated scheme switches (likely emulation artefact)"
       ]
     },
     {
@@ -743,12 +843,16 @@
         60,
         61,
         62
-      ]
+      ],
+      "status": "pass",
+      "critic": "Done by orchestrator: full suite 1625 OK, git status clean of images/logs/real data, committed config off and registry without real faces, own browser pass with 5 screenshots in sim/data/screens/real-faces/final/, report written",
+      "nits": []
     }
   ],
   "parallelReasons": {
     "T1 | T2": "T1 edits only sim/strings.json; T2 edits only registry.py and its tests. No shared file, seam or runtime need.",
     "T3 | T10": "T10 (rename, after T1) edits web header/login files, index.html, README and app.title; T3 edits commands.py intake. Disjoint files; neither's tests need the other.",
     "T7 | T8": "T7 adds the photo-check route in backend.py and face_input.py; T8 edits web picker/view-switcher files and needs only T6's /api/sim fields. T8's browser check does not call photo-check."
-  }
+  },
+  "completed": "2026-11-27"
 }

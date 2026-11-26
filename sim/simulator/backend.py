@@ -19,7 +19,7 @@
 경로 (응답 모양은 각 함수 설명):
   GET  /api/mode, /api/strings
   POST /api/auth/signup, /api/auth/login, /api/auth/logout; GET /api/auth/me   (agent_routes.py)
-  GET  /api/review/items?round=tuning|final        가려진 항목 (정면, 측면 링크)
+  GET  /api/review/items?round=tuning|final|real   가려진 항목 (기록에 있는 장면의 링크만: 정면만 있는 기록은 정면만)
   POST /api/review/ratings {id, round, answer, note}
   GET  /api/review/tuning                           조정 결과 (셀마다 가장 최근 조정 기록)
   GET  /api/review/summary                          요약 (최종 라운드만)
@@ -27,6 +27,7 @@
   GET  /api/sim/faces, /api/sim/faces/<face>/thumb, /api/sim/faces/<face>
   GET  /api/sim/faces/<face>/treatments/<t>, /api/sim/faces/<face>/treatments/<t>/<view>/<kind>
                                                     kind = original | illustration (outline 은 404, ADR 0014)
+  POST /api/sim/photo-check?view=front|profile    본문 = PNG/JPEG 바이트 (10 MB 까지). 메모리에서만 검사 (sim_photo_check)
   POST /api/chat/message, /api/chat/offer; GET /api/chat/state   (agent_routes.py, T10)
   GET  /api/builder/table, /api/builder/build, /api/builder/build/candidates/<n>/<view>
   POST /api/builder/fit-preview, /api/builder/build, /api/builder/build/cancel, /api/builder/pick
@@ -42,6 +43,22 @@
 - /treatments/<t>: 열면 그 작업을 줄 맨 앞으로 (bump). 준비 전에도 200 (views 는 ready 일 때만 링크, 아니면 None).
 - 그림 주소: ready 이고 파일이 있을 때만 (라벨 붙은 저장 파일), 아니면 404.
 - 안전 경로: 목록에서 숨기고 상세, 시술, 썸네일, 그림은 모두 403 error.E_SAFETY_PATH.
+
+실제 인물 얼굴 (ADR 0017, id "real-NN", 승인된 role real 얼굴 중 그 얼굴에 있는 장면의 얼굴 입력이 모두 있는 것):
+- 설정 simulator_config.json 의 show_real_faces 가 true 일 때만 (기본 false, 켜는 곳은 작업 사본뿐).
+  켜져 있으면 로그인한 어느 계정이든 본다. 안전 경로 세션에는 목록에서 숨긴다.
+- /api/sim/faces: 샘플 얼굴 뒤, 만든 얼굴 앞에 얼굴마다 {"face_id", "kind": "real", "number" (등록부 순서 1, 2, ...),
+  "name_key": "real.name" ({number}), "badge_key": "real.badge", "label_key": "label.real_original",
+  "views": ["front"] 또는 ["front", "profile"], "thumb"}. 사람 이름이나 id 를 보이는 글자로 쓰지 않는다.
+- /api/sim/faces/<real>: {"face_id", "kind", "number", "name_key", "badge_key", "label_key", "views", "treatments",
+  "available", "safety_path": false}. 시술 항목 모양은 샘플 얼굴과 같고 views 는 그 얼굴의 장면만
+  (real_face_treatments 설명: 보여 줄 셀, real 라운드 "예" 규칙). 임시 예시 그림은 절대 쓰지 않는다.
+- /treatments/<t>: 샘플 얼굴 모양 + kind, number, name_key, badge_key; views 링크는 그 얼굴의 장면만,
+  label_keys {"original": "label.real_original", "illustration": "label.result"}. available 이 아니면 404.
+- 그림: 얼굴에 없는 장면은 404. 썸네일은 label.real_original 띠 (label.original 이 아니다).
+- 스위치가 꺼져 있으면 썸네일, 상세, 시술, 그림 모두 404 error.E_UNKNOWN_FACE. 안전 경로는 403 error.E_SAFETY_PATH.
+  (시술과 그림 주소는 안전 경로 검사가 맨 앞이라 스위치와 상관없이 403.)
+- 채팅 에이전트의 그림 제안(placeholders.open_target)은 샘플 얼굴만 본다: 실제 인물 얼굴을 절대 고르지 않는다.
 
 안전 경로 (채팅 에이전트 T10, 그 세션에만): 세션의 safety 표시가 켜져 있으면
 - GET /api/sim/faces/<face>: 시술 항목은 남지만 모두 state "no_example", reason_key "notice.safety_path_sim",
@@ -127,7 +144,20 @@ AUTO_CHECKED_BADGE_KEY = "label.auto_checked"     # "자동 확인만 거친 예
 WAIT_KEY = "builder.wait.making"                   # 만드는 중 안내
 ROUGH_TIME_KEY = "builder.wait.rough_time"         # 대략 걸리는 시간 (5분쯤)
 WORKER_UNAVAILABLE_KEY = "error.E_WORKER_UNAVAILABLE"
+# 실제 인물 얼굴 (ADR 0017): 이름은 번호만 ("실제 인물 {number}"), 배지와 원본 라벨은 실제 사진용 키
+REAL_KIND = "real"
+REAL_NAME_KEY = "real.name"                         # "실제 인물 {number}" (사람 이름이나 id 는 절대 보이지 않는다)
+REAL_BADGE_KEY = "real.badge"                       # "실제 사진 · 본인 동의" (안전 문구)
+REAL_LABEL_KEY = "label." + labels.REAL_ORIGINAL    # "원본(실제 사진)" (AI 로 만든 얼굴이라는 문구는 쓰지 않는다)
+REAL_LABEL_KEYS = {"original": REAL_LABEL_KEY, "illustration": LABEL_KEYS["illustration"]}
 BUILT_BUSY_KEY = "error.E_BUILT_FACE_BUSY"
+# 사진 확인 (업로드 자리, ADR 0017): 본문 한도 10 MB, 결과 키는 strings.json 의 upload.* (T1)
+PHOTO_MAX_BYTES = 10 * 1024 * 1024
+PHOTO_PASS_KEY = "upload.pass"                      # "알맞은 사진이에요 ... (약 {minutes}분) ..."
+PHOTO_RETAKE_PREFIX = "upload.retake."              # + no_face | multiple_faces | not_frontal | not_profile | wrong_direction
+PHOTO_BAD_FORMAT_KEY = "error.E_BAD_REQUEST"        # PNG/JPEG 가 아님, 깨짐, 너무 큰 크기(압축 폭탄)
+PHOTO_TOO_LARGE_KEY = "error.E_BAD_REQUEST"         # 413 (본문이 10 MB 를 넘음). 따로 된 문자열 키는 아직 없다
+PHOTO_UNAVAILABLE_KEY = "error.E_WORKER_UNAVAILABLE"   # 503 검출기를 쓸 수 없음
 
 
 class ApiError(Exception):
@@ -317,7 +347,7 @@ def _current_versions(all_cells):
 
 
 def _round_or_400(value):
-    """주소의 round 값 검사: "tuning" 또는 "final" 만. 아니면 400 error.E_BAD_REQUEST."""
+    """주소의 round 값 검사: "tuning", "final", "real" 만. 아니면 400 error.E_BAD_REQUEST."""
     if value not in ratings.ROUNDS:
         raise ApiError(400, "error.E_BAD_REQUEST")
     return value
@@ -326,7 +356,7 @@ def _round_or_400(value):
 def _blind_records(mdoc, all_cells, round):
     """그 라운드의 가려진 평가 대상 (manifest 순서).
 
-    = 그 라운드 종류(tuning / final)의 성공(ok) 기록 중 현재 셀 버전인 것. 실패 기록, 옛 버전 기록,
+    = 그 라운드 종류(tuning / final / real)의 성공(ok) 기록 중 현재 셀 버전인 것. 실패 기록, 옛 버전 기록,
     다른 라운드의 기록은 빠진다. 보관된 얼굴의 기록(archived_face)도 빠진다: 옛 얼굴 그림을 새 얼굴
     그림처럼 평가하지 않게 한다. (rateable_ids 는 그대로 둔다: 옛 평가가 평가 파일에서 계속 유효해야 한다.)
     """
@@ -343,9 +373,13 @@ def _shuffled(records, seed):
     return out
 
 
-def _all_files_exist(rec, root):
-    """두 장면의 세 파일(원본, 윤곽선, 예시 그림)이 모두 있는지."""
-    for view in VIEWS:
+def _all_files_exist(rec, root, views=VIEWS):
+    """views 의 장면마다 세 파일(원본, 윤곽선, 예시 그림)이 모두 있는지.
+
+    views: 볼 장면들. 샘플 얼굴은 기본 두 장면. 실제 인물 얼굴은 그 얼굴에 있는 장면만 넘긴다
+    (정면만 있는 얼굴이면 정면 세 파일만). 기록에 없는 장면은 file_path 가 None 이라 False.
+    """
+    for view in views:
         for k in IMAGE_FILE_KIND.values():
             p = manifest.file_path(rec, k, root, view)
             if p is None or not p.is_file():
@@ -353,9 +387,13 @@ def _all_files_exist(rec, root):
     return True
 
 
-def _view_links(base, kinds):
-    """장면마다 그림 링크 {"front": {종류: 주소}, "profile": {...}}. 주소에는 id 와 장면, 종류만 있다."""
-    return {view: {k: "%s/%s/%s" % (base, view, k) for k in kinds} for view in VIEWS}
+def _view_links(base, kinds, views=VIEWS):
+    """장면마다 그림 링크 {"front": {종류: 주소}, "profile": {...}}. 주소에는 id 와 장면, 종류만 있다.
+
+    views: 링크를 만들 장면들 (기본 두 장면). 검토 경로는 기록에 있는 장면만 넘긴다
+    (정면만 있는 기록이면 {"front": ...} 하나뿐, 빈 측면 자리가 생기지 않는다).
+    """
+    return {view: {k: "%s/%s/%s" % (base, view, k) for k in kinds} for view in views}
 
 
 def _treatment_info(vc):
@@ -430,6 +468,62 @@ def face_treatments(face, vcs, summ, mdoc, root, placeholder_records=None):
     return out
 
 
+def real_face_treatments(face, vcs, summ, mdoc, rdoc, all_cells, root, overrides=None):
+    """실제 인물 얼굴 하나의 시술 목록 (ADR 0017). 항목 모양은 샘플 얼굴(face_treatments)과 같다.
+
+    보여 줄 셀 (보이는 변화마다):
+    - 설정의 덮어쓰기 셀(overrides {보이는 변화 id: 셀 id})이 있으면 그 셀의 현재 버전.
+      셀이 없거나 다른 보이는 변화의 셀이면 그 변화는 no_example (조용히 다른 셀로 바꾸지 않는다).
+    - 아니면 선택된 방법의 현재 셀 (요약의 chosen: final 기록과 final 평가로 정해진다).
+    - 둘 다 없으면 목록에 넣지 않는다. 임시 예시 그림(placeholder)은 절대 쓰지 않는다.
+    available 은 다음이 모두 맞을 때만:
+      그 얼굴, 그 셀 버전의 현재(보관되지 않은) kind real 기록이 ok 이고, 얼굴에 있는 장면의 파일이 모두 있고,
+      real 라운드 평가가 "yes". (no, not_sure, 평가 전, 보관된 기록, final 기록은 모두 no_example.)
+    항목의 views 는 그 얼굴에 있는 장면만 (정면만 있는 얼굴이면 {"front": ...}).
+    -> [(항목 dict, 기록 또는 None), ...]  (visible_changes.json 순서)
+    """
+    overrides = overrides or {}
+    fviews = registry.face_views(face)
+    cur = cells_mod.current_cells(all_cells)
+    real_yes = {rid for rid, e in ratings.round_entries(rdoc, ratings.REAL).items() if e["answer"] == ratings.YES}
+    # 이 얼굴의 현재 ok real 기록만 (셀, 버전) 으로 찾는다
+    recs = {(r.get("cell"), r.get("cell_version")): r for r in manifest.current_records(mdoc)
+            if r.get("face_id") == face["id"] and r.get("kind") == manifest.REAL and r.get("status") == manifest.OK}
+    out, seen = [], set()
+    for vc_id, v in summ["visible_changes"].items():
+        vc = vcs.get(vc_id)
+        if vc is None or vc["treatment"] in seen:
+            continue
+        chosen = v["chosen"]
+        if vc_id in overrides:
+            c = cur.get(overrides[vc_id])
+            # 덮어쓰기 셀이 그 보이는 변화의 셀일 때만 쓴다
+            shown = (c["cell"], c["version"]) if c is not None and c["visible_change"] == vc_id else None
+        elif chosen is not None:
+            shown = (chosen["cell"], chosen["version"])
+        else:
+            continue   # 선택된 방법도 덮어쓰기도 없는 시술은 목록에 넣지 않는다
+        seen.add(vc["treatment"])
+        f = fit.fit_one(face, vc_id, vc)
+        rec = None
+        if f["state"] == fit.DOES_NOT_FIT:
+            state, reason = DOES_NOT_FIT, f["reason_key"]
+        elif f["state"] == fit.UNCONFIRMED:
+            state, reason = NO_EXAMPLE, fit.UNCONFIRMED_REASON_KEY
+        else:
+            cand = recs.get(shown) if shown is not None else None
+            if cand is not None and cand["id"] in real_yes and _all_files_exist(cand, root, fviews):
+                state, reason, rec = AVAILABLE, None, cand
+            else:
+                state, reason = NO_EXAMPLE, NO_EXAMPLE_REASON_KEY
+        item = _treatment_info(vc)
+        item.update(state=state, state_key="state." + state, reason_key=reason, placeholder=False, badge_key=None)
+        item["views"] = {view: {"state": state, "state_key": "state." + state, "reason_key": reason}
+                         for view in fviews}
+        out.append((item, rec))
+    return out
+
+
 def safety_path_item(item):
     """안전 경로 세션에 보낼 시술 항목: available 을 없애고 (no_example + 안내 키), 배지도 없앤다. 원래 항목은 그대로."""
     out = dict(item)
@@ -488,13 +582,15 @@ def _labelled_built_thumb(ctx, bf):
     return ctx._thumbs[key]
 
 
-def _labelled_thumb(ctx, face_id):
-    """정면 얼굴 입력 이미지에 label.original 띠를 붙인 PNG 바이트 (파일 시각으로 캐시)."""
+def _labelled_thumb(ctx, face_id, label_kind="original"):
+    """정면 얼굴 입력 이미지에 라벨 띠를 붙인 PNG 바이트 (파일 시각으로 캐시).
+
+    label_kind: 샘플 얼굴은 "original" (AI 로 만든 얼굴), 실제 인물 얼굴은 labels.REAL_ORIGINAL (실제 사진)."""
     img_p = paths.face_input_dir(face_id, view=manifest.FRONT, root=ctx.root) / face_input.IMAGE_FILE
-    key = (face_id, img_p.stat().st_mtime_ns)
+    key = (face_id, label_kind, img_p.stat().st_mtime_ns)
     if key not in ctx._thumbs:
         fi = face_input.load_face_input(face_id, root=ctx.root, view=manifest.FRONT)
-        labelled, _ = labels.add_label(fi["image"], "original", ctx.strings(), font=ctx.font())
+        labelled, _ = labels.add_label(fi["image"], label_kind, ctx.strings(), font=ctx.font())
         buf = io.BytesIO()
         Image.fromarray(labelled).save(buf, format="PNG", compress_level=1)
         ctx._thumbs[key] = buf.getvalue()
@@ -542,12 +638,15 @@ def tuning_results(mdoc, rdoc, all_cells, vcs, methods):
             "status": r.get("status"), "status_key": "status." + str(r.get("status")),
             "reason": r.get("reason"), "reason_key": reason_key,
             # 이 조정 기록에 실제로 쓴 정면, 측면 프롬프트 (정확히 그대로)
-            "prompts": {view: manifest.view_record(r, view).get("edit_prompt") for view in VIEWS},
+            # 기록에 없는 장면(정면만 있는 얼굴의 측면)은 None
+            "prompts": {view: (manifest.view_record(r, view).get("edit_prompt")
+                               if view in manifest.record_views(r) else None) for view in VIEWS},
             "answer": e["answer"] if e else None,
             "answer_key": ("rating.answer." + e["answer"]) if e else "tuning.no_answer",
             "note": e["note"] if e else "", "changed_at": e["changed_at"] if e else None,
             "runs": runs[cell_id],
-            "views": _view_links("/api/review/images/%s" % r["id"], REVIEW_IMAGE_KINDS) if ok else None,
+            "views": (_view_links("/api/review/images/%s" % r["id"], REVIEW_IMAGE_KINDS, manifest.record_views(r))
+                      if ok else None),
         })
     return out
 
@@ -622,6 +721,8 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
     # 얼굴 만들기: 빌드 관리자 (없으면 None = 빌더를 쓸 수 없음)
     ctx.builder = _make_build_manager(ctx, image_client, detector, build_manager, builder_model_client,
                                       builder_options)
+    # 사진 확인(/api/sim/photo-check)도 같은 검출기를 쓴다 (없으면 그 경로만 503)
+    ctx.photo_detector = detector
 
     @app.exception_handler(ApiError)
     async def _api_error(request, exc):
@@ -680,7 +781,8 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
                 "id": r["id"],
                 "change_key": vc.get("name_key"),
                 "desc_key": vc.get("desc_key"),
-                "views": _view_links("/api/review/images/%s" % r["id"], ITEM_IMAGE_KINDS),
+                # 기록에 있는 장면만 보낸다 (real 라운드의 정면만 있는 기록은 정면 한 쌍만)
+                "views": _view_links("/api/review/images/%s" % r["id"], ITEM_IMAGE_KINDS, manifest.record_views(r)),
                 "answer": e["answer"] if e else None,
                 "note": e["note"] if e else "",
                 "changes": e["changes"] if e else 0,
@@ -754,7 +856,8 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         vcs = ctx.vcs()
         mdoc = ctx.manifest()
         all_cells = ctx.cells(vcs, ctx.methods(vcs))
-        # id 는 기록에서만 찾는다: 두 라운드의 가려진 평가 대상 + 조정 결과에 보이는 성공 기록
+        # id 는 기록에서만 찾는다: 세 라운드(tuning, final, real)의 가려진 평가 대상 + 조정 결과에 보이는 성공 기록.
+        # 기록에 없는 장면(정면만 있는 기록의 측면)은 file_path 가 None 이라 404.
         allowed = {}
         for rnd in ratings.ROUNDS:
             allowed.update((r["id"], r) for r in _blind_records(mdoc, all_cells, rnd))
@@ -787,7 +890,10 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         return face, face_treatments(face, vcs, ctx.summary(reg), mdoc, ctx.root, ph)
 
     def all_face_states():
-        """모든 시뮬레이터 얼굴의 시술 목록 (얼굴 목록 순서). -> [(face_id, [(항목, 기록), ...]), ...]"""
+        """모든 샘플 얼굴의 시술 목록 (얼굴 목록 순서). -> [(face_id, [(항목, 기록), ...]), ...]
+
+        채팅 에이전트의 open_target 이 이것만 본다. 실제 인물 얼굴과 만든 얼굴은 절대 넣지 않는다
+        (sim_faces 는 승인된 rated 얼굴뿐이다; ADR 0017 US 40: 그림 제안이 실제 인물 얼굴을 고르지 않는다)."""
         reg = ctx.registry()
         vcs = ctx.vcs()
         mdoc = ctx.manifest()
@@ -812,6 +918,59 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         """이 요청의 세션이 안전 경로인지 (다른 세션과 상관없다: 세션마다 따로 본다)."""
         s = agent_routes.current_session(ctx, request)
         return s is not None and bool(s.safety)
+
+    # ---- 실제 인물 얼굴 (ADR 0017): 설정 스위치가 켜졌을 때만, 안전 경로에는 아무것도 ----
+    def real_faces(reg):
+        """보여 줄 실제 인물 얼굴 -> [(번호, 얼굴), ...]. 번호는 등록부 순서로 1, 2, ...
+        승인된 role real 얼굴 중 그 얼굴에 있는 장면의 얼굴 입력이 모두 있는 것만."""
+        out = []
+        for i, f in enumerate(registry.approved_real_faces(reg)):
+            if all(face_input.face_input_exists(f["id"], root=ctx.root, view=v) for v in registry.face_views(f)):
+                out.append((i + 1, f))
+        return out
+
+    def is_real_id(reg, face_id):
+        """주소의 id 가 등록부의 role real 얼굴인지 (승인 여부와 상관없이)."""
+        f = registry.get_face(reg, face_id)
+        return f is not None and f.get("role") == registry.ROLE_REAL
+
+    def real_face_or_error(request, reg, face_id):
+        """실제 인물 얼굴 주소의 문지기. -> (번호, 얼굴, 설정).
+        스위치가 꺼져 있으면 404 (없는 얼굴과 같다), 안전 경로면 403, 보여 줄 수 없는 얼굴이면 404."""
+        settings = ctx.settings()
+        if not config.show_real_faces(settings):
+            raise ApiError(404, "error.E_UNKNOWN_FACE")
+        refuse_on_safety_path(request)
+        for n, f in real_faces(reg):
+            if f["id"] == face_id:
+                return n, f, settings
+        raise ApiError(404, "error.E_UNKNOWN_FACE")
+
+    def real_state(request, reg, face_id):
+        """실제 인물 얼굴의 (번호, 얼굴, [(항목, 기록), ...])."""
+        n, face, settings = real_face_or_error(request, reg, face_id)
+        vcs = ctx.vcs()
+        all_cells = ctx.cells(vcs, ctx.methods(vcs))
+        items = real_face_treatments(face, vcs, ctx.summary(reg), ctx.manifest(), ctx.ratings(), all_cells,
+                                     ctx.root, config.real_override_cells(settings, face["id"]))
+        return n, face, items
+
+    def real_available(request, reg, face_id, treatment):
+        """available 인 실제 인물 시술 -> (번호, 얼굴, 항목, 기록). 아니면 404 (샘플 얼굴과 같은 모양)."""
+        n, face, items = real_state(request, reg, face_id)
+        for item, rec in items:
+            if item["treatment"] == treatment:
+                if rec is None:
+                    raise ApiError(404, "error.E_UNKNOWN_TREATMENT", state=item["state"],
+                                   reason_key=item["reason_key"])
+                return n, face, item, rec
+        raise ApiError(404, "error.E_UNKNOWN_TREATMENT")
+
+    def real_face_item(n, f):
+        """얼굴 목록의 실제 인물 항목. 이름은 번호 키뿐 (사람 이름도, 얼굴 id 도 글자로 보이지 않는다)."""
+        return {"face_id": f["id"], "kind": REAL_KIND, "number": n, "name_key": REAL_NAME_KEY,
+                "badge_key": REAL_BADGE_KEY, "label_key": REAL_LABEL_KEY,
+                "views": list(registry.face_views(f)), "thumb": "/api/sim/faces/%s/thumb" % f["id"]}
 
     def refuse_on_safety_path(request):
         # 안전 경로 세션에는 시술 상세와 그림 주소(원본, 윤곽선, 예시 그림 모두)를 주지 않는다: 403
@@ -855,11 +1014,16 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
 
     @app.get("/api/sim/faces")
     async def sim_face_list(request: Request):
-        faces = sim_faces(ctx.registry())
+        reg = ctx.registry()
+        faces = sim_faces(reg)
         out = [{"face_id": f["id"], "number": i + 1, "thumb": "/api/sim/faces/%s/thumb" % f["id"]}
                for i, f in enumerate(faces)]
-        # 만든 얼굴은 그 계정에게만, 샘플 얼굴 뒤에 하나. 안전 경로 세션에는 보이지 않는다
+        # 순서: 샘플 얼굴 -> 실제 인물 얼굴 -> 만든 얼굴
         if not on_safety_path(request):
+            # 실제 인물 얼굴은 설정 스위치가 켜졌을 때만 (로그인한 어느 계정이든). 안전 경로에는 보이지 않는다
+            if config.show_real_faces(ctx.settings()):
+                out.extend(real_face_item(n, f) for n, f in real_faces(reg))
+            # 만든 얼굴은 그 계정에게만, 하나. 안전 경로 세션에는 보이지 않는다
             account_id, bf = own_built_face(request)
             if bf is not None:
                 out.append({"face_id": bf["built_face_id"], "kind": BUILT_KIND, "name_key": BUILT_NAME_KEY,
@@ -876,7 +1040,13 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
             _, bf = built_face_or_404(request, face_id)
             body = await run_in_threadpool(_labelled_built_thumb, ctx, bf)
             return Response(content=body, media_type="image/png", headers={"Cache-Control": "no-store"})
-        sim_face(ctx.registry(), face_id)
+        reg = ctx.registry()
+        if is_real_id(reg, face_id):
+            # 실제 인물 얼굴: 실제 사진 라벨 (label.original 의 "AI 로 만든 얼굴" 문구는 쓰지 않는다)
+            real_face_or_error(request, reg, face_id)
+            body = await run_in_threadpool(_labelled_thumb, ctx, face_id, labels.REAL_ORIGINAL)
+            return Response(content=body, media_type="image/png", headers={"Cache-Control": "no-store"})
+        sim_face(reg, face_id)
         return Response(content=_labelled_thumb(ctx, face_id), media_type="image/png",
                         headers={"Cache-Control": "no-store"})
 
@@ -888,6 +1058,14 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
             return {"face_id": bf["built_face_id"], "kind": BUILT_KIND, "name_key": BUILT_NAME_KEY,
                     "treatments": treatments, "badge_key": AUTO_CHECKED_BADGE_KEY,
                     "available": sum(1 for t in treatments if t["state"] == BUILT_READY), "safety_path": False}
+        reg = ctx.registry()
+        if is_real_id(reg, face_id):
+            n, face, items = await run_in_threadpool(real_state, request, reg, face_id)
+            treatments = [item for item, _ in items]
+            return {"face_id": face["id"], "kind": REAL_KIND, "number": n, "name_key": REAL_NAME_KEY,
+                    "badge_key": REAL_BADGE_KEY, "label_key": REAL_LABEL_KEY,
+                    "views": list(registry.face_views(face)), "treatments": treatments,
+                    "available": sum(1 for t in treatments if t["state"] == AVAILABLE), "safety_path": False}
         face, items = sim_state(face_id)
         treatments = [item for item, _ in items]
         if on_safety_path(request):
@@ -904,6 +1082,17 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
         refuse_on_safety_path(request)
         if is_built_id(face_id):
             return await built_treatment(face_id, treatment, request)
+        reg = ctx.registry()
+        if is_real_id(reg, face_id):
+            n, face, item, _ = await run_in_threadpool(real_available, request, reg, face_id, treatment)
+            base = "/api/sim/faces/%s/treatments/%s" % (face["id"], item["treatment"])
+            out = dict(item)
+            # 링크는 그 얼굴에 있는 장면만. 원본 라벨 키는 실제 사진용, 예시 그림은 label.result 그대로
+            out.update(face_id=face["id"], kind=REAL_KIND, number=n, name_key=REAL_NAME_KEY,
+                       badge_key=REAL_BADGE_KEY, region_note_key="region.note",
+                       views=_view_links(base, SIM_IMAGE_KINDS, registry.face_views(face)), view_keys=VIEW_KEYS,
+                       label_keys=dict(REAL_LABEL_KEYS))
+            return out
         face, item, _ = sim_available(face_id, treatment)
         base = "/api/sim/faces/%s/treatments/%s" % (face["id"], item["treatment"])
         out = dict(item)
@@ -924,6 +1113,13 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
             q = await run_in_threadpool(built_queue, account_id)
             # ready 이고 파일이 있을 때만 (만드는 중, 확인 실패, 맞지 않음, 방법 없음은 모두 404)
             return _png_response(q.file_path(treatment, view, kind), bf["illustrations_dir"])
+        reg = ctx.registry()
+        if is_real_id(reg, face_id):
+            _, face, _, rec = await run_in_threadpool(real_available, request, reg, face_id, treatment)
+            # 얼굴에 없는 장면 (정면만 있는 얼굴의 측면) 은 404
+            if view not in registry.face_views(face):
+                raise ApiError(404, "error.E_NOT_FOUND")
+            return _png_response(manifest.file_path(rec, IMAGE_FILE_KIND[kind], ctx.root, view), ctx.root)
         _, _, rec = sim_available(face_id, treatment)
         return _png_response(manifest.file_path(rec, IMAGE_FILE_KIND[kind], ctx.root, view), ctx.root)
 
@@ -945,6 +1141,77 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
                    view_keys=VIEW_KEYS, label_keys=dict(SIM_LABEL_KEYS),
                    views=_view_links(base, SIM_IMAGE_KINDS) if item["state"] == BUILT_READY else None)
         return out
+
+    # ---------- 사진 확인 (업로드 자리, ADR 0017): 메모리에서만 검사, 저장/전송/기록 없음 ----------
+    async def read_photo_body(request):
+        """본문을 최대 PHOTO_MAX_BYTES 까지만 읽는다. 넘으면 다 읽기 전에 413."""
+        declared = request.headers.get("content-length")
+        if declared is not None:
+            try:
+                n = int(declared)
+            except ValueError:
+                raise ApiError(400, "error.E_BAD_REQUEST")
+            # 적힌 길이가 이미 넘으면 본문을 한 바이트도 읽지 않고 거절한다
+            if n > PHOTO_MAX_BYTES:
+                raise ApiError(413, PHOTO_TOO_LARGE_KEY)
+        buf = bytearray()
+        async for chunk in request.stream():
+            buf.extend(chunk)
+            # 길이를 적지 않은(chunked) 본문도 한도를 넘는 순간 멈춘다
+            if len(buf) > PHOTO_MAX_BYTES:
+                buf.clear()
+                raise ApiError(413, PHOTO_TOO_LARGE_KEY)
+        return buf
+
+    async def refuse_after_draining(request, exc):
+        """거절하기 전에 본문을 (한도까지) 읽어 버린다. 다 읽지 않고 답하면 서버가 연결을 끊어서
+        브라우저가 오류 응답 대신 네트워크 오류를 보기 때문이다. 읽은 조각은 바로 버린다."""
+        seen = 0
+        async for chunk in request.stream():
+            seen += len(chunk)
+            if seen > PHOTO_MAX_BYTES:
+                break
+        raise exc
+
+    @app.post("/api/sim/photo-check")
+    async def sim_photo_check(request: Request, view: str = ""):
+        """사진 한 장이 그 장면에 알맞은지 본다 (ADR 0017 업로드 자리). 예시 그림은 만들지 않는다.
+
+        요청: POST /api/sim/photo-check?view=front|profile, 본문 = PNG 또는 JPEG 파일 바이트 그대로 (10 MB 까지).
+        -> 200 {"ok": bool, "reason_key": "upload.pass" | "upload.retake.<코드>", "minutes": 숫자 | None}
+        오류: 401 로그인 없음 (LoginRequired), 403 안전 경로, 400 장면/형식/깨진 그림, 413 너무 큼,
+        503 검출기를 쓸 수 없음. 그림은 파일, DB, 로그 어디에도 남기지 않고 어떤 API 로도 보내지 않는다.
+        """
+        try:
+            refuse_on_safety_path(request)
+            if view not in VIEWS:
+                raise ApiError(400, "error.E_BAD_REQUEST")
+        except ApiError as e:
+            await refuse_after_draining(request, e)
+        data = await read_photo_body(request)
+        try:
+            if not face_input.photo_magic_ok(data):
+                raise ApiError(400, PHOTO_BAD_FORMAT_KEY)
+            detector = ctx.photo_detector
+            if detector is None:
+                raise ApiError(503, PHOTO_UNAVAILABLE_KEY)
+            settings = ctx.settings()
+            try:
+                # 무거운 일(그림 풀기, 검출기)은 스레드에서 한다
+                code = await run_in_threadpool(face_input.check_photo_bytes, bytes(data), view, detector, settings)
+            except face_input.PhotoFormatError:
+                raise ApiError(400, PHOTO_BAD_FORMAT_KEY)
+            except Exception:  # noqa: BLE001 (검출기 고장: 오류 글도 로그도 남기지 않는다)
+                raise ApiError(503, PHOTO_UNAVAILABLE_KEY)
+        finally:
+            # 사진 바이트를 바로 버린다
+            data.clear()
+            del data
+        if code == face_input.OK:
+            return {"ok": True, "reason_key": PHOTO_PASS_KEY, "minutes": config.real_run_minutes(settings)}
+        if code not in face_input.PHOTO_REASONS:
+            raise ApiError(503, PHOTO_UNAVAILABLE_KEY)   # not_registered 같은 코드는 절대 밖으로 내보내지 않는다
+        return {"ok": False, "reason_key": PHOTO_RETAKE_PREFIX + code, "minutes": config.real_run_minutes(settings)}
 
     # ---------- 채팅 에이전트 경로 (가입, 로그인 ...) ----------
     agent_routes.register(app, ctx)

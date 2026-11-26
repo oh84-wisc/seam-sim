@@ -28,6 +28,7 @@ Placeholders (ctx.placeholders):
 """
 import json
 import logging
+import re
 from pathlib import Path
 
 from agent import settings as agent_settings
@@ -37,6 +38,7 @@ from simulator.config import ConfigError
 log = logging.getLogger("simulator.placeholders")
 
 BADGE_KEY = "label.placeholder"     # "개발용 임시 예시" 배지 키 (strings.json)
+REAL_ID_RE = re.compile(r"^real-\d{2}$")   # 실제 인물 얼굴 id 모양 (registry 의 규칙과 같다)
 
 
 def default_path():
@@ -130,7 +132,8 @@ class Placeholders:
             elif not manifest.is_current(rec):
                 # 보관된 얼굴로 만든 그림: 새 얼굴 옆에 옛 얼굴 그림을 보여 주지 않는다 (ADR 0013)
                 problem = "illustration %s is on archived face %s" % (ill, rec.get(manifest.ARCHIVED_FACE))
-            elif rec.get("kind") not in manifest.KINDS:
+            elif rec.get("kind") not in (manifest.TUNING, manifest.FINAL):
+                # 실제 인물 얼굴의 real 기록은 임시 예시로 절대 쓰지 않는다 (ADR 0017)
                 problem = "illustration %s is not a tuning or final record" % ill
             elif rec.get("status") != manifest.OK:
                 problem = "illustration %s did not succeed (status %s)" % (ill, rec.get("status"))
@@ -145,10 +148,15 @@ class Placeholders:
         return out
 
     def open_target(self, treatment):
-        """열어 줄 (얼굴 id, 시술) 또는 None. 그 시술이 available 인 첫 얼굴 (임시 예시면 그 그림의 얼굴뿐이다)."""
+        """열어 줄 (얼굴 id, 시술) 또는 None. 그 시술이 available 인 첫 얼굴 (임시 예시면 그 그림의 얼굴뿐이다).
+
+        실제 인물 얼굴(id "real-NN")은 절대 고르지 않는다 (ADR 0017): backend 의 face_states 는 샘플 얼굴만 넣고,
+        여기서도 한 번 더 거른다."""
         if self.face_states is None:
             return None
         for face_id, items in self.face_states():
+            if REAL_ID_RE.fullmatch(str(face_id)):
+                continue
             for item, rec in items:
                 if item["treatment"] == treatment and item["state"] == "available" and rec is not None:
                     return face_id, treatment

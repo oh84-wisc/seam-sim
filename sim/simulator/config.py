@@ -425,6 +425,7 @@ def validate_settings(doc, file="simulator_config.json"):
     if "colour_ring_frac_of_W" in doc:   # 선택: 색 맞추기 띠 폭 (없으면 compose 의 기본값 0.05)
         num("colour_ring_frac_of_W", 0.005, 0.5)
     _validate_profile_settings(doc, file, num)
+    _validate_real_face_settings(doc, file)
     ml, f = _get(doc, "measure_limits", file, "")
     _need(isinstance(ml, dict), file, f, "must be an object")
     for k in ("slow_s", "swap_growth_mb"):
@@ -451,6 +452,56 @@ def _validate_profile_settings(doc, file, num):
     _need(0 <= seed and seed + 1 <= 2 ** 32 - 1, file, f, "base_seed + profile_seed_offset (+1) must be a valid seed")
     # 앞면 시드(base_seed, base_seed + 1)와 겹치면 안 된다
     _need(off not in (-1, 1), file, f, "must keep the profile seeds apart from base_seed and its retry")
+
+
+# 실제 인물 얼굴 설정 (ADR 0017). 셋 다 없어도 된다 (옛 설정 파일, 커밋된 템플릿).
+SHOW_REAL_FACES = "show_real_faces"          # 켜면 시뮬레이터 얼굴 목록에 실제 인물 얼굴을 보인다 (기본 false)
+REAL_RUN_MINUTES = "real_run_minutes"        # 얼굴 하나를 만드는 데 잰 분 (숫자, 아직 안 쟀으면 null)
+REAL_OVERRIDE_CELLS = "real_override_cells"  # 작업 사본에만: {얼굴 id: {보이는 변화 id: 셀 id}}
+REAL_SETTING_DEFAULTS = {SHOW_REAL_FACES: False, REAL_RUN_MINUTES: None, REAL_OVERRIDE_CELLS: {}}
+
+
+def _validate_real_face_settings(doc, file):
+    """실제 인물 얼굴 설정 검사. 있을 때만 본다 (없으면 기본값: 끔, null, 덮어쓰기 없음).
+
+    real_override_cells 안에서 "_" 로 시작하는 키는 메모(_note)로 보고 건너뛴다.
+    """
+    if SHOW_REAL_FACES in doc:
+        _bool(doc, SHOW_REAL_FACES, file, "")
+    if REAL_RUN_MINUTES in doc:
+        v = doc[REAL_RUN_MINUTES]
+        _need(v is None or (_is_num(v) and 0 < v <= 24 * 60), file, REAL_RUN_MINUTES,
+              "must be null or a number of minutes in (0, 1440]")
+    if REAL_OVERRIDE_CELLS in doc:
+        ov = doc[REAL_OVERRIDE_CELLS]
+        _need(isinstance(ov, dict), file, REAL_OVERRIDE_CELLS,
+              "must be an object {face id: {visible change id: cell id}}")
+        for fid, per in ov.items():
+            if fid.startswith("_"):
+                continue
+            f = "%s.%s" % (REAL_OVERRIDE_CELLS, fid)
+            _need(isinstance(per, dict), file, f, "must be an object {visible change id: cell id}")
+            for vc_id, cell_id in per.items():
+                if vc_id.startswith("_"):
+                    continue
+                _need(isinstance(cell_id, str) and cell_id.strip() != "", file, "%s.%s" % (f, vc_id),
+                      "must be a cell id such as 'P-03.FLUX3K'")
+
+
+def show_real_faces(settings):
+    """실제 인물 얼굴을 보일지 (설정에 없으면 False). 정확히 true 일 때만 켜진다."""
+    return settings.get(SHOW_REAL_FACES) is True
+
+
+def real_run_minutes(settings):
+    """얼굴 하나에 걸리는 분 (설정에 없거나 null 이면 None)."""
+    return settings.get(REAL_RUN_MINUTES)
+
+
+def real_override_cells(settings, face_id):
+    """그 실제 인물 얼굴의 덮어쓰기 셀 {보이는 변화 id: 셀 id} (없으면 빈 dict). 메모 키("_...")는 뺀다."""
+    per = (settings.get(REAL_OVERRIDE_CELLS) or {}).get(face_id) or {}
+    return {k: v for k, v in per.items() if not k.startswith("_")}
 
 
 # ---------- strings.json ----------
@@ -499,8 +550,13 @@ def load_cells(path=None, visible_changes=None, methods=None):
 
 
 def load_settings(path=None):
+    """설정 파일을 읽고 검사한다. 실제 인물 얼굴 설정이 없으면 기본값을 채운다
+    (show_real_faces false, real_run_minutes null, real_override_cells {})."""
     p = Path(path) if path is not None else config_path("settings")
-    return validate_settings(_read_json(p), file=p.name)
+    doc = validate_settings(_read_json(p), file=p.name)
+    for k, v in REAL_SETTING_DEFAULTS.items():
+        doc.setdefault(k, dict(v) if isinstance(v, dict) else v)
+    return doc
 
 
 def load_all(config_dir=None, strings_path=None):

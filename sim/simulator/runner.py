@@ -53,10 +53,26 @@
   (고른 설정은 나중에 주인이 change_lora 로 적는다). 같은 설정, 같은 두 프롬프트의 ok 조율 기록이 이미 있으면
   그 설정은 건너뛴다 (skipped "done"); 설정이 하나라도 다르면 건너뛰지 않는다. 훑기가 아닌 조율은 예전처럼 언제나 더한다.
 
+실제 인물 얼굴 실행 (run_real, 명령 real-batch, ADR 0017):
+- role real 이고 승인된 얼굴 하나에서만 돈다 (샘플 얼굴(rated)이나 없는 얼굴이면 NotRealFaceError).
+  batch 와 tune 은 approved_rated_faces (rated 만) 를 쓰므로 real 얼굴을 절대 고르지 않는다.
+- 셀을 고르지 않으면: 보이는 변화마다 요약(summary.chosen_methods)의 선택된 방법의 현재 셀 하나.
+  셀을 고르면(--cells): 그 셀들만. 고른 셀 중 고정 전이면 UnfrozenCellError, 버린 셀이면 DroppedCellError,
+  방법의 작업용 사본 run_locally 가 true 가 아니면 NotLocalCellError: 아무것도 만들지 않는다.
+  선택된 방법 셀이 이 규칙에 걸리면 그 변화만 건너뛴다 (skipped "unfrozen" / "not_run_locally").
+  run_locally 가 true 인 방법만 돌리므로 사진은 이 컴퓨터 밖(API, Colab)으로 절대 나가지 않는다.
+- 얼굴에 있는 장면만 만든다 (registry.face_views): 정면만 있는 얼굴은 정면 그림만.
+- 맞지 않는 변화는 건너뛴다 (기록 없음). 나머지 규칙(시드, 드리프트 재시도 한 번, 파일 저장, 이어 하기)은
+  일괄 실행과 같다. 기록은 kind "real", 얼굴 x 셀 버전마다 하나.
+- 원본의 라벨 띠는 label.real_original (실제 사진), 예시 그림은 label.result 그대로. 임시 예시(placeholder)는 쓰지 않는다.
+- 장면 그림 하나마다 벽시계 시간(time.monotonic)을 재서 장면 기록 notes.wall_seconds 에 적고,
+  얼굴 하나 전체 시간(모델 준비 포함)과 함께 summary["timing"] 과 콘솔에 보여 준다.
+
 화면에 보이는 글자는 strings.json 에만 있다. 여기 오류 문장(영어)은 콘솔용이고, error_key 로 strings 키를 준다.
 """
 import os
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +84,7 @@ from simulator.methods import base
 
 TUNING = manifest.TUNING
 FINAL = manifest.FINAL
+REAL = manifest.REAL
 FRONT = manifest.FRONT
 PROFILE = manifest.PROFILE
 VIEWS = manifest.VIEWS
@@ -88,6 +105,7 @@ SKIP_DONE = "done"
 SKIP_FAILED_DRIFT = "failed_drift"
 SKIP_NOT_SUPPORTED = "not_supported"
 SKIP_LORA_NOT_SET = "lora_not_set"   # LoRA 셀의 체크포인트나 강도가 아직 null
+SKIP_NO_CHOSEN = "no_chosen_method"  # real-batch: 그 보이는 변화에 선택된 방법이 아직 없다
 LORA_NOT_SET_KEY = "error.E_LORA_NOT_SET"
 
 # 이 러너가 쓰는 v2 설정 키 (없으면 시작하지 않는다)
@@ -147,6 +165,36 @@ class LoraSweepError(RunnerError):
         super().__init__(message)
 
 
+class NotRealFaceError(RunnerError):
+    """real-batch 는 승인된 role real 얼굴에서만 돈다 (샘플 얼굴, 없는 얼굴, 승인 전 얼굴은 거절)."""
+    error_key = "error.E_UNKNOWN_FACE"
+
+    def __init__(self, face_id, why):
+        self.face_id = face_id
+        super().__init__("refusing to run real-batch on %r: %s (real-batch only runs on an approved face with role "
+                         "real)" % (face_id, why))
+
+
+class RealUnfrozenCellError(UnfrozenCellError):
+    """real-batch 에 고정 전 셀을 골랐다."""
+
+    def __init__(self, cell_ids):
+        self.cells = list(cell_ids)
+        RunnerError.__init__(self, "refusing to run unfrozen cell(s) on a real face: %s (freeze them first)"
+                             % ", ".join(self.cells))
+
+
+class NotLocalCellError(RunnerError):
+    """real-batch 에 run_locally 가 true 가 아닌 방법의 셀을 골랐다 (실제 사진은 이 컴퓨터 밖으로 나가지 않는다)."""
+    error_key = "error.E_CONFIG"
+
+    def __init__(self, cell_ids):
+        self.cells = list(cell_ids)
+        super().__init__("refusing to run cell(s) %s on a real face: the method's run_locally is not true in the "
+                         "working methods.json (a real photo only goes to methods measured to run on this Mac)"
+                         % ", ".join(self.cells))
+
+
 class NoTuningFaceError(RunnerError):
     """설정의 조율 얼굴이 등록부에 승인된 평가용 얼굴로 없다."""
     error_key = "error.E_NO_TUNING_FACE"
@@ -201,10 +249,12 @@ def _input_state(ctx, face_id, face=None):
     입력이 아예 없는 장면은 stale 목록에 넣지 않는다 (그냥 "얼굴 입력 없음")."""
     if face is None:
         face = ctx["registry"]["faces"].get(face_id)
-    if not all(face_input.face_input_exists(face_id, ctx["root"], view=v) for v in VIEWS):
+    # 얼굴에 있는 장면만 본다 (정면만 있는 얼굴은 정면 입력 하나)
+    views = registry.face_views(face) if face is not None else VIEWS
+    if not all(face_input.face_input_exists(face_id, ctx["root"], view=v) for v in views):
         return False, []
     stale = []
-    for v in VIEWS:
+    for v in views:
         expected = face["views"][v]["image_sha256"] if face is not None else None
         if not face_input.face_input_matches(face_id, v, expected, ctx["root"]):
             stale.append(v)
@@ -362,10 +412,10 @@ def _choose_cells(ctx, cell_ids, kind, sweep=None):
     return out, skipped
 
 
-def _region_checks(ctx, face_id, vc_ids):
-    """얼굴 하나의 두 장면 부위 범위 검사 (regions.check_face_views). 한 장면이라도 밖이면 그 변화 전체가 밖."""
+def _region_checks(ctx, face_id, vc_ids, views=VIEWS):
+    """얼굴 하나의 (있는) 장면 부위 범위 검사 (regions.check_face_views). 한 장면이라도 밖이면 그 변화 전체가 밖."""
     lms, sizes = {}, {}
-    for v in VIEWS:
+    for v in views:
         fi = _face_input(ctx, face_id, v)
         lms[v] = fi["landmarks"]
         sizes[v] = fi["image"].shape[:2]
@@ -382,6 +432,7 @@ def _plan(ctx, faces, chosen, log=None):
     say = log if log is not None else print
     for face in faces:
         fid = face["id"]
+        fviews = registry.face_views(face)   # 이 얼굴에 있는 장면들
         has_input, stale = _input_state(ctx, fid, face)
         if stale and chosen:
             # 옛 얼굴 입력: 그 장면 그림이 등록부 해시와 다르다. 얼굴마다 한 번씩 알린다 (영어 콘솔 문장)
@@ -400,12 +451,12 @@ def _plan(ctx, faces, chosen, log=None):
                 skipped.append(_skip(fid, c, SKIP_NO_FACE_INPUT, **extra))
                 continue
             if checks is None:
-                checks = _region_checks(ctx, fid, vc_ids)
+                checks = _region_checks(ctx, fid, vc_ids, fviews)
             chk = checks[vc_id]
             if chk["status"] != regions.OK:
                 skipped.append(_skip(fid, c, SKIP_REGION, views=list(chk["out_of_bounds_views"])))
                 continue
-            pairs.append({"face_id": fid, "cell": c})
+            pairs.append({"face_id": fid, "cell": c, "views": fviews})
     order = {mid: i for i, mid in enumerate(ctx["methods"])}
     pairs.sort(key=lambda p: order[p["cell"]["method"]])   # 안정 정렬: 같은 방법 안에서는 얼굴, 셀 순서 유지
     return pairs, skipped
@@ -541,23 +592,25 @@ class _SaveFailed(Exception):
         self.view = view
 
 
-def _save_files(ctx, record_id, done, vc):
-    """두 장면의 라벨 붙은 예시 그림, 라벨 붙은 원본, 윤곽선 원본을 저장한다 (모두 원래 크기).
+def _save_files(ctx, record_id, done, vc, original_label="original"):
+    """장면마다 라벨 붙은 예시 그림, 라벨 붙은 원본, 윤곽선 원본을 저장한다 (모두 원래 크기).
 
-    done: {장면: {"original", "result", "lm"}}. 하나라도 실패하면 이미 쓴 파일(두 장면 모두)을 지우고 _SaveFailed.
+    done: {장면: {"original", "result", "lm"}} (만든 장면만). 하나라도 실패하면 이미 쓴 파일(모든 장면)을 지우고 _SaveFailed.
+    original_label: 원본에 붙일 라벨 종류. 샘플 얼굴은 "original" (AI로 생성한 얼굴), real 얼굴은
+        "real_original" (실제 사진). 예시 그림은 언제나 "result".
     -> {장면: {"illustration", "original", "overlay"}}: 데이터 루트 기준 상대 경로.
     """
     root, strings, font = ctx["root"], ctx["strings"], ctx["font"]
     written, out = [], {}
     view = FRONT
     try:
-        for view in VIEWS:
+        for view in [v for v in VIEWS if v in done]:
             d = done[view]
             # 윤곽선은 그 장면의 부위. 측면도 넓히지 않은 부위로 그린다 (사용자에게 보이는 그림)
             outline = regions.draw_shown_outline(d["original"], vc, d["lm"], view)
             images = {
                 "illustration": labels.add_label(d["result"], "result", strings, font=font)[0],
-                "original": labels.add_label(d["original"], "original", strings, font=font)[0],
+                "original": labels.add_label(d["original"], original_label, strings, font=font)[0],
                 "overlay": labels.add_label(outline, "overlay", strings, font=font)[0],
             }
             files = {}
@@ -698,18 +751,28 @@ def _run_view(ctx, pair, runner, view, post_composite):
 def _run_pair(ctx, pair, runner, kind, doc, post_composite):
     """짝 하나를 두 장면에서 만들고 기록 dict 를 돌려준다 (기록 저장은 부른 쪽이 한다).
 
-    정면 -> 측면 순서. 한 장면이라도 실패하면 failed 기록 (그 장면의 이유), 파일은 하나도 남기지 않는다."""
+    정면 -> 측면 순서. 한 장면이라도 실패하면 failed 기록 (그 장면의 이유), 파일은 하나도 남기지 않는다.
+    pair["views"]: 그 얼굴에 있는 장면들 (없으면 두 장면). 정면만 있는 얼굴은 정면만 만들고 기록에도 정면만 적는다.
+    kind "real": 장면 그림 하나마다 벽시계 시간(초)을 notes.wall_seconds 에 적고, 원본 라벨은 실제 사진 라벨이다."""
     cell = pair["cell"]
     vc = ctx["visible_changes"][cell["visible_change"]]
     record_id = manifest.new_id(doc)
+    fviews = tuple(pair.get("views") or VIEWS)
     shared = dict(face_id=pair["face_id"], visible_change=cell["visible_change"], method=cell["method"],
                   cell=cell["cell"], cell_version=cell["version"], kind=kind, record_id=record_id)
+    if fviews != VIEWS:
+        shared["face_views"] = fviews   # 두 장면이 아닌 얼굴만: 기록에 있는 장면만 적는다
+    clock = ctx.get("clock") or time.monotonic
     # 아직 돌리지 않은 장면도 그 장면 프롬프트는 적어 둔다
-    views = {v: {"edit_prompt": cells_mod.prompt_for(cell, v)} for v in VIEWS}
+    views = {v: {"edit_prompt": cells_mod.prompt_for(cell, v)} for v in fviews}
     done = {}
-    for view in VIEWS:
+    for view in fviews:
+        started = clock()
         out = _run_view(ctx, pair, runner, view, post_composite)
         views[view] = out["view"]
+        if kind == REAL:
+            # 장면 그림 하나의 벽시계 시간 (준비, 생성, 합성, 드리프트 검사 포함; 저장은 빼고)
+            views[view]["notes"] = dict(views[view].get("notes") or {}, wall_seconds=round(clock() - started, 3))
         if not out["ok"]:
             # 이 장면이 실패: 다음 장면은 부르지 않는다
             return manifest.make_record(doc, status=manifest.FAILED, reason=out["reason"], detail=out["detail"],
@@ -717,11 +780,12 @@ def _run_pair(ctx, pair, runner, kind, doc, post_composite):
         done[view] = out
     # 두 장면 모두 ok: 이제야 파일을 저장한다
     try:
-        files = _save_files(ctx, record_id, done, vc)
+        files = _save_files(ctx, record_id, done, vc,
+                            original_label=labels.REAL_ORIGINAL if kind == REAL else "original")
     except _SaveFailed as e:
         return manifest.make_record(doc, status=manifest.FAILED, reason=REASON_ERROR, detail="%s:save" % e.view,
                                     message="%s: %s" % (e.view, e), views=views, **shared)
-    for view in VIEWS:
+    for view in fviews:
         views[view]["files"] = files[view]
     return manifest.make_record(doc, status=manifest.OK, views=views, **shared)
 
@@ -734,12 +798,15 @@ def record_lines(rec):
     ln = rec["views"][FRONT].get("notes") or {}
     if ln.get("lora_file") is not None:
         lines[0] += " [LoRA %s/%s, strength %s]" % (ln.get("lora_folder"), ln["lora_file"], ln.get("lora_strength"))
-    for v in VIEWS:
+    for v in manifest.record_views(rec):   # 기록에 있는 장면만 (정면만 있는 얼굴은 정면 한 줄)
         vr = rec["views"][v]
         st = manifest.view_status(rec, v)
         line = "  %-8s %-8s seed %s, attempts %d" % (v, st, vr["seed"], vr["attempts"])
         if vr["drift_outside_mean"] is not None:
             line += ", drift outside %.4f" % vr["drift_outside_mean"]
+        wall = (vr.get("notes") or {}).get("wall_seconds")
+        if wall is not None:
+            line += ", %.1f s" % wall   # real 기록: 이 장면 그림 하나의 벽시계 시간
         if st == manifest.VIEW_FAILED:
             line += " [%s] %s" % (rec["detail"], rec["message"] or "")
         lines.append(line.rstrip())
@@ -748,8 +815,12 @@ def record_lines(rec):
 
 # ---------------- 실행 ----------------
 def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options, post_composite, log,
-             sweep=None):
-    chosen, skipped = _choose_cells(ctx, cell_ids, kind, sweep)
+             sweep=None, preselected=None):
+    """preselected: (셀 목록, 건너뛴 목록) 을 미리 골랐으면 (real-batch) 그대로 쓴다. 없으면 _choose_cells."""
+    if preselected is not None:
+        chosen, skipped = list(preselected[0]), list(preselected[1])
+    else:
+        chosen, skipped = _choose_cells(ctx, cell_ids, kind, sweep)
     pairs, sk = _plan(ctx, faces, chosen, log)
     skipped += sk
     root = ctx["root"]
@@ -758,10 +829,11 @@ def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options
     for p in pairs:
         c = p["cell"]
         skip_reason = None
-        if kind == FINAL:
-            # final 만 이어 하기: 조율(tuning)은 돌릴 때마다 새 기록을 더한다
+        if kind in (FINAL, REAL):
+            # final, real 만 이어 하기: 조율(tuning)은 돌릴 때마다 새 기록을 더한다
             # 현재 기록만 본다: 보관된 얼굴의 final 기록은 새 final 을 막지 않는다 (put 도 그 기록을 바꾸지 않는다)
-            old = manifest.find_pair(doc, p["face_id"], c["visible_change"], c["method"], c["version"], FINAL,
+            # real 은 real 기록만 본다 (kind 가 짝 열쇠에 들어 있어 final 기록과 섞이지 않는다)
+            old = manifest.find_pair(doc, p["face_id"], c["visible_change"], c["method"], c["version"], kind,
                                      current_only=True)
             if old is not None:
                 if old["status"] == manifest.OK:
@@ -829,6 +901,15 @@ def _execute(ctx, kind, faces, cell_ids, allow_fake, swap_reader, worker_options
                 if log:
                     for line in record_lines(rec):
                         log(line)
+                if kind == REAL:
+                    # 장면 그림 하나마다 걸린 시간 (기록 notes.wall_seconds 에서 읽는다)
+                    for v in manifest.record_views(rec):
+                        sec = (rec["views"][v].get("notes") or {}).get("wall_seconds")
+                        if sec is not None:
+                            summary.setdefault("illustrations", []).append(
+                                {"record": rec["id"], "face_id": rec["face_id"], "cell": rec["cell"],
+                                 "version": rec["cell_version"], "view": v, "status": manifest.view_status(rec, v),
+                                 "seconds": sec})
         finally:
             info["starts"] = starts_before + runner.starts
             runner.close()   # 다음 묶음(다른 LoRA 설정)으로 가기 전에 이 worker 를 닫는다
@@ -900,6 +981,134 @@ def run_tune(cell_ids=None, *, root=None, config_dir=None, cells_path=None, regi
     if lora_sweep is not None:
         cell = cells_mod.current_cells(ctx["cells"])[cell_ids[0]]
         summary["lora_sweep"] = [lora_notes(c) for c in _sweep_cells(cell, sweep_settings(cell, lora_sweep))]
+    return summary
+
+
+# ---------------- 실제 인물 얼굴: real-batch (ADR 0017) ----------------
+def _real_face(ctx, face_id):
+    """real-batch 를 돌릴 얼굴 항목. 승인된 role real 얼굴이 아니면 NotRealFaceError."""
+    face = registry.get_face(ctx["registry"], face_id)
+    if face is None:
+        raise NotRealFaceError(face_id, "no such face in the registry")
+    if face["role"] != registry.ROLE_REAL:
+        # 샘플 얼굴(rated)은 batch / tune 으로만 돈다
+        raise NotRealFaceError(face_id, "its role is %s, not real" % face["role"])
+    if face not in registry.approved_real_faces(ctx["registry"]):
+        raise NotRealFaceError(face_id, "it is not approved (status %s)" % face["status"])
+    return face
+
+
+def _runs_locally(ctx, cell):
+    """방법의 (작업용 사본) run_locally 가 정확히 true 일 때만 True. null(아직 안 잼)도 False."""
+    return ctx["methods"][cell["method"]].get("run_locally") is True
+
+
+def _chosen_cells_from_summary(ctx):
+    """요약(summary.chosen_methods)의 보이는 변화마다 선택된 방법 -> {vc id: 그 (vc, 방법) 의 현재 셀 또는 None}.
+
+    요약은 final 기록과 final 평가만 센다 (real 기록, real 평가는 세지 않는다)."""
+    # 필요할 때만 불러온다 (요약은 평가 파일도 읽는다). 둘 다 API 나 Colab 을 부르지 않는다
+    from simulator import ratings as ratings_mod
+    from simulator import summary as summary_mod
+    reg = ctx["registry"]
+    has, reg_status = summary_mod.face_status(reg, ctx["visible_changes"], ctx["root"], ctx["settings"])
+    s = summary_mod.summarize(registry_doc=reg, visible_changes=ctx["visible_changes"], methods=ctx["methods"],
+                              cells=ctx["cells"], records=manifest.load(ctx["root"]),
+                              ratings_doc=ratings_mod.load(ctx["root"]), face_inputs=has,
+                              region_status=reg_status, settings=ctx["settings"])
+    cur = cells_mod.current_cells(ctx["cells"])
+    out = {}
+    for vc_id, mid in summary_mod.chosen_methods(s).items():
+        match = [c for c in cur.values() if c["visible_change"] == vc_id and c["method"] == mid] if mid else []
+        out[vc_id] = match[0] if match else None
+    return out
+
+
+def _real_cells(ctx, face, cell_ids, chosen):
+    """real-batch 로 돌릴 셀 목록과 건너뛴 목록.
+
+    cell_ids 를 주면 그 셀들만: 모르는 셀, 버린 셀, 고정 전 셀, run_locally 가 true 가 아닌 방법의 셀이 하나라도 있으면
+    오류 (아무것도 만들지 않는다). 안 주면 보이는 변화마다 선택된 방법의 현재 셀 (chosen 또는 요약에서):
+    맞지 않는 변화는 건너뛰고(기록 없음), 돌릴 수 없는 셀은 그 변화만 건너뛴다.
+    """
+    fid = face["id"]
+    skipped = []
+    cur = cells_mod.current_cells(ctx["cells"])
+    if cell_ids is not None:
+        unknown = [c for c in cell_ids if c not in cur]
+        if unknown:
+            raise UnknownCellError(unknown)
+        picked = [cur[c] for c in dict.fromkeys(cell_ids)]
+        dropped = [c["cell"] for c in picked if cells_mod.is_dropped(c)]
+        if dropped:
+            raise DroppedCellError(dropped)
+        unfrozen = [c["cell"] for c in picked if not c["frozen"]]
+        if unfrozen:
+            raise RealUnfrozenCellError(unfrozen)
+        not_local = [c["cell"] for c in picked if not _runs_locally(ctx, c)]
+        if not_local:
+            # 이 컴퓨터에서 돈다고 잰 방법만: 실제 사진은 API 나 Colab 으로 절대 보내지 않는다
+            raise NotLocalCellError(not_local)
+    else:
+        if chosen is None:
+            chosen = _chosen_cells_from_summary(ctx)
+        picked = []
+        for vc_id in ctx["visible_changes"]:
+            c = chosen.get(vc_id)
+            if isinstance(c, str):
+                c = cur.get(c)
+            if c is None:
+                # 선택된 방법이 아직 없는 변화: 그 변화가 이 얼굴에 맞을 때만 알린다
+                f = fit.fit_one(face, vc_id, ctx["visible_changes"][vc_id])
+                if f["state"] == fit.FITS:
+                    skipped.append({"face_id": fid, "cell": vc_id, "version": None, "reason": SKIP_NO_CHOSEN})
+                continue
+            if cells_mod.is_dropped(c):
+                skipped.append(_skip(fid, c, SKIP_DROPPED))
+            elif not c["frozen"]:
+                skipped.append(_skip(fid, c, SKIP_UNFROZEN))
+            elif not _runs_locally(ctx, c):
+                skipped.append(_skip(fid, c, SKIP_NOT_RUN_LOCALLY))
+            else:
+                picked.append(c)
+    out = []
+    for c in picked:
+        missing = lora_missing(c)
+        if missing:
+            skipped.append(_skip(fid, c, SKIP_LORA_NOT_SET, missing=missing, error_key=LORA_NOT_SET_KEY))
+        else:
+            out.append(c)
+    return out, skipped
+
+
+def run_real(face_id, cell_ids=None, *, root=None, config_dir=None, cells_path=None, registry_doc=None,
+             registry_path=None, methods=None, allow_fake=False, swap_reader=None, worker_options=None,
+             post_composite=None, strings=None, font_path=None, log=None, chosen=None, clock=None):
+    """실제 인물 얼굴 하나(role real, 승인됨)에 셀을 돌린다. 기록은 kind "real", 얼굴에 있는 장면만.
+
+    face_id: real 얼굴 id (예: real-01). 다른 얼굴이면 NotRealFaceError.
+    cell_ids: None 이면 보이는 변화마다 요약의 선택된 방법의 현재 셀. 아니면 그 셀들 (고정되어 있고, 버리지 않았고,
+              방법의 run_locally 가 true 여야 한다; 아니면 오류, 아무것도 만들지 않음).
+    chosen: (테스트용) 요약 대신 쓸 {vc id: 셀 id 또는 셀 항목 또는 None}.
+    clock: (테스트용) 초를 돌려주는 함수 (기본 time.monotonic).
+    나머지 인자는 run_batch 와 같다.
+    -> summary dict (run_batch 와 같은 모양) + "face_id", "views" (얼굴에 있는 장면),
+       "illustrations": [{record, face_id, cell, version, view, status, seconds}] (장면 그림마다 벽시계 초),
+       "face_seconds": 얼굴 하나 전체 벽시계 초 (모델 준비 포함), "face_minutes"
+    """
+    ctx = _setup(config_dir, cells_path, registry_doc, registry_path, methods, strings, font_path, root)
+    ctx["clock"] = clock or time.monotonic
+    face = _real_face(ctx, face_id)
+    selected = _real_cells(ctx, face, None if cell_ids is None else list(cell_ids), chosen)
+    started = ctx["clock"]()
+    summary = _execute(ctx, REAL, [face], cell_ids, allow_fake, swap_reader, worker_options, post_composite, log,
+                       preselected=selected)
+    total = round(ctx["clock"]() - started, 3)
+    summary.setdefault("illustrations", [])
+    summary["face_id"] = face_id
+    summary["views"] = list(registry.face_views(face))
+    summary["face_seconds"] = total
+    summary["face_minutes"] = round(total / 60.0, 2)
     return summary
 
 

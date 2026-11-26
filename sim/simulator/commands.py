@@ -13,7 +13,10 @@
             설정(체크포인트 x 강도) 하나마다 조율 항목 하나. cells.json 은 바꾸지 않는다.
   freeze    셀의 정면, 측면 편집 프롬프트를 함께 고정한다. 주인이 셀 id 를 직접 쳐야만 고정된다.
             버린(dropped) 셀은 고정하지 않는다.
-  batch     평가용 얼굴 x 고정된 셀 일괄 실행, 두 장면 (runner.run_batch).
+  batch     평가용 얼굴 x 고정된 셀 일괄 실행, 두 장면 (runner.run_batch). role real 얼굴은 절대 고르지 않는다.
+  real-batch FACE [--cells CELL ...]  실제 인물 얼굴(role real) 하나에 보이는 변화마다 선택된 방법의 현재 셀
+            (또는 --cells 의 고정된 셀들)을 얼굴에 있는 장면만 돌린다 (runner.run_real, 기록 kind real, ADR 0017).
+            run_locally 가 true 인 방법만 (사진은 이 컴퓨터 밖으로 나가지 않는다). 그림마다, 얼굴마다 초를 보여 준다.
   archive-face  샘플 얼굴 하나를 보관한다 (archive.py): 두 장면 그림, 얼굴 입력, intake 윤곽 그림을
             <data root>/archive/<얼굴>-<날짜>/ 로 옮기고 (지우지 않는다), 그 얼굴의 기록에 archived_face 를 적고,
             등록부에 옛 항목을 남긴 뒤 살아 있는 항목을 v2 문서로 다시 채운다. --check 는 계획만 보여 준다.
@@ -51,7 +54,7 @@ from simulator import archive, config, face_input, fit, labels, manifest, paths,
 
 COMMANDS = ("register", "intake", "measure", "tune", "freeze", "batch", "serve")
 # 보관 명령은 위 목록에 넣지 않는다: 기존 테스트가 위 일곱 개를 그대로 확인한다 (이 명령은 HANDLERS 에만 있다)
-EXTRA_COMMANDS = ("archive-face",)
+EXTRA_COMMANDS = ("archive-face", "real-batch")
 INTAKE_OVERLAY_FOLDER = "intake"   # 윤곽 그림은 <data root>/overlays/intake/<face id>/<장면>/<보이는 변화>.png
 
 OK, DONE_WITH_PROBLEMS, NOT_STARTED = 0, 1, 2
@@ -117,7 +120,8 @@ def _write_png(img, path):
 
 # ---------------- register ----------------
 def cmd_register(args, env):
-    """등록부의 장면별 image_sha256 만 채운다 (정면과 측면). 다른 칸(상태, 특징, 주인 확인)은 손대지 않는다."""
+    """등록부의 장면별 image_sha256 만 채운다 (얼굴에 있는 장면만: 정면, 측면이 있으면 측면도).
+    다른 칸(상태, 특징, 주인 확인)은 손대지 않는다."""
     c = env["console"]
     p = resolve_paths(args)
     reg_path = p["registry_path"]
@@ -130,13 +134,13 @@ def cmd_register(args, env):
         c.error("faces folder does not exist: %s" % folder)
         return NOT_STARTED
 
-    # 파일 이름 -> (얼굴 항목, 장면). 얼굴마다 정면(<얼굴>.png)과 측면(<얼굴>-90.png) 두 파일이 있다
+    # 파일 이름 -> (얼굴 항목, 장면). 얼굴마다 정면(<얼굴>.png)은 꼭 있고, 측면(<얼굴>-90.png)은 있을 때만 (ADR 0017)
     by_file = {}
     for e in raw["faces"]:
-        for view in config.VIEWS:
+        for view in registry.face_views(e):
             by_file[e["views"][view]["file"]] = (e, view)
     refused = []
-    # 1. 어떤 장면을 등록할지: 파일을 주면 그 파일만, 아니면 등록부의 모든 얼굴의 두 장면
+    # 1. 어떤 장면을 등록할지: 파일을 주면 그 파일만, 아니면 등록부의 모든 얼굴의 '있는 장면' 전부
     if args.files:
         targets = []
         for f in args.files:
@@ -154,7 +158,7 @@ def cmd_register(args, env):
                 continue
             targets.append(hit)
     else:
-        targets = [(e, view) for e in raw["faces"] for view in config.VIEWS]
+        targets = [(e, view) for e in raw["faces"] for view in registry.face_views(e)]
 
     # 2. 장면마다 해시 계산. 승인된 얼굴의 어느 장면이든 해시가 바뀌면 (그림이 바뀜) 거절한다.
     changed, missing = 0, []
@@ -329,8 +333,11 @@ def cmd_intake(args, env):
     problems = 0
     landmarks = {e["id"]: {} for e in approved}   # 얼굴 id -> {장면: 랜드마크} (통과한 장면만)
     # 1. 정면을 모든 얼굴에 대해 먼저, 그다음 측면. 장면마다 얼굴 입력을 만든다 (거절이면 그 장면은 쓰지 않는다)
+    #    config.VIEWS 는 '장면 순서'로만 쓴다. 얼굴에 없는 장면(정면만 있는 얼굴의 측면)은 건너뛴다
     for view in config.VIEWS:
         for e in approved:
+            if view not in registry.face_views(e):
+                continue
             view_name = registry.view_file(e, view)
             fp = folder / view_name
             if not fp.is_file() or not _inside(fp, folder):
@@ -353,11 +360,12 @@ def cmd_intake(args, env):
                 check_text = "profile offset %.2f%% of span, facing the right edge" % (100 * res["offset_frac"])
             c.say("%-14s ok       %s view, %s, %.1f s, face input %s, %d overlays in %s" % (
                 e["id"], view, check_text, secs, res["dir"], len(saved), saved[0].parent))
-    # 부위 검사는 두 장면을 함께 본다: 한 장면이라도 범위를 벗어나면 그 얼굴 x 변화는 region_out_of_bounds
+    # 부위 검사는 얼굴에 있는 장면을 함께 본다: 한 장면이라도 범위를 벗어나면 그 얼굴 x 변화는 region_out_of_bounds
+    #    (정면만 있는 얼굴은 정면만 통과하면 된다)
     checks = {}
     for e in approved:
         got = landmarks[e["id"]]
-        if all(v in got for v in config.VIEWS):
+        if all(v in got for v in registry.face_views(e)):
             checks[e["id"]] = regions.check_face_views(vcs, got, int(settings["face_input_size"]), widen)
         else:
             checks[e["id"]] = None
@@ -372,8 +380,11 @@ def cmd_intake(args, env):
         c.say("trait sheet: %s (rows: %s)" % (sheet["path"], ", ".join("%s %s" % (f, v) for f, v in sheet["rows"])))
     else:
         c.say("trait sheet: not written (no face input)")
-    if sheet["missing"]:
-        c.say("trait sheet is missing: %s" % ", ".join("%s %s" % (f, v) for f, v in sheet["missing_views"]))
+    # 시트가 '없다'고 하는 장면 중, 얼굴에 원래 없는 장면(정면만 있는 얼굴의 측면)은 빠진 것이 아니다
+    views_of = {e["id"]: registry.face_views(e) for e in approved}
+    really_missing = [(f, v) for f, v in sheet["missing_views"] if v in views_of.get(f, config.VIEWS)]
+    if really_missing:
+        c.say("trait sheet is missing: %s" % ", ".join("%s %s" % (f, v) for f, v in really_missing))
     return DONE_WITH_PROBLEMS if problems else OK
 
 
@@ -394,10 +405,14 @@ def _intake_check(args, env, reg, vcs, settings, folder):
     # 정면을 모든 얼굴에 대해 먼저, 그다음 측면 (intake 와 같은 순서)
     for view in config.VIEWS:
         for e in reg["faces"].values():
-            ventry = registry.view_entry(e, view)
-            fp = folder / ventry["file"]
             # 정면 줄은 예전 모양 그대로, 측면 줄은 "(profile)" 을 붙인다
             label = e["id"] if view == registry.FRONT else "%s (profile)" % e["id"]
+            if view not in registry.face_views(e):
+                # 정면만 있는 얼굴 (ADR 0017): 측면이 없는 것은 문제가 아니다. 알려만 주고 넘어간다
+                c.say("%-14s not present (this face has a front view only; not a problem)" % label)
+                continue
+            ventry = registry.view_entry(e, view)
+            fp = folder / ventry["file"]
             if not fp.is_file() or not _inside(fp, folder):
                 problems += 1
                 c.say("%-14s MISSING  %s is not a file in the faces folder" % (label, ventry["file"]))
@@ -439,17 +454,20 @@ def _intake_check(args, env, reg, vcs, settings, folder):
                          else "profile facing the right edge (offset %.2f%% of span)" % (100 * off))
             c.say("%s: one face, %s, regions %s" % (
                 head, view_text, "all in bounds" if not bad else "out of bounds: " + ", ".join(bad)))
-    # 두 장면이 모두 통과한 얼굴만 부위를 함께 검사한다 (한 장면이라도 범위 밖이면 region_out_of_bounds)
+    # 얼굴에 있는 장면이 모두 통과한 얼굴만 부위를 함께 검사한다 (한 장면이라도 범위 밖이면 region_out_of_bounds)
     checks = {}
     for e in reg["faces"].values():
         got = found_lm[e["id"]]
         checks[e["id"]] = (regions.check_face_views(vcs, got, size, widen)
-                           if all(v in got for v in config.VIEWS) else None)
+                           if all(v in got for v in registry.face_views(e)) else None)
     c.say("")
     for line in fit_report_lines(reg, vcs, list(reg["faces"].values()), checks):
         c.say(line)
     c.say("")
-    c.say("checked %d file(s) (front and profile); swap used at end: %s" % (len(checked), _swap_text(swap_reader)))
+    # 요약 줄은 실제로 검사한 장면 이름을 적는다 (늘 'front and profile' 이 아니다)
+    seen = [v for v in config.VIEWS if any(cv == v for _, cv in checked)]
+    views_text = " and ".join(seen) if seen else "no view"
+    c.say("checked %d file(s) (%s); swap used at end: %s" % (len(checked), views_text, _swap_text(swap_reader)))
     return DONE_WITH_PROBLEMS if problems else OK
 
 
@@ -626,6 +644,52 @@ def _run(args, env, kind):
 
 def cmd_tune(args, env):
     return _run(args, env, "tune")
+
+
+def real_batch_lines(summary):
+    """real-batch 결과의 시간 줄: 장면 그림마다 한 줄, 그리고 얼굴 전체 한 줄 (초와 분)."""
+    lines = []
+    for it in summary.get("illustrations") or []:
+        lines.append("time     %s %s v%s %-8s %-8s %.1f s" % (it["face_id"], it["cell"], it["version"], it["view"],
+                                                            it["status"], it["seconds"]))
+    n = len(summary.get("illustrations") or [])
+    total = summary["face_seconds"]
+    lines.append("time     %s total %.1f s = %.1f min for %d illustration(s), views %s (includes model loading)"
+                 % (summary["face_id"], total, total / 60.0, n, ", ".join(summary["views"])))
+    return lines
+
+
+def cmd_real_batch(args, env):
+    """real-batch: 실제 인물 얼굴 하나에 선택된 방법(또는 --cells) 을 돌리고 시간을 보여 준다."""
+    from simulator import runner
+    c = env["console"]
+    p = resolve_paths(args)
+    kw = dict(root=p["root"], config_dir=p["config_dir"], cells_path=p["cells_path"],
+              registry_path=p["registry_path"], log=c.say)
+    kw.update(env.get("run_options") or {})
+    cell_ids = list(args.cells_to_run) if args.cells_to_run else None
+    try:
+        summary = runner.run_real(args.face_id, cell_ids, **kw)
+    except runner.RunnerError as ex:
+        # 샘플 얼굴, 고정 전 셀, 이 컴퓨터에서 돌지 않는 방법 등: 아무것도 만들지 않았다
+        c.error("%s [%s]" % (ex, ex.error_key))
+        return NOT_STARTED
+    except (config.ConfigError, manifest.ManifestFormatError, FileNotFoundError) as ex:
+        c.error(str(ex))
+        return NOT_STARTED
+    c.say("real face: %s (views %s)" % (summary["face_id"], ", ".join(summary["views"])))
+    c.say("%s: planned %d, ran %d, ok %d, failed %d" % (
+        summary["kind"], summary["planned"], summary["ran"], summary["ok"], summary["failed"]))
+    for s in summary["skipped"]:
+        views = " in %s" % ", ".join(s["views"]) if s.get("views") else ""
+        missing = ": missing %s" % ", ".join(s["missing"]) if s.get("missing") else ""
+        what = s["cell"] if s["version"] is None else "%s v%s" % (s["cell"], s["version"])
+        c.say("skipped  %-14s %s (%s%s%s)" % (s["face_id"] or "-", what, s["reason"], views, missing))
+    for line in real_batch_lines(summary):
+        c.say(line)
+    c.say("files: %s/{illustrations,originals,overlays}/{%s}/<id>.png, records: %s (kind real)"
+          % (p["root"], ",".join(summary["views"]), paths.manifest_path(p["root"])))
+    return DONE_WITH_PROBLEMS if summary["failed"] else OK
 
 
 def cmd_batch(args, env):
@@ -845,6 +909,24 @@ def _locked_detector(detect):
         with lock:
             return detect(img)
     return locked
+
+
+def _lazy_photo_detector(args, env):
+    """사진 확인용 검출기 (빌더가 꺼져 있을 때). 처음 부를 때만 검출기를 만들고 (진짜 MediaPipe 또는 테스트의
+    가짜), 한 번에 하나만 부른다. 서버 시작 때는 mediapipe 를 읽지 않는다. 만들지 못하면 부를 때마다 오류가 난다
+    (사진 확인 경로만 503)."""
+    lock = threading.Lock()
+    held = {}
+
+    def detect(img):
+        with lock:
+            if "detector" not in held:
+                from simulator import backend
+                cfg_dir = backend.resolve_paths(args.data_root, args.config_dir)["config_dir"]
+                settings = config.load_settings(config.config_path("settings", cfg_dir))
+                held["detector"] = _detector(env or {}, settings)
+            return held["detector"](img)
+    return detect
 
 
 def serve_builder_clients(args, c, chat_client, env=None):
@@ -1100,6 +1182,9 @@ def cmd_serve(args, env):
         # 진짜 빌더: 같은 .env 의 OPENAI_API_KEY + 채팅 Haiku + MediaPipe. 하나라도 없으면 빌더만 꺼진다
         kw, more = serve_builder_clients(args, c, client, env)
         secrets = tuple(secrets) + tuple(more)
+    if kw.get("detector") is None:
+        # 빌더가 꺼져 있어도 사진 확인(/api/sim/photo-check)은 검출기가 있어야 한다: 처음 쓸 때 만든다
+        kw = dict(kw, detector=_lazy_photo_detector(args, env))
     app = backend.create_app(args.data_root, args.review, config_dir=args.config_dir, registry_path=args.registry,
                              model_client=client, trace_secrets=secrets, **kw)
     server = backend.make_server(app, args.port, log_level="info")
@@ -1183,6 +1268,15 @@ def build_parser():
                     help="only these cells (all must be frozen; default: every frozen cell)")
     _common(sp, cells_opt=True)
 
+    sp = sub.add_parser("real-batch", help="make illustrations for one real face (role real) with each fitting "
+                                           "visible change's chosen method, only the views the face has; prints "
+                                           "seconds per illustration and per face")
+    sp.add_argument("face_id", metavar="FACE", help="real face id, e.g. real-01 (a sample face is refused)")
+    sp.add_argument("--cells", dest="cells_to_run", nargs="+", default=None, metavar="CELL",
+                    help="run these frozen cells instead of the chosen methods (each method must have run_locally "
+                         "true in the working methods.json)")
+    _common(sp)
+
     sp = sub.add_parser("archive-face", help="archive one sample face: move its images, face inputs and intake "
                                              "overlays to <data root>/archive/<face id>-<date>/, mark its records "
                                              "and reset its registry entry from the v2 prompts doc")
@@ -1209,7 +1303,8 @@ def build_parser():
 
 
 HANDLERS = {"register": cmd_register, "intake": cmd_intake, "measure": cmd_measure, "tune": cmd_tune,
-            "freeze": cmd_freeze, "batch": cmd_batch, "archive-face": cmd_archive_face, "serve": cmd_serve}
+            "freeze": cmd_freeze, "batch": cmd_batch, "archive-face": cmd_archive_face, "serve": cmd_serve,
+            "real-batch": cmd_real_batch}
 
 
 def main(argv=None, *, out=None, err=None, stdin=None, detector=None, swap_reader=None, run_options=None,

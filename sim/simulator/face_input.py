@@ -378,6 +378,88 @@ def make_face_input_from_image(image, face_id, detector, config, root, visible_c
     return _result(OK, None, face_id, sha, size, 1, chk["offset_frac"], chk["W"], chk["regions"], True, folder, view)
 
 
+# ---------------- 사진 확인 (업로드 자리, ADR 0017): 메모리 안에서만 ----------------
+# 올린 사진을 이 Mac 의 메모리에서만 검사한다. 파일을 쓰지 않고, 등록부도 보지 않고, 기록도 남기지 않는다.
+PHOTO_FORMATS = ("PNG", "JPEG")
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+JPEG_MAGIC = b"\xff\xd8\xff"
+# 풀어 놓을 최대 픽셀 수 (가로 x 세로). 작은 파일이 거대한 크기를 적어 메모리를 다 쓰게 하는 것(압축 폭탄)을 막는다.
+# 5천만 픽셀 = RGB 로 약 150 MB. Pillow 기본 한도(약 8900만, 그 두 배에서 오류)보다 낮게 둔다.
+MAX_PHOTO_PIXELS = 50_000_000
+# 사진 확인이 돌려줄 수 있는 거절 코드 (등록 확인 not_registered 는 여기서 절대 나오지 않는다)
+PHOTO_REASONS = (NO_FACE, MULTIPLE_FACES, NOT_FRONTAL, NOT_PROFILE, WRONG_DIRECTION)
+
+
+class PhotoFormatError(ValueError):
+    """PNG 나 JPEG 가 아니거나, 깨졌거나, 너무 큰 그림 (메시지에는 그림 내용을 절대 넣지 않는다)."""
+
+
+def photo_magic_ok(data):
+    """파일 앞부분(매직 바이트)이 PNG 나 JPEG 인지만 빠르게 본다."""
+    head = bytes(data[:8])
+    return head.startswith(PNG_MAGIC) or head.startswith(JPEG_MAGIC)
+
+
+def decode_photo_bytes(data, max_pixels=MAX_PHOTO_PIXELS):
+    """사진 바이트 -> 높이 x 너비 x 3 uint8 RGB 배열 (메모리 안에서만). 아니면 PhotoFormatError.
+
+    순서: 매직 바이트 -> 머리말만 읽어 형식(PNG/JPEG)과 크기 확인 -> 그다음에야 픽셀을 푼다.
+    휴대폰 사진의 회전 정보(EXIF orientation)가 있으면 그대로 세워 준다.
+    """
+    import io
+    import warnings
+    from PIL import ImageOps
+    if not isinstance(data, (bytes, bytearray, memoryview)) or not photo_magic_ok(data):
+        raise PhotoFormatError("not a PNG or JPEG")
+    try:
+        with warnings.catch_warnings():
+            # 압축 폭탄 경고도 오류로 본다
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(bytes(data))) as im:
+                # Image.open 은 머리말만 읽는다: 픽셀을 풀기 전에 형식과 크기를 먼저 본다
+                if im.format not in PHOTO_FORMATS:
+                    raise PhotoFormatError("not a PNG or JPEG")
+                w, h = im.size
+                if w <= 0 or h <= 0 or w * h > max_pixels:
+                    raise PhotoFormatError("image too large")
+                im = ImageOps.exif_transpose(im)
+                return np.array(im.convert("RGB"), dtype=np.uint8)
+    except PhotoFormatError:
+        raise
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise PhotoFormatError("image too large") from None
+    except (OSError, ValueError, SyntaxError, MemoryError):
+        # 깨진 파일, 잘린 파일 (원래 오류 글은 버린다)
+        raise PhotoFormatError("could not decode the image") from None
+
+
+def check_photo_bytes(data, view, detector, config):
+    """올린 사진 한 장을 장면(view) 하나로 검사한다. 메모리 안에서만 하고 아무것도 쓰지 않는다.
+
+    make_face_input 과 같은 검사에서 등록 확인만 뺀다:
+    가운데 정사각형 + 크기 맞추기 -> 검출기 (0개 no_face, 2개 이상 multiple_faces) -> 장면 검사 (check_landmarks).
+    data: PNG 또는 JPEG 파일 바이트. view: "front" | "profile". detector: 주입된 검출기. config: load_settings 결과.
+    -> "ok" | "no_face" | "multiple_faces" | "not_frontal" | "not_profile" | "wrong_direction".
+    형식이 틀리거나 너무 크거나 깨진 그림이면 PhotoFormatError, 모르는 장면이면 ValueError.
+    """
+    _check_view(view)
+    size = int(config["face_input_size"])
+    # 1. 메모리에서 풀기 (형식, 크기 검사 포함)
+    img = decode_photo_bytes(data)
+    # 2. 가운데 정사각형 + 크기 맞추기
+    sq = square_image(img, size)
+    del img
+    # 3. 얼굴 찾기
+    found = [_as_landmarks(a) for a in (detector(sq) or [])]
+    if len(found) == 0:
+        return NO_FACE
+    if len(found) > 1:
+        return MULTIPLE_FACES
+    # 4. 장면 검사 (부위 면적 검사는 하지 않는다: 시술을 고르기 전이다)
+    chk = check_landmarks(found[0], view, config)
+    return OK if chk["reason"] is None else chk["reason"]
+
+
 # ---------------- 진짜 검출기 (MediaPipe) ----------------
 def find_landmarker_model(models_root=None):
     """sim/models/mediapipe 안의 .task 파일. 없으면 FileNotFoundError."""

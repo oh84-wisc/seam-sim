@@ -264,3 +264,9 @@
 :where(*):has([data-safety-text]) {
   animation: none !important;
 }
+
+/* Upload placeholder panel (ADR 0017): a native modal dialog. The page behind it is dimmed by the
+   dialog's own backdrop (same in both themes); the panel itself uses the theme tokens. */
+.upload-panel::backdrop {
+  background: rgb(2 6 23 / 0.55);
+}

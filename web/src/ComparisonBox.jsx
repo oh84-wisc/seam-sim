@@ -3,6 +3,8 @@
 // original, blink swaps the two pictures. All visible text comes from the strings file (compare.*).
 // The label caption and the placeholder badge are NOT drawn here: the treatment view puts them
 // under this box, so they never blend, fade or swap.
+// originalLabelKey (a real face only): the original's name in the box (the slider end label and the
+// image alt texts) comes from this key instead of tab.original, which says "AI-generated face".
 import { useRef, useState } from "react";
 import CompareSlider, { LoadingCover } from "./CompareSlider.jsx";
 import { MODES, getMode, setMode } from "./comparisonMode.js";
@@ -26,7 +28,12 @@ function prefersReducedMotion() {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export default function ComparisonBox({ t, originalSrc, illustrationSrc, locked }) {
+export default function ComparisonBox({ t: baseT, originalSrc, illustrationSrc, locked, originalLabelKey }) {
+  // 실제 인물 얼굴이면 "원본(AI 생성 얼굴)" 대신 그 얼굴의 원본 라벨 키를 쓴다.
+  // 그래서 아래의 세 방식(나눠 보기 슬라이더 포함)이 모두 같은 원본 이름을 보인다.
+  const t = originalLabelKey
+    ? (key, vars) => baseT(key === "tab.original" ? originalLabelKey : key, vars)
+    : baseT;
   // 처음 값은 모듈 변수에서 가져온다: 보기나 시술이 바뀌어 새로 만들어져도 고른 방식이 남는다.
   const [mode, setModeState] = useState(getMode);
 
