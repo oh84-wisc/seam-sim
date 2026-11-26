@@ -43,7 +43,7 @@ var KEYS = [
   "summary.col.state", "summary.col.mean_seconds",
   "summary.state.pass", "summary.state.fail", "summary.state.incomplete",
   "summary.chosen_method", "summary.no_chosen_method", "summary.not_proven_treatments",
-  "summary.faces_format", "summary.pass_line_all", "summary.tuning_face",
+  "summary.faces_format", "summary.pass_line_all", "summary.pass_line_per_face", "summary.tuning_face",
   "summary.tuning_face_note", "summary.empty", "treatment.trial_badge",
   "summary.lora_comparison", "summary.not_frozen", "status.ok", "status.failed",
   "error.E_NETWORK", "error.E_BAD_REQUEST", "error.E_REVIEW_MODE_OFF"
@@ -841,7 +841,7 @@ function startSummary() {
     // Round name, the all-faces pass line and the tuning face line.
     el("summary-round").textContent = t(data.round_key || "round.final");
     var passLine = data.pass_line || {};
-    el("pass-line").textContent = t(passLine.key || "summary.pass_line_all");
+    el("pass-line").textContent = t(passLine.key || "summary.pass_line_per_face");
     el("tuning-face-line").textContent = t(data.tuning_face_key || "summary.tuning_face", { face: data.tuning_face || "-" });
     el("tuning-face-note").textContent = t(data.tuning_face_note_key || "summary.tuning_face_note");
 

@@ -255,7 +255,7 @@ Writes (review mode, when you rate): ratings in `sim/results/ratings.json` for t
 
 ## 9. Summary
 
-The summary page in `serve --review` counts final-round ratings only. It shows yes / faces tried per cell version (for example 3/3) and the tuning face. A cell is proven only when every rated face it fits is yes. It lists only cells that were frozen at least once; never-frozen and dropped cells (B2) are left out. All prompts were tuned on face-05, so its final ratings may be a little optimistic; face-02 and face-06 must still be yes where they fit.
+The summary page in `serve --review` counts final-round ratings only. It shows yes / faces tried per cell version (for example 3/3) and the tuning face. Each face passes on its own (ADR 0001, 2026-11-20): the chosen method for a visible change is the fully rated cell with the most yes faces (ties: shorter mean generation time, then cell order), and users see its yes illustrations only. A cell's verdict still says whether every face it fits is yes. It lists only cells that were frozen at least once; never-frozen and dropped cells (B2) are left out. All prompts were tuned on face-05, so its final ratings may be a little optimistic; face-02 and face-06 must still be yes where they fit.
 
 ## Rough times
 

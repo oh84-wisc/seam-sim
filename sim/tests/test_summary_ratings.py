@@ -253,8 +253,8 @@ def prow(yes, tried, seconds, name):
 
 class TestChosenMethod(unittest.TestCase):
     def test_ac_b4_rules(self):
-        # simulator v2: "예 비율이 높은 것" 단계는 없다 (통과한 셀은 모두 yes == 시도한 얼굴).
-        # 시도한 얼굴이 많은 쪽: 3/3 이 2/2 를 이긴다 (2/2 가 더 빨라도, 순서를 바꿔도)
+        # 얼굴마다 통과 (ADR-0001 2026-11-20): yes 얼굴이 많은 쪽이 이긴다.
+        # 3/3 이 2/2 를 이긴다 (2/2 가 더 빨라도, 순서를 바꿔도)
         c, d = prow(2, 2, 1.0, "2/2"), prow(3, 3, 50.0, "3/3")
         self.assertIs(summary.pick_chosen([c, d]), d)
         self.assertIs(summary.pick_chosen([d, c]), d)
@@ -268,8 +268,11 @@ class TestChosenMethod(unittest.TestCase):
         # 그래도 같으면 먼저 나온 셀
         h, i = prow(3, 3, 12.5, "first"), prow(3, 3, 12.5, "second")
         self.assertIs(summary.pick_chosen([h, i]), h)
-        # 통과한 줄이 없으면 None
-        self.assertIsNone(summary.pick_chosen([dict(prow(2, 3, 1.0, "x"), proven=False)]))
+        # 모든 얼굴이 예가 아니어도 yes 얼굴이 많으면 이긴다: 2/3 이 1/1 을 이긴다
+        j, k = prow(2, 3, 50.0, "2/3"), prow(1, 1, 1.0, "1/1")
+        self.assertIs(summary.pick_chosen([k, j]), j)
+        # yes 얼굴이 없으면 None
+        self.assertIsNone(summary.pick_chosen([prow(0, 3, 1.0, "x")]))
         self.assertIsNone(summary.pick_chosen([]))
 
     def test_end_to_end_chosen_and_not_proven(self):
@@ -278,7 +281,7 @@ class TestChosenMethod(unittest.TestCase):
         sc = Scene(3, cells)
         sc.outcomes("P-01.B2", ["yes"] * 3, gen_seconds=40.0)          # 3/3, 느림
         sc.outcomes("P-01.QWEN21", ["yes"] * 3, gen_seconds=20.0)      # 3/3, 빠름 -> 선택
-        sc.outcomes("P-01.FLUX3K", ["yes"] * 2 + ["no"], gen_seconds=1.0)   # 2/3: 통과 못 함 (가장 빨라도)
+        sc.outcomes("P-01.FLUX3K", ["yes"] * 2 + ["no"], gen_seconds=1.0)   # 2/3: yes 가 적어 선택 안 됨 (가장 빨라도)
         sc.outcomes("P-03.A", ["yes"] * 3, gen_seconds=1.0)               # 3/3 통과 -> 선택
         sc.outcomes("P-03.B2", ["yes"] * 2 + ["failed"])                  # 실패
         sc.outcomes("P-08.B2", ["yes"] * 3)                                # P-08: 평가 전 없음, 통과
@@ -297,15 +300,26 @@ class TestChosenMethod(unittest.TestCase):
         self.assertEqual(sorted(s["not_proven"]), ["contouring", "rhinoplasty"])
         self.assertEqual(summary.chosen_methods(s),
                          {"P-01": "QWEN21", "P-03": "A", "P-06": None, "P-07": None, "P-08": "B2"})
-        self.assertEqual(s["pass_line"], {"rule": "all_faces_yes", "key": "summary.pass_line_all"})
+        self.assertEqual(s["pass_line"], {"rule": "per_face_yes", "key": "summary.pass_line_per_face"})
 
-    def test_no_proven_cell_means_no_chosen_method(self):
+    def test_no_proven_cell_still_chosen_per_face(self):
+        # 얼굴마다 통과 (ADR-0001 2026-11-20): 모든 얼굴이 예인 셀이 없어도 yes 가 가장 많은 셀이 선택된다.
+        # 평가 전 얼굴이 있는 셀은 후보가 아니다.
         sc = Scene(4, [cell("P-08.B2"), cell("P-08.QWEN21")])
         sc.outcomes("P-08.B2", ["yes"] * 3 + ["no"])
         sc.outcomes("P-08.QWEN21", ["yes"] * 3 + ["unrated"])
         s = sc.summarize()
-        self.assertIsNone(s["visible_changes"]["P-08"]["chosen"])
+        ch = s["visible_changes"]["P-08"]["chosen"]
+        self.assertEqual((ch["cell"], ch["display"]), ("P-08.B2", "3/4"))
         self.assertEqual(s["visible_changes"]["P-08"]["proven_cells"], [])
+        self.assertNotIn("ultherapy_thermage", s["not_proven"])
+
+    def test_no_yes_face_means_no_chosen_method(self):
+        sc = Scene(4, [cell("P-08.B2"), cell("P-08.QWEN21")])
+        sc.outcomes("P-08.B2", ["no"] * 2 + ["not_sure", "failed"])
+        sc.outcomes("P-08.QWEN21", ["yes"] * 3 + ["unrated"])
+        s = sc.summarize()
+        self.assertIsNone(s["visible_changes"]["P-08"]["chosen"])
         self.assertIn("ultherapy_thermage", s["not_proven"])
 
     def test_output_has_no_sentences(self):

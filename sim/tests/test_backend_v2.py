@@ -572,7 +572,7 @@ class SummaryFinalOnlyTest(unittest.TestCase):
         self.assertEqual((d["round"], d["round_key"]), ("final", "round.final"))
         self.assertEqual((d["tuning_face"], d["tuning_face_key"], d["tuning_face_note_key"], d["faces_format_key"]),
                          ("face-05", "summary.tuning_face", "summary.tuning_face_note", "summary.faces_format"))
-        self.assertEqual(d["pass_line"], {"rule": "all_faces_yes", "key": "summary.pass_line_all"})
+        self.assertEqual(d["pass_line"], {"rule": "per_face_yes", "key": "summary.pass_line_per_face"})
         rows = {(r["cell"], r["version"]): r for r in d["cells"]}
         # 고정된 적 없는 셀은 빠진다 (조정 기록만 있는 P-06.FLUX2K4, P-01.FLUX2K4)
         self.assertNotIn("P-06.FLUX2K4", {c for c, _ in rows})
@@ -660,7 +660,7 @@ class StringKeysV2Test(unittest.TestCase):
                     s.close()
         for must in ("rating.hint_views", "round.tuning", "round.final", "view.front", "view.profile",
                      "tuning.title", "tuning.empty", "tuning.no_answer", "rating.answer.yes",
-                     "rating.answer.not_sure", "summary.pass_line_all", "summary.faces_format",
+                     "rating.answer.not_sure", "summary.pass_line_per_face", "summary.faces_format",
                      "summary.tuning_face", "summary.tuning_face_note", "label.overlay", "label.result",
                      "fit.reason.no_example", "fit.reason.jaw.narrow", "state.does_not_fit", "status.ok",
                      "error.E_BAD_REQUEST", "error.E_UNKNOWN_ILLUSTRATION", "error.E_FORBIDDEN_HOST"):

@@ -1,6 +1,6 @@
 """요약(summary): 셀 버전마다 최종 평가를 세고, 통과 기준(pass line)을 적용하고, 보이는 변화마다 방법 하나를 고른다.
 
-ADR-0001 (2026-11-18 수정) 과 스펙 "Summary, pass line and chosen method" 를 따른다. 요청할 때마다 기록(manifest)과
+ADR-0001 (2026-11-20 수정: 얼굴마다 통과) 과 스펙 "Summary, pass line and chosen method" 를 따른다. 요청할 때마다 기록(manifest)과
 평가 파일에서 새로 계산하고, 아무것도 저장하지 않는다.
 
 정의 (정확히):
@@ -13,15 +13,17 @@ ADR-0001 (2026-11-18 수정) 과 스펙 "Summary, pass line and chosen method" �
     failed              : 실패(failed) 기록 (어느 장면이든 드리프트, 오류, 지원 안 함). "예 아님"이다.
     missing             : 아직 최종 기록이 없다 (일괄 실행 전)
   조정(tuning) 기록과 조정 라운드 답, 다른 셀 버전의 기록, 시도한 얼굴이 아닌 얼굴의 기록은 절대 세지 않는다.
-- 통과 기준 (모든 얼굴이 예): 시도한 얼굴 >= 1 이고 yes == 시도한 얼굴. (meets_pass_line)
-- 판정(state):
+- 통과 기준 (얼굴마다, ADR-0001 2026-11-20): 그림은 그 얼굴의 최종 답이 yes 일 때만 통과한다.
+  not_sure, 실패, 평가 전은 통과가 아니다. 사용자에게는 선택된 방법의 yes 얼굴 그림만 보인다 (backend).
+- 판정(state), 셀 한 줄의 증거 표시 (선택 규칙과는 따로):
     incomplete : unrated 나 missing 이 하나라도 있다, 또는 시도한 얼굴이 0 이다
-    pass       : 그 밖에 모든 시도한 얼굴이 yes -> 통과한 셀(proven cell)
-    fail       : 그 밖에 (no, not_sure, failed 가 하나라도 있다) -> 통과 못 함
-- 선택된 방법(chosen method), 보이는 변화마다: 현재 버전 셀 중 통과한 셀에서
-  (1) 시도한 얼굴이 많은 것, (2) 같으면 평균 생성 시간이 짧은 것 (기록마다 정면 + 측면 gen_seconds 의 합을
+    pass       : 그 밖에 모든 시도한 얼굴이 yes (meets_pass_line) -> proven
+    fail       : 그 밖에 (no, not_sure, failed 가 하나라도 있다) -> 모든 얼굴이 예는 아님
+- 선택된 방법(chosen method), 보이는 변화마다: 현재 버전 셀 중 후보 (평가가 끝났고(incomplete 아님),
+  버리지 않았고, yes 얼굴이 1 개 이상) 에서
+  (1) yes 얼굴이 많은 것, (2) 같으면 평균 생성 시간이 짧은 것 (기록마다 정면 + 측면 gen_seconds 의 합을
   최종 ok 기록들로 평균, 시간이 없으면 가장 느린 것으로 본다), (3) 그래도 같으면 cells 목록에서 먼저 나온 셀.
-  통과한 셀이 없으면 선택된 방법이 없다.
+  후보가 없으면 선택된 방법이 없다. (예전 규칙 "모든 얼굴이 예인 셀만" 은 2026-11-20 에 바뀌었다.)
 - 통과하지 못한 시술(not proven): 시술의 보이는 변화 중 선택된 방법이 하나도 없는 시술.
 - skip_never_frozen: 한 번도 고정된 적 없는 셀과 버린(dropped) 셀을 요약 줄에서 뺀다 (요약 화면용).
 
@@ -46,8 +48,8 @@ F_MISSING = "missing"
 FACE_STATES = (F_YES, F_NO, F_NOT_SURE, F_UNRATED, F_FAILED, F_MISSING)
 
 # 통과 기준과 화면 문자열 키 (문장은 strings.json 에만 있다)
-PASS_RULE = "all_faces_yes"
-PASS_LINE_KEY = "summary.pass_line_all"
+PASS_RULE = "per_face_yes"
+PASS_LINE_KEY = "summary.pass_line_per_face"
 FACES_FORMAT_KEY = "summary.faces_format"
 TUNING_FACE_KEY = "summary.tuning_face"
 TUNING_FACE_NOTE_KEY = "summary.tuning_face_note"
@@ -55,7 +57,7 @@ VIEWS = manifest.VIEWS
 
 
 def meets_pass_line(yes, tried):
-    """통과 기준: 시도한 얼굴이 1 개 이상이고, 모두 yes."""
+    """셀 한 줄이 모든 얼굴에서 yes 인가 (증거 표시용 proven). 선택된 방법은 이것을 요구하지 않는다."""
     return tried >= 1 and yes == tried
 
 
@@ -175,11 +177,22 @@ def record_seconds(rec):
     return total
 
 
+def is_candidate(row):
+    """선택된 방법 후보인가: 평가가 끝났고 (incomplete 아님), 버리지 않았고, yes 얼굴이 1 개 이상."""
+    if "state" in row:
+        state = row["state"]
+    else:
+        # 숫자만 있는 줄: 평가 전/기록 없음 수가 없으면 0 으로 본다
+        state = state_of({"faces_tried": row["faces_tried"], "yes": row["yes"],
+                          "unrated": row.get("unrated", 0), "missing": row.get("missing", 0)})
+    return state != INCOMPLETE and not row.get("dropped") and row["yes"] >= 1
+
+
 def _better(a, b):
-    """선택된 방법 비교: a 가 b 보다 나으면 True. (a, b 는 통과한 셀 줄)"""
-    # (1) 시도한 얼굴이 많은 쪽 (통과한 셀은 모두 yes == tried 라서 비율은 같다)
-    if a["faces_tried"] != b["faces_tried"]:
-        return a["faces_tried"] > b["faces_tried"]
+    """선택된 방법 비교: a 가 b 보다 나으면 True. (a, b 는 후보 셀 줄)"""
+    # (1) yes 얼굴이 많은 쪽 (얼굴마다 통과: 사용자에게 보여 줄 그림이 많은 셀)
+    if a["yes"] != b["yes"]:
+        return a["yes"] > b["yes"]
     # (2) 평균 생성 시간(정면 + 측면)이 짧은 쪽 (모르면 가장 느린 것으로 본다)
     sa, sb = a["mean_gen_seconds"], b["mean_gen_seconds"]
     if sa != sb:
@@ -193,15 +206,14 @@ def _better(a, b):
 
 
 def pick_chosen(rows):
-    """통과한 셀 줄 목록에서 선택된 방법의 줄 하나를 고른다 (없으면 None).
+    """셀 줄 목록에서 선택된 방법의 줄 하나를 고른다 (없으면 None).
 
-    줄에는 "yes", "faces_tried", "mean_gen_seconds" 가 있어야 한다. proven 이 아닌 줄은 무시한다
-    ("proven" 키가 없으면 통과 기준으로 직접 본다).
+    줄에는 "yes", "faces_tried", "mean_gen_seconds" 가 있어야 한다. 후보가 아닌 줄 (is_candidate) 은 무시한다
+    ("state" 키가 없으면 줄의 숫자로 직접 판정한다).
     """
     best = None
     for r in rows:
-        ok = r["proven"] if "proven" in r else meets_pass_line(r["yes"], r["faces_tried"])
-        if not ok:
+        if not is_candidate(r):
             continue
         if best is None or _better(r, best):
             best = r
@@ -222,7 +234,7 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
     fits: {얼굴 id: {시술 id: fit_one 결과}} (None 이면 fit.fit_registry 로 계산)
     settings: 설정 dict (tuning_face 를 읽는다)
 
-    -> {"pass_line": {"rule": "all_faces_yes", "key": "summary.pass_line_all"},
+    -> {"pass_line": {"rule": "per_face_yes", "key": "summary.pass_line_per_face"},
         "faces_format_key": "summary.faces_format",
         "tuning_face": "face-05", "tuning_face_key": "summary.tuning_face",
         "tuning_face_note_key": "summary.tuning_face_note",
@@ -312,7 +324,8 @@ def summarize(*, registry_doc, visible_changes, methods, cells, records, ratings
                                              region_status)
         mine = [r for r in rows if r["visible_change"] == vc_id and r["current"]]
         proven = [r for r in mine if r["proven"]]
-        best = pick_chosen(proven)
+        # 얼굴마다 통과: 모든 얼굴이 예가 아니어도 yes 얼굴이 가장 많은 셀을 고른다
+        best = pick_chosen(mine)
         chosen = None
         if best is not None:
             chosen = {"cell": best["cell"], "version": best["version"], "method": best["method"],

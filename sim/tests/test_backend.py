@@ -396,7 +396,7 @@ class SummaryTest(unittest.TestCase):
     def test_ac_b3_rows_match_pass_line_table(self):
         rows = {r["cell"]: r for r in self.summary["cells"]}
         # 통과 기준: 시도한 모든 얼굴이 최종 라운드에서 yes (simulator v2, 80% 기준을 바꿈)
-        self.assertEqual(self.summary["pass_line"], {"rule": "all_faces_yes", "key": "summary.pass_line_all"})
+        self.assertEqual(self.summary["pass_line"], {"rule": "per_face_yes", "key": "summary.pass_line_per_face"})
         self.assertEqual(set(rows), set(B3_EXPECT))
         for cell_id, (tried, yes, state) in B3_EXPECT.items():
             r = rows[cell_id]
@@ -421,12 +421,14 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(chosen, {"P-03": "A",        # 3/3 동률 -> 더 빠른 쪽
                                   "P-06": "FLUX3K",   # 2/2 동률 -> 더 빠른 쪽
                                   "P-07": "A",        # 2/2
-                                  "P-01": None,       # 통과한 셀 없음 (조정 yes 는 세지 않는다)
+                                  # 얼굴마다 통과 (ADR-0001 2026-11-20): 2/3 인 FLUX3K 가 선택된다.
+                                  # QWEN21 은 평가 전 얼굴이 있어 후보가 아니다 (조정 yes 는 세지 않는다)
+                                  "P-01": "FLUX3K",
                                   "P-08": None})      # 셀 없음
         c = self.summary["visible_changes"]["P-03"]["chosen"]
         self.assertEqual((c["yes"], c["faces_tried"], c["display"], c["method_name_key"]),
                          (3, 3, "3/3", "method.A.name"))
-        self.assertEqual(sorted(self.summary["not_proven"]), ["double_eyelid", "ultherapy_thermage"])
+        self.assertEqual(sorted(self.summary["not_proven"]), ["ultherapy_thermage"])
 
 
 # ---------------- AC-B5 / AC-B6 ----------------
@@ -729,7 +731,7 @@ class StringKeysTest(unittest.TestCase):
                      "error.E_UNKNOWN_ILLUSTRATION", "error.E_BAD_REQUEST", "rating.question", "rating.hint_views",
                      "label.result", "label.overlay", "view.front", "view.profile", "round.final", "round.tuning",
                      "tuning.title", "tuning.no_answer", "rating.answer.yes",
-                     "summary.pass_line_all", "summary.faces_format", "summary.tuning_face"):
+                     "summary.pass_line_per_face", "summary.faces_format", "summary.tuning_face"):
             self.assertIn(must, keys)
         for k in sorted(keys):
             for lang in ("ko", "en"):

@@ -151,7 +151,7 @@ class TestAcB3Table(unittest.TestCase):
         self.assertTrue(row_of(s, "P-08.QWEN21")["trial"])
         self.assertFalse(row_of(s, "P-01.QWEN21")["trial"])
         self.assertTrue(s["visible_changes"]["P-08"]["trial"])
-        self.assertEqual(s["pass_line"], {"rule": "all_faces_yes", "key": "summary.pass_line_all"})
+        self.assertEqual(s["pass_line"], {"rule": "per_face_yes", "key": "summary.pass_line_per_face"})
         self.assertEqual(s["faces_format_key"], "summary.faces_format")
         strings = config.load_strings()
         for lang in ("ko", "en"):
@@ -213,9 +213,20 @@ class TestAcB5Chosen(unittest.TestCase):
         w.outcomes("P-01.QWEN21", ["yes"] * 3)
         self.assertEqual(w.summarize()["visible_changes"]["P-01"]["chosen"]["cell"], "P-01.FLUX3K")
 
-    def test_no_proven_cell_no_chosen(self):
+    def test_most_yes_faces_chosen_without_proven_cell(self):
+        # 얼굴마다 통과 (ADR-0001 2026-11-20): 2/3 인 FLUX3K 가 선택된다. 평가 전이 있는 QWEN21 은 후보가 아니다.
         w = World([cell("P-01.FLUX3K"), cell("P-01.QWEN21")])
         w.outcomes("P-01.FLUX3K", ["yes", "yes", "not_sure"])
+        w.outcomes("P-01.QWEN21", ["yes", "yes", "unrated"])
+        s = w.summarize()
+        ch = s["visible_changes"]["P-01"]["chosen"]
+        self.assertEqual((ch["cell"], ch["display"]), ("P-01.FLUX3K", "2/3"))
+        self.assertEqual(row_of(s, "P-01.FLUX3K")["state"], summary.FAIL)   # 모든 얼굴이 예는 아님
+        self.assertNotIn("double_eyelid", s["not_proven"])
+
+    def test_no_yes_face_no_chosen(self):
+        w = World([cell("P-01.FLUX3K"), cell("P-01.QWEN21")])
+        w.outcomes("P-01.FLUX3K", ["no", "not_sure", "no"])
         w.outcomes("P-01.QWEN21", ["yes", "yes", "unrated"])
         s = w.summarize()
         self.assertIsNone(s["visible_changes"]["P-01"]["chosen"])
