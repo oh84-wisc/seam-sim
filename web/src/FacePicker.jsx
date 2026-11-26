@@ -10,6 +10,12 @@
 // Upload placeholder (ADR 0017): with showUpload, one more card comes LAST, after every item
 // from the backend: "upload.card" with the "upload.badge" safety badge. It opens the upload panel
 // (onOpenUpload). The tab hides it on the safety path. It has no motion classes, like the real card.
+// extra (optional): one element the tab puts beside the heading, above the card list (the face
+// builder's open button). It is never a card, so the upload card stays the last card.
+// Named item (any non-real item that carries its own name_key, e.g. the face made in the face
+// builder, ADR 0015/0016): drawn like a sample card (thumbnail with its baked label strip, the
+// "AI-generated face" line), but its alt text and name come from name_key, with no number.
+// The card is chosen from the item's data only (name_key), so this file has no special case by id.
 
 // 모든 카드가 같이 쓰는 모양 (테두리, 배경, 잠김 표시).
 const CARD_BASE =
@@ -27,19 +33,28 @@ function pickedClass(picked) {
   return picked ? "border-accent ring-2 ring-accent/30" : "border-transparent hover:border-line-strong";
 }
 
-export default function FacePicker({ t, faces, selectedId, locked, onPick, showUpload, onOpenUpload, uploadCardRef }) {
+export default function FacePicker({ t, faces, selectedId, locked, onPick, showUpload, onOpenUpload, uploadCardRef, extra }) {
   return (
     <section className="mb-4">
-      <h2 className="mb-3 font-semibold tracking-tight">
-        {t("tab.face_picker")}{" "}
-        <span className="text-sm font-normal text-muted">{t("tab.face_count", { count: faces.length })}</span>
-      </h2>
+      {/* 제목 줄. extra 는 부모가 넘긴 버튼 자리 (제목 옆, 카드 목록 위): 카드 순서에 끼지 않는다. */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold tracking-tight">
+          {t("tab.face_picker")}{" "}
+          <span className="text-sm font-normal text-muted">{t("tab.face_count", { count: faces.length })}</span>
+        </h2>
+        {extra || null}
+      </div>
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
         {/* 백엔드가 준 순서 그대로 그린다 (샘플 -> 실제 인물 -> 만든 얼굴). 순서를 바꾸지 않는다. */}
         {faces.map((face, index) => {
           const picked = face.face_id === selectedId;
           if (face.kind === "real") {
             return <RealFaceCard key={face.face_id} t={t} face={face} picked={picked} locked={locked} onPick={onPick} />;
+          }
+          if (face.name_key) {
+            return (
+              <NamedFaceCard key={face.face_id} t={t} face={face} index={index} picked={picked} locked={locked} onPick={onPick} />
+            );
           }
           return (
             <button
@@ -93,6 +108,28 @@ function RealFaceCard({ t, face, picked, locked, onPick }) {
         {t(face.badge_key)}
       </span>
     </div>
+  );
+}
+
+// 이름이 있는 AI 얼굴 카드 (예: 얼굴 만들기로 만든 얼굴 "내가 만든 얼굴").
+// 샘플 카드와 모양이 같고 (라벨 띠가 구워진 썸네일, "AI로 생성한 얼굴" 줄), 이름과 대체 글은 name_key 에서 온다.
+// 번호는 쓰지 않는다 (하나뿐인 얼굴이라). 어떤 카드로 그릴지는 항목의 데이터(name_key)로만 정한다.
+function NamedFaceCard({ t, face, index, picked, locked, onPick }) {
+  const name = t(face.name_key);
+  return (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={() => onPick(face.face_id)}
+      aria-pressed={picked}
+      data-face-kind={face.kind || "named"}
+      style={{ "--stagger-i": index }}
+      className={CARD_BASE + CARD_MOTION + pickedClass(picked)}
+    >
+      <img src={face.thumb} alt={name} className="w-full rounded-lg" draggable="false" />
+      <span className="mt-1 block break-keep font-medium text-fg">{name}</span>
+      <span className="block text-muted">{t("tab.face_thumb_label")}</span>
+    </button>
   );
 }
 

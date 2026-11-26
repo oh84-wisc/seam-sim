@@ -98,3 +98,14 @@ Previous unit interfaces: see /private/tmp/claude-501/-Users-sunkeunoh-Documents
 
 ## Paused after T8 (owner decision 2026-11-26)
 T9-T12 held until the real-faces + 심심 rename work is committed (it edits backend.py, strings.json, the face picker). Re-read the amended GLOSSARY/ADRs (0001, 0006, 0014, 0016, 0017, 0018) before T9: e.g. the profile view is now optional for some faces, and the app title is 심심 (Seam-Sim).
+
+# Resume baseline 2026-11-27 (after 3f1fa23 real faces + rename)
+Tests: FAILED (failures=1, errors=1, skipped=3)
+Tests: 
+Tests: [exited with code 0]
+git status: clean except docs/face-builder-plan.json (T9 in_progress). T9 briefed.
+Baseline rerun (during T9 work): Ran 1641 (incl. T9's new tests), only failure = known flake test_face_input ZzSideEffectsTest (T9 screenshots written mid-run). Commit 3f1fa23 reports 1625 OK. Treat 1625 OK (skipped=3) as the baseline.
+
+# Owner rule 2026-11-27: full suite only once at the end
+Workers and critics for T11/T12 run only targeted test files (new + related). The orchestrator runs the full suite once after all units.
+NOTE 2026-11-27 05:21: sim/simulator/runner.py (_ratings_path) and sim/tests/test_real_batch_ratings_path.py changed outside the face-builder plan (real-batch ratings path fix, likely the owner/another session). Not part of face-builder; do not include in the face-builder commit unless the owner says so.

@@ -270,3 +270,8 @@
 .upload-panel::backdrop {
   background: rgb(2 6 23 / 0.55);
 }
+
+/* Face builder start pop-up: the same dimmed backdrop as the upload panel (both themes). */
+.builder-popup::backdrop {
+  background: rgb(2 6 23 / 0.55);
+}

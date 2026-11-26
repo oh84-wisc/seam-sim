@@ -694,8 +694,21 @@
         "docs/adr/0016-face-builder-gpt-image-code-prompts-agent-judge.md",
         "docs/adr/0012-hand-written-agent-turn.md"
       ],
-      "status": "pending",
-      "hold_note": "Held 2026-11-26 by the owner: wait until the real-faces and 심심 rename work (docs/real-faces-and-rename-spec.md, ADR 0017/0018) is committed, since it edits backend.py, strings.json and the face picker. On resume, re-read GLOSSARY.md and ADRs 0001/0006/0014/0016/0017/0018 (amended 2026-11-26) before briefing T9."
+      "status": "pass",
+      "critic": "Static test (16, mutation-checked), web build, full suite 1641 OK; live with fakes: pop-up once (Escape, logout reset, storage throwing), warning note, fit preview (aquiline -> rhinoplasty does_not_fit), build/progress/3 labelled candidates at opacity 1, cancel, replace confirm sends nothing, safety path 403 stops polling and hides builder/button/upload card; error paths render strings; ADR 0017 upload card stays last.",
+      "nits": [
+        "FIXED (live-checked 4 req/3s; node delays [0,1000,1000,1000]): E_BUILD_RUNNING path started poll with 0 ms for every tick (status request storm)",
+        "FIXED (live-checked 4 req/3s; node delays [0,1000,1000,1000]): stale 'already building' error line after build ends",
+        "FIXED (live-checked 4 req/3s; node delays [0,1000,1000,1000]): next_start dropped on a 429 build start",
+        "toLocaleString('ko-KR') hard-coded locale for next_start",
+        "choose() uses render-time picks; very fast double clicks can lose one",
+        "focus falls to body after a pick",
+        "T10: App-cached face list may keep the built-face card after a chat safety switch until reload",
+        "pop-up seen flag survives a silent session expiry without a 401",
+        "pop-up/replace screenshots in one theme only (AC-22 needs dark)",
+        "pop-up not shown when the tab opens from a chat offer (flag not marked) - owner to confirm",
+        "FIXED after T12: pop-up seen flag now also cleared on successful login/sign-up (enterApp, onSignedUp); reload with a live session keeps it (initialAccount path)"
+      ]
     },
     {
       "id": "T10",
@@ -766,8 +779,21 @@
         "docs/adr/0014-comparison-modes-replace-region-outline.md",
         "docs/adr/0001-one-question-yes-no-rating.md"
       ],
-      "status": "pending",
-      "hold_note": "Held 2026-11-26 by the owner: wait until the real-faces and 심심 rename work (docs/real-faces-and-rename-spec.md, ADR 0017/0018) is committed, since it edits backend.py, strings.json and the face picker. On resume, re-read GLOSSARY.md and ADRs 0001/0006/0014/0016/0017/0018 (amended 2026-11-26) before briefing T9."
+      "status": "pass",
+      "critic": "2nd pass (1st FAILED: cached built card flashed ~140 ms on safety path; 3 state shots missing dark/375). Fixed: kind items hidden until start-up check confirms safety_path false (MutationObserver saw 0 built/real cards on chat->safety->tab, also with 500/network error/delayed check); 7 mutations caught; badge opacity 1 / animation none in split, overlay, blink; making bump + 3 s poll stops on leave/face change/builder/delete/403/5 errors; delete confirm + 404s after; normal path still shows real + built cards; full suite 1667 OK.",
+      "nits": [
+        "Builder opened while a face's treatment list loads leaves faceStatus 'loading' after close; clicking the face recovers",
+        "Real/built cards appear ~150 ms after sample cards on each tab open; a failed start-up check hides them until the tab is reopened (no retry) - note for the presentation",
+        "Chat offer on a front-only real face may show the profile button briefly before the check confirms (code read)",
+        "startMakingPoll: a thrown onPoll is retried without counting to the error cap (unreachable today)",
+        "No T10_picker_375_light.png",
+        "Start pop-up did not show on a critic's first tab open after API sign-up + reload (T9 behaviour, uninvestigated) - check in T12",
+        "faceInUse not set when the tab opens from a chat offer",
+        "Chat offer verified only with page stubs (fake chat makes no offer without sample illustrations)",
+        "Delete waits for the running illustration job (backend before_change); minutes with the real worker",
+        "paused_key line never shown live",
+        "FIXED after T12: stale 'deleted' note cleared in openBuilder/builderPickedFace (static test; not re-walked live)"
+      ]
     },
     {
       "id": "T11",
@@ -822,8 +848,20 @@
         "docs/adr/0016-face-builder-gpt-image-code-prompts-agent-judge.md"
       ],
       "parallelWith": [],
-      "status": "pending",
-      "hold_note": "Held 2026-11-26 by the owner: wait until the real-faces and 심심 rename work (docs/real-faces-and-rename-spec.md, ADR 0017/0018) is committed, since it edits backend.py, strings.json and the face picker. On resume, re-read GLOSSARY.md and ADRs 0001/0006/0014/0016/0017/0018 (amended 2026-11-26) before briefing T9."
+      "status": "pass",
+      "critic": "Blind until marked (judge null on all unmarked; shown only for marked item); illustrations shuffled with saved seed, no method/treatment/check result; agreement hand-recomputed from raw files (traits 38/32, illus 3/2/2 not sure) matches report.json/md; report command keeps value without marks; review off -> 404 on all 7 routes; traversal/bad input 404/400 never 500 (except hand-edited marks); browser mark+rate in light/dark, 375 no h-scroll; targeted tests (523) OK.",
+      "nits": [
+        "Illustration agreement = owner's yes-share on passed illustrations only (judge always yes): measures false passes, not false fails - owner should know before presenting the number",
+        "Hand-edited marks.json with a bad entry -> bare 500 on GET, or 404 on POST after writing; load_marks should validate entries",
+        "Malformed top-level marks.json -> 500 on GET but 400 on POST (catch EvalError first)",
+        "Illustration id is sha256(run/folder/treatment)[:12] - rebuildable, reveals only the build folder",
+        "marking.js:547 hard-coded English fallback 'Could not load strings'",
+        "saveTraits null guard (state.traits.items) - console error once, unreachable in UI",
+        "marking.html links viewer.css?v=4, other pages ?v=3",
+        "No link to marking page from review/tuning/summary pages (forbidden files this unit); open /review/marking.html directly",
+        "No 375 px shots and no light unrated-illustration shot",
+        "not_in_frame in both views counts as judge 'not visible' - owner to confirm"
+      ]
     },
     {
       "id": "T12",
@@ -871,8 +909,16 @@
         "docs/adr/0016-face-builder-gpt-image-code-prompts-agent-judge.md"
       ],
       "parallelWith": [],
-      "status": "pending",
-      "hold_note": "Held 2026-11-26 by the owner: wait until the real-faces and 심심 rename work (docs/real-faces-and-rename-spec.md, ADR 0017/0018) is committed, since it edits backend.py, strings.json and the face picker. On resume, re-read GLOSSARY.md and ADRs 0001/0006/0014/0016/0017/0018 (amended 2026-11-26) before briefing T9."
+      "status": "pass",
+      "critic": "Report has all 60 stories + 24 ACs (script-checked, none missing/duplicated), 14 claims spot-checked against tests; 67 screenshots all listed and present, every story-60 state in light/dark/375, git-ignored; no live call (no image usage log, SPEND.md unchanged, configs DRAFT); no existing test edited; no tracked images/logs/DB/.env; mermaid present.",
+      "nits": [
+        "Report walk step references loose for stories 4, 7-10, 17",
+        "test_builder_eval credited with the T8 critic's 25-case script (file has ~8 refusal cases)",
+        "Story 36 'keep chatting' rests on one distress message",
+        "T12 375 shots are 450x974 (375 at 1.2x)",
+        "gpt-image-1.5 retirement note not carried over (not tagged UNVERIFIED in spec)"
+      ]
     }
-  ]
+  ],
+  "completed": "2026-11-27"
 }

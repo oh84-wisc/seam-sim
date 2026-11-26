@@ -6,6 +6,11 @@
 //   SimulatorTab gets initialSelection ({ faceId, treatment } or null) and initialFaces.
 //   AccountPage gets account and onLogout().
 // Any 401 from any call (the session is gone) returns to the login page.
+// Face in use (face builder T10, user story 46): the simulator tab reports the face the user last
+// picked (onFaceChosen). A chat illustration offer then opens the offered treatment on THAT face
+// (a built face or a sample face) when it is still in the cached face list, with its state if it
+// is not ready; otherwise on the face the chat offered. A real face (ADR 0017) is never used here:
+// the offer then opens on the chat's face as before.
 // All data loads happen in click / submit handlers (no effect hooks).
 import { useState } from "react";
 import TabBar from "./TabBar.jsx";
@@ -16,8 +21,10 @@ import LoginPage, { secondaryButton } from "./LoginPage.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import Logo from "./Logo.jsx";
 import SignupPage from "./SignupPage.jsx";
-import { loadFaces, logout, setUnauthorizedHandler } from "./api.js";
+import { loadFaces, logout, setUnauthorizedHandler, stopMakingPoll } from "./api.js";
 import { stopBlink } from "./blinkTimer.js";
+import { stopBuildPoll } from "./buildPoll.js";
+import { clearPopupSeen } from "./BuilderPopup.jsx";
 import { text } from "./strings.js";
 
 export default function App({ initialStrings, initialAccount, initialFaces, onReload }) {
@@ -32,6 +39,8 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
   const [simSelection, setSimSelection] = useState(null);
   // Changes every time the chat opens an illustration, so the simulator tab starts fresh with it.
   const [simKey, setSimKey] = useState(0);
+  // 시뮬레이터에서 마지막으로 고른 얼굴 id (채팅의 그림 제안이 이 얼굴로 열린다). 없으면 null.
+  const [faceInUse, setFaceInUse] = useState(null);
   // A string key shown on the login page (e.g. after the session ended).
   const [loginNotice, setLoginNotice] = useState(null);
   // The tab whose body should fade in right now ("simulator" or "account"), or null.
@@ -41,9 +50,13 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
 
   // Session gone (any 401): forget the account and show the login page.
   function onUnauthorized() {
+    // 다음 로그인에서 얼굴 만들기 팝업이 다시 보이게 한다.
+    clearPopupSeen();
+    stopMakingPoll();
     setAccount(null);
     setFaces(null);
     setSimSelection(null);
+    setFaceInUse(null);
     setStage("login");
     setLoginNotice("error.E_LOGIN_REQUIRED");
   }
@@ -67,6 +80,9 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
   // Open the tabs for a signed-in account: load the face list first (it needs the session),
   // then show the chat tab.
   async function enterApp(signedIn) {
+    // 로그인 / 가입이 끝났다: 이 계정의 첫 시뮬레이터 탭에서 얼굴 만들기 팝업이 다시 보이게 한다
+    // (다른 계정이 남긴 "봤음" 표시를 지운다).
+    clearPopupSeen();
     let list = null;
     try {
       list = await loadFaces();
@@ -76,6 +92,7 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
     setAccount(signedIn);
     setFaces(list);
     setSimSelection(null);
+    setFaceInUse(null);
     setLoginNotice(null);
     setTab("chat");
     setStage("app");
@@ -83,6 +100,8 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
 
   // Signup done (the server signed the user in). The signup page stays open for the profile step.
   function onSignedUp(signedIn) {
+    // 새 계정: 예전 계정의 팝업 "봤음" 표시를 지운다.
+    clearPopupSeen();
     setAccount(signedIn);
     setLoginNotice(null);
   }
@@ -93,6 +112,10 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
     if (tab === "simulator") {
       // 시뮬레이터 탭을 떠난다: 번갈아 보기 타이머를 멈춘다.
       stopBlink();
+      // 얼굴 만들기 상태 타이머도 멈춘다 (탭의 leaveTab 도 멈추지만 여기서 먼저).
+      stopBuildPoll();
+      // 만드는 중인 예시 그림을 다시 묻는 타이머도 멈춘다.
+      stopMakingPoll();
     }
     if (id === "simulator") {
       setSimSelection(null);
@@ -118,18 +141,34 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
   function onOpenIllustration(faceId, treatment) {
     // 시뮬레이터 탭이 새로 만들어진다: 이전 번갈아 보기 타이머를 멈춘다.
     stopBlink();
-    setSimSelection({ faceId, treatment });
+    stopMakingPoll();
+    // 지금 쓰는 얼굴(만든 얼굴 또는 샘플 얼굴)이 목록에 아직 있으면 그 얼굴로 연다.
+    setSimSelection({ faceId: faceForOffer(faceId), treatment });
     setSimKey(simKey + 1);
     setFadingTab("simulator");
     setTab("simulator");
   }
 
+  // 그림 제안을 열 얼굴: 지금 쓰는 얼굴이 기억한 목록에 있고 실제 인물 얼굴이 아니면 그 얼굴, 아니면 제안의 얼굴.
+  function faceForOffer(offeredId) {
+    const list = faces && Array.isArray(faces.faces) ? faces.faces : [];
+    const item = faceInUse ? list.find((x) => x.face_id === faceInUse) : null;
+    if (item && item.kind !== "real") {
+      return item.face_id;
+    }
+    return offeredId;
+  }
+
   // Logout click: end the session on the server, then show the login page.
   async function onLogout() {
     await logout();
+    // 로그아웃: 다음 로그인에서 얼굴 만들기 팝업이 다시 보이게 한다.
+    clearPopupSeen();
+    stopMakingPoll();
     setAccount(null);
     setFaces(null);
     setSimSelection(null);
+    setFaceInUse(null);
     setLoginNotice(null);
     setStage("login");
   }
@@ -171,7 +210,15 @@ export default function App({ initialStrings, initialAccount, initialFaces, onRe
             contains one (it appears at full strength even if it shows up during the fade). */}
         {tab === "simulator" && (
           <div className={fadeClass("simulator")} onAnimationStart={(e) => onFadeStart(e, "simulator")}>
-            <SimulatorTab key={simKey} strings={strings} t={t} initialFaces={faces} initialSelection={simSelection} />
+            <SimulatorTab
+              key={simKey}
+              strings={strings}
+              t={t}
+              initialFaces={faces}
+              initialSelection={simSelection}
+              onFacesLoaded={setFaces}
+              onFaceChosen={setFaceInUse}
+            />
           </div>
         )}
         {tab === "account" && (

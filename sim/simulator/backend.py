@@ -24,6 +24,7 @@
   GET  /api/review/tuning                           조정 결과 (셀마다 가장 최근 조정 기록)
   GET  /api/review/summary                          요약 (최종 라운드만)
   GET  /api/review/images/<id>/<view>/<kind>        kind = original | illustration | outline
+  GET/POST /api/review/marking/...                  얼굴 만들기 평가의 주인 표시 (marking_routes.py, 검토 모드만)
   GET  /api/sim/faces, /api/sim/faces/<face>/thumb, /api/sim/faces/<face>
   GET  /api/sim/faces/<face>/treatments/<t>, /api/sim/faces/<face>/treatments/<t>/<view>/<kind>
                                                     kind = original | illustration (outline 은 404, ADR 0014)
@@ -105,7 +106,7 @@ from agent import accounts as agent_accounts
 from agent import paths as agent_paths
 from agent import sessions as agent_sessions
 from builder import store as builder_store
-from simulator import agent_routes, builder_routes
+from simulator import agent_routes, builder_routes, marking_routes
 from simulator import cells as cells_mod
 from simulator import config, face_input, fit, labels, manifest, paths, placeholders, ratings, registry, summary
 
@@ -1213,6 +1214,8 @@ def create_app(data_root=None, review_mode=False, *, config_dir=None, cells_path
             raise ApiError(503, PHOTO_UNAVAILABLE_KEY)   # not_registered 같은 코드는 절대 밖으로 내보내지 않는다
         return {"ok": False, "reason_key": PHOTO_RETAKE_PREFIX + code, "minutes": config.real_run_minutes(settings)}
 
+    # ---------- 주인 표시 페이지 경로 (/api/review/marking/*, 검토 모드만. 꺼져 있으면 404) ----------
+    marking_routes.register(app, ctx)
     # ---------- 채팅 에이전트 경로 (가입, 로그인 ...) ----------
     agent_routes.register(app, ctx)
     # ---------- 얼굴 만들기 경로 (/api/builder/*) ----------

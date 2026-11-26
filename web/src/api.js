@@ -223,3 +223,71 @@ export async function photoCheck(view, blob) {
     support_key: null,
   };
 }
+
+// --- Making-state refresh timer (face builder T10) ---------------------------------------------
+// While a built face's treatment is being made (state "making"), the simulator tab asks for that
+// face's treatment list again every few seconds, so each treatment's state (making -> ready, or
+// unavailable) shows without a reload. Plain module timer with setTimeout, no React hook: the
+// same pattern as buildPoll.js, but its own slot, so it never stops the builder's build-status poll.
+// stopMakingPoll() is called when the face changes, the builder opens, the built face is deleted,
+// the safety path switches on, the simulator tab is left (leaveTab, App's openTab) and on logout;
+// it also stops by itself once its element (the simulator tab) is gone from the page.
+
+// 지금 기다리는 타이머 번호 (0 = 없음).
+let makingTimeoutId = 0;
+// 돌기 번호: 멈추거나 새로 시작할 때마다 1 씩 늘린다. 늦게 온 답이 멈춘 타이머를 다시 켜지 못하게 한다.
+let makingRunId = 0;
+
+// 만드는 중인 시술을 다시 묻는 간격 (3초). 예시 그림 하나는 몇 분 걸리므로 이 정도면 충분하다.
+export const MAKING_POLL_MS = 3000;
+
+// 타이머를 시작한다. element 는 시뮬레이터 탭 요소, onPoll 은 목록을 한 번 다시 묻는 함수다.
+// onPoll 이 false 를 돌려주면 (만드는 중인 것이 없음, 안전 경로, 다른 얼굴 등) 멈춘다.
+// 이미 돌던 타이머는 먼저 멈춘다. 다음 물음은 앞의 답이 온 뒤에만 잡는다 (요청이 쌓이지 않게).
+export function startMakingPoll(element, onPoll, ms = MAKING_POLL_MS) {
+  stopMakingPoll();
+  if (!element) {
+    return;
+  }
+  const myRun = makingRunId;
+  const wait = Math.max(ms, 250);
+
+  async function tick() {
+    makingTimeoutId = 0;
+    if (myRun !== makingRunId) return;
+    // 스스로 멈추기: 탭이 사라졌으면 (다른 탭, 로그아웃 등) 묻지 않고 끝낸다.
+    if (!element.isConnected) {
+      stopMakingPoll();
+      return;
+    }
+    let again = true;
+    try {
+      again = (await onPoll()) !== false;
+    } catch {
+      again = true; // 한 번 실패해도 다음 번에 다시 묻는다
+    }
+    // 답을 기다리는 동안 멈췄으면 다시 켜지 않는다.
+    if (myRun !== makingRunId) return;
+    if (!again) {
+      stopMakingPoll();
+      return;
+    }
+    makingTimeoutId = window.setTimeout(tick, wait);
+  }
+
+  makingTimeoutId = window.setTimeout(tick, wait);
+}
+
+// 타이머를 멈춘다. 아무것도 돌지 않을 때 불러도 괜찮다.
+export function stopMakingPoll() {
+  makingRunId++;
+  if (makingTimeoutId) {
+    window.clearTimeout(makingTimeoutId);
+    makingTimeoutId = 0;
+  }
+}
+
+// 지금 타이머가 기다리는 중인지 (화면 검사용).
+export function isMakingPolling() {
+  return makingTimeoutId !== 0;
+}

@@ -11,6 +11,11 @@
 // (detail.label_keys.original, e.g. label.real_original): it is shown as its own marked line above
 // the caption, and the box uses it instead of tab.original, so no text says a real photo is
 // AI-generated. The label.result caption is the same for every face.
+// Built face (ADR 0015): a ready illustration (detail.state "ready") also shows the auto-checked
+// badge (detail.badge_key, label.auto_checked) next to the label caption: a safety text, marked,
+// full strength, no motion, outside the box, so it stays the same in every comparison mode.
+// A treatment that is still being made has no pictures yet: WaitingView (below) shows the waiting
+// state with a rough time instead of the box.
 // When a treatment opens (picked in the list or from the chat's offer), the page scrolls down until
 // the bottom of this section (box, caption and region line) meets the bottom of the window, so the
 // whole face (and the slider hint) can be seen.
@@ -19,12 +24,25 @@ import ComparisonBox from "./ComparisonBox.jsx";
 import ViewSwitcher from "./ViewSwitcher.jsx";
 import { lines } from "./strings.js";
 
+// 자동 확인 배지 키 (만든 얼굴의 준비된 예시 그림). 백엔드가 badge_key 로 같은 키를 보낸다.
+const AUTO_CHECKED_KEY = "label.auto_checked";
+// 배지 모양: 안전 문구라서 색은 테마마다 고정, 움직임/흐림 클래스는 절대 붙이지 않는다.
+const BADGE_CLASS = "mt-1 inline-block rounded bg-safety-strong px-1.5 py-0.5 text-xs font-semibold text-on-safety-strong";
+
+// 준비된 만든 얼굴 예시 그림이면 자동 확인 배지 키, 아니면 null (샘플 얼굴 화면은 예전과 같다).
+function autoCheckedKey(detail) {
+  if (detail.state !== "ready" || detail.placeholder) return null;
+  return detail.badge_key || AUTO_CHECKED_KEY;
+}
+
 export default function TreatmentView({ strings, t, detail, view, views, onView }) {
   const resultLines = lines(strings, detail.label_keys.illustration);
   // 사용자가 고른 보기(정면/측면)의 그림 링크. 얼굴을 처음 열면 정면이다.
   const links = detail.views[view] || detail.views.front;
   // Badge key from the backend (label.placeholder) when this is a placeholder illustration.
   const badgeKey = detail.placeholder ? detail.badge_key || "label.placeholder" : null;
+  // 만든 얼굴의 준비된 그림: "자동 확인만 거친 예시 그림" 배지 (세 비교 방식 모두에서 상자 밖에 그대로).
+  const autoBadgeKey = autoCheckedKey(detail);
   // 실제 인물 얼굴이면 원본 라벨 키 (원본(실제 사진)). 샘플 얼굴은 null 이라 화면이 예전과 같다.
   const originalKey =
     detail.kind === "real" && detail.label_keys && detail.label_keys.original ? detail.label_keys.original : null;
@@ -97,14 +115,45 @@ export default function TreatmentView({ strings, t, detail, view, views, onView 
               <span
                 data-badge="placeholder"
                 data-safety-text
-                className="mt-1 inline-block rounded bg-safety-strong px-1.5 py-0.5 text-xs font-semibold text-on-safety-strong"
+                className={BADGE_CLASS}
               >
                 {t(badgeKey)}
+              </span>
+            ) : null}
+            {autoBadgeKey ? (
+              <span data-badge="auto-checked" data-safety-text className={BADGE_CLASS}>
+                {t(autoBadgeKey)}
               </span>
             ) : null}
           </figcaption>
         </figure>
         {/* 부위 한 줄: "이 시술에 대해 사람들이 흔히 문의하는 부위: <부위>" */}
+        <p className="mt-2 text-sm text-muted">
+          {t(detail.region_note_key)}: {t(detail.region_key)}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+// 만드는 중인 시술 (만든 얼굴): 그림 대신 기다림 화면. 제목, 설명, "만들고 있어요 / 보통 5분쯤" 과
+// (줄이 멈췄으면) 그 이유, 부위 한 줄. 탭이 몇 초마다 다시 물어서 준비되면 TreatmentView 로 바뀐다.
+// 움직이는 표시는 motion-safe 일 때만 (움직임 줄이기면 그냥 멈춘 점).
+export function WaitingView({ t, detail }) {
+  return (
+    <section className="mb-4" data-waiting={detail.treatment}>
+      <h2 className="font-semibold tracking-tight">{t(detail.change_key)}</h2>
+      <p className="mb-3 text-sm text-muted">{t(detail.desc_key)}</p>
+      <div className="max-w-xl">
+        <div className="flex min-h-40 items-center gap-3 rounded-xl border border-dashed border-line-strong bg-raised p-4" role="status">
+          <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-accent motion-safe:animate-pulse" />
+          <div className="text-sm">
+            <p className="font-medium text-fg">{t(detail.wait_key || "builder.wait.making")}</p>
+            <p className="mt-1 text-muted">{t(detail.rough_time_key || "builder.wait.rough_time")}</p>
+            {detail.paused_key ? <p className="mt-1 text-muted">{t(detail.paused_key)}</p> : null}
+          </div>
+        </div>
+        {/* 부위 한 줄: "이 시술에 대해 사람들이 흔히 문의하는 부위: <부위>" (샘플 얼굴과 같은 말) */}
         <p className="mt-2 text-sm text-muted">
           {t(detail.region_note_key)}: {t(detail.region_key)}
         </p>

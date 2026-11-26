@@ -49,14 +49,33 @@ build.json 모양:
     first_try = 시도 1 이 통과, after_retry = ready (다시 한 번 포함).
 
 계정 id 는 가상 ("eval-<run id>-<NN>")이고 파일 이름에는 계정 키(해시)만 남는다. 키 값은 어디에도 쓰지 않는다.
+
+== 주인 표시와 판정-주인 일치 (T11, 이야기 56-58) ==
+표시 페이지(sim/viewer/marking.html, 경로는 simulator/marking_routes.py, 검토 모드만)가 주인의 답을
+  eval/<run id>/marking/marks.json 에 쓴다 (실행 폴더 안이라 git 이 무시한다). 모양:
+  {"format_version": 1, "shuffle_seed": int | null (예시 그림 목록을 섞는 시드, 처음 목록을 열 때 적는다),
+   "traits": {"<후보 id>": {"marks": {특징: "yes"|"no"}, "changed_at", "changes"}},
+   "illustrations": {"<예시 그림 id>": {"answer": "yes"|"no"|"not_sure", "note", "changed_at", "changes"}}}
+  후보 id = "<빌드 폴더>_c<n>" (예: "05-mix-05_c1"). 예시 그림 id = "i-" + sha256(run id/폴더/시술)[:12]
+  (어느 빌드인지, 어떤 방법인지 id 에서 알 수 없다).
+- 특징 표시: 후보마다 고른 값 하나하나가 사진(정면과 측면을 함께 보고)에서 보이는지 예/아니오.
+  판정 에이전트의 답(특징별) = 두 장면의 trait_verdicts 중 하나라도 "yes" 면 "yes", 아니면 "no"
+  (not_in_frame 은 "보이지 않음" = no 로 센다).
+- 예시 그림 평가: 자동 확인을 통과한(ready) 예시 그림마다 ADR 0001 의 한 질문, 예 / 아니오 / 잘 모르겠음.
+  판정 에이전트의 답 = 자동 확인 결과 (통과 = yes).
+- 일치(agreement_counts): 짝 (판정, 주인) 마다 주인이 not_sure 면 not_sure 로 따로 센다 (일치도 다름도 아님).
+  나머지는 같으면 agree, 다르면 disagree. agreement_rate = agree / (agree + disagree).
+  report.json 의 judge_owner_agreement 는 marks.json 이 있으면 거기서 계산하고, 없으면 예전 값을 그대로 둔다.
 """
 import hashlib
 import json
 import os
+import random
 import secrets
 import tempfile
+import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from builder import build as B
@@ -82,6 +101,14 @@ PATTERNS = ("pass", "retry", "none")
 DRY_JUDGE_RULES = {"P-03": (False, True), "P-07": (False, False)}
 JUDGE_SLOT = {"traits": None, "illustrations": None, "filled_by": "T11 marking page",
               "note": "owner marks each pick and each auto-checked illustration blind; not sure is counted on its own"}
+# 주인 표시 파일 (실행 폴더 안, git 무시)
+MARKING_DIR = "marking"
+MARKS_FILE = "marks.json"
+MARKS_FORMAT = 1
+TRAIT_ANSWERS = ("yes", "no")                  # 특징 표시: 보임 / 안 보임
+RATING_ANSWERS = ("yes", "no", "not_sure")      # 예시 그림 평가 (ADR 0001)
+MAX_NOTE_LEN = 2000
+_MARKS_LOCK = threading.Lock()                  # 같은 서버의 두 요청이 marks.json 을 동시에 고치지 않게
 
 
 class EvalError(ValueError):
@@ -632,8 +659,9 @@ def compute_report(run_dir):
                           "usd_total": round(ill_usd, 6), "usd_per_build": _mean(ill_usd, ill_builds),
                           "minutes_total": round(ill_secs / 60.0, 4),
                           "minutes_per_build": _mean(ill_secs / 60.0, ill_builds)},
-        # T11 표시 페이지가 채우는 칸 (이미 채워져 있으면 그대로 둔다)
-        "judge_owner_agreement": old.get("judge_owner_agreement") or dict(JUDGE_SLOT),
+        # T11 표시 페이지가 채우는 칸: marks.json 이 있으면 거기서 계산, 없으면 예전 값을 그대로 둔다
+        "judge_owner_agreement": (judge_owner_agreement(run_dir) or old.get("judge_owner_agreement")
+                                  or dict(JUDGE_SLOT)),
         "per_build": per,
     }
 
@@ -666,7 +694,8 @@ def report_markdown(r):
             _pct(ill["after_retry_pass_rate"]), ill["after_retry_passed"], ill["jobs"]),
         "| Illustration USD / minutes per picked face | %s / %s |" % (ill["usd_per_build"],
                                                                      ill["minutes_per_build"]),
-        "| Judge-owner agreement | filled by the marking page (T11) |", "",
+    ] + _agreement_lines(r.get("judge_owner_agreement")) + [
+        "",
         "| # | Mix | Status | Candidates | Images | USD | Min | Illustrations (ready / jobs) |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
@@ -684,6 +713,271 @@ def write_report(run_dir):
     _write_json(Path(run_dir) / "report.json", r)
     (Path(run_dir) / "report.md").write_text(report_markdown(r), encoding="utf-8")
     return r
+
+
+# ---------------- 주인 표시 (T11) ----------------
+def _agreement_lines(a):
+    """보고서 Markdown 의 판정-주인 일치 줄 (아직 표시가 없으면 한 줄 안내)."""
+    if not a or (a.get("traits") is None and a.get("illustrations") is None):
+        return ["| Judge-owner agreement | not marked yet (marking page, review mode) |"]
+    out = []
+    for name, key in (("traits (picks visible)", "traits"), ("illustrations (ADR 0001)", "illustrations")):
+        x = a.get(key)
+        if not isinstance(x, dict):
+            out.append("| Judge-owner agreement, %s | not marked yet |" % name)
+            continue
+        out.append("| Judge-owner agreement, %s | %s (agree %d, disagree %d, not sure %d, %d of %d marked) |" % (
+            name, _pct(x.get("agreement_rate")), x.get("agree", 0), x.get("disagree", 0), x.get("not_sure", 0),
+            x.get("marked", 0), x.get("total", 0)))
+    return out
+
+
+def marks_path(run_dir):
+    """주인 표시 파일: <실행 폴더>/marking/marks.json (git 무시)."""
+    return Path(run_dir) / MARKING_DIR / MARKS_FILE
+
+
+def empty_marks():
+    return {"format_version": MARKS_FORMAT, "shuffle_seed": None, "traits": {}, "illustrations": {}}
+
+
+def load_marks(run_dir):
+    """marks.json 을 읽는다 (없으면 빈 모양). 모양이 틀리면 EvalError (파일은 고치지 않는다)."""
+    p = marks_path(run_dir)
+    if not p.is_file():
+        return empty_marks()
+    try:
+        doc = _read_json(p)
+    except (OSError, ValueError) as e:
+        raise EvalError("cannot read the marks file %s (%s)" % (p, type(e).__name__))
+    if (not isinstance(doc, dict) or doc.get("format_version") != MARKS_FORMAT
+            or not isinstance(doc.get("traits"), dict) or not isinstance(doc.get("illustrations"), dict)):
+        raise EvalError("the marks file %s has the wrong shape" % p)
+    return doc
+
+
+def _build_docs(run_dir):
+    """(빌드 폴더, build.json) 목록, 폴더 순서대로."""
+    return [(d, _read_json(d / "build.json")) for d in build_dirs(run_dir)]
+
+
+def _inside(path, base):
+    """path 가 base 안의 파일이면 그 Path, 아니면 None (build.json 의 경로를 그대로 믿지 않는다)."""
+    p = Path(path).resolve()
+    b = Path(base).resolve()
+    return p if b in p.parents and p.is_file() else None
+
+
+def _judge_trait(front, profile):
+    """두 장면의 특징 판정 -> 보이는지 (하나라도 yes 면 yes, 아니면 no. not_in_frame 은 보이지 않음)."""
+    return "yes" if "yes" in (front, profile) else "no"
+
+
+def marking_candidates(run_dir, table=None):
+    """표시할 후보 전부 (빌드 순서, 후보 순서). 판정 에이전트의 답(judge)도 들어 있다: 밖으로 보낼 때
+    표시하지 않은 후보에서는 부르는 쪽(marking_routes)이 judge 를 빼야 한다.
+
+    -> [{"id", "folder", "index", "mix_id", "candidate", "scene_id", "picks": [{"trait", "value", "trait_key",
+         "value_key"}], "images": {장면: Path}, "judge": {특징: {"front", "profile", "visible"}}}]"""
+    table = table if table is not None else P.load_table()
+    out = []
+    for d, doc in _build_docs(run_dir):
+        for c in doc.get("candidates") or []:
+            cj_path = _inside(d / c["json"], d)
+            if cj_path is None:
+                continue
+            cj = _read_json(cj_path)
+            images = {}
+            for view in store.VIEWS:
+                rel = (c.get("views") or {}).get(view)
+                images[view] = _inside(d / rel, d) if rel else None
+            if any(v is None for v in images.values()):
+                continue   # 그림이 빠진 후보는 표시할 수 없다
+            picks, judge = [], {}
+            views = cj.get("views") or {}
+            for tid, vid in (cj.get("picks") or {}).items():
+                trait = table["traits"].get(tid) or {}
+                try:
+                    value_key = P.value_entry(table, tid, vid).get("name_key")
+                except Exception:  # noqa: BLE001 (표가 바뀌어 값이 없으면 기본 키 모양)
+                    value_key = None
+                picks.append({"trait": tid, "value": vid,
+                              "trait_key": trait.get("name_key") or "builder.trait.%s" % tid,
+                              "value_key": value_key or "builder.value.%s.%s" % (tid, vid)})
+                f = (views.get("front") or {}).get("trait_verdicts", {}).get(tid)
+                p = (views.get("profile") or {}).get("trait_verdicts", {}).get(tid)
+                judge[tid] = {"front": f, "profile": p, "visible": _judge_trait(f, p)}
+            out.append({"id": "%s_c%d" % (d.name, int(c["candidate"])), "folder": d.name,
+                        "index": doc.get("index"), "mix_id": doc.get("mix_id"), "candidate": int(c["candidate"]),
+                        "scene_id": c.get("scene_id"), "picks": picks, "images": images, "judge": judge})
+    return out
+
+
+def illustration_id(run_id, folder, treatment):
+    """예시 그림 id: 빌드도 방법도 알 수 없는 짧은 해시."""
+    return "i-" + hashlib.sha256(("%s/%s/%s" % (run_id, folder, treatment)).encode("utf-8")).hexdigest()[:12]
+
+
+def _run_id(run_dir):
+    p = Path(run_dir) / "run.json"
+    try:
+        return _read_json(p).get("run_id") or Path(run_dir).name
+    except (OSError, ValueError):
+        return Path(run_dir).name
+
+
+def marking_illustrations(run_dir):
+    """평가할 예시 그림 전부 = 자동 확인을 통과한(ready) 것 (폴더 순서, 섞기 전). judge 는 자동 확인 결과:
+    밖으로 보낼 때 평가하지 않은 항목에서는 부르는 쪽이 빼야 한다.
+
+    -> [{"id", "folder", "treatment", "visible_change", "images": {장면: {"original"|"illustration": Path}},
+         "judge": {"passed", "answer" yes|no, "attempts": [{attempt, passed, failed_conditions}]}}]"""
+    run_dir = Path(run_dir)
+    run_id = _run_id(run_dir)
+    out = []
+    for d, doc in _build_docs(run_dir):
+        ill = doc.get("illustrations") or {}
+        for t in ill.get("treatments") or []:
+            if t.get("state") != IL.READY or not t.get("files"):
+                continue
+            images = {}
+            for view, kinds in t["files"].items():
+                images[view] = {k: _inside(d / rel, d) for k, rel in kinds.items() if k in ("original", "illustration")}
+            if not images or any(len(v) != 2 or None in v.values() for v in images.values()):
+                continue
+            attempts = [{"attempt": a.get("attempt"), "passed": bool(a.get("passed")),
+                         "failed_conditions": a.get("failed_conditions") or []} for a in t.get("attempts") or []]
+            passed = True   # ready = 자동 확인 통과
+            out.append({"id": illustration_id(run_id, d.name, t["treatment"]), "folder": d.name,
+                        "treatment": t["treatment"], "visible_change": t.get("visible_change"), "images": images,
+                        "judge": {"passed": passed, "answer": "yes" if passed else "no", "attempts": attempts}})
+    return out
+
+
+def shuffle_seed(run_dir):
+    """예시 그림 목록을 섞는 시드. 처음 부를 때 새로 만들어 marks.json 에 적고, 그 뒤로는 언제나 그 값."""
+    with _MARKS_LOCK:
+        doc = load_marks(run_dir)
+        if doc.get("shuffle_seed") is None:
+            doc["shuffle_seed"] = secrets.randbelow(2 ** 31)
+            _write_json(marks_path(run_dir), doc)
+        return doc["shuffle_seed"]
+
+
+def shuffled_illustrations(run_dir):
+    """평가할 예시 그림을 저장된 시드로 섞은 순서 (같은 실행 폴더 -> 언제나 같은 순서)."""
+    items = marking_illustrations(run_dir)
+    random.Random(shuffle_seed(run_dir)).shuffle(items)
+    return items
+
+
+def _entry(old, fields):
+    """새 표시 항목 (바꿀 때마다 changes 가 1 늘어난다)."""
+    return dict(fields, changed_at=datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+                changes=(old or {}).get("changes", 0) + 1)
+
+
+def save_trait_marks(run_dir, candidate_id, marks, table=None):
+    """후보 하나의 특징 표시를 저장한다. marks = {특징: yes|no}, 그 후보의 고른 값 전부 (하나도 빠지면 안 된다).
+    -> 저장한 항목. 모르는 후보 -> KeyError, 잘못된 표시 -> ValueError (파일은 그대로). 저장 뒤 보고서를 다시 쓴다."""
+    items = {c["id"]: c for c in marking_candidates(run_dir, table)}
+    if candidate_id not in items:
+        raise KeyError(candidate_id)
+    traits = [p["trait"] for p in items[candidate_id]["picks"]]
+    if (not isinstance(marks, dict) or sorted(marks) != sorted(traits)
+            or any(marks[t] not in TRAIT_ANSWERS for t in traits)):
+        raise ValueError("marks must give yes or no for every pick")
+    with _MARKS_LOCK:
+        doc = load_marks(run_dir)
+        doc["traits"][candidate_id] = _entry(doc["traits"].get(candidate_id),
+                                             {"marks": {t: marks[t] for t in traits}})
+        _write_json(marks_path(run_dir), doc)
+        write_report(run_dir)
+        return doc["traits"][candidate_id]
+
+
+def save_illustration_rating(run_dir, item_id, answer, note=""):
+    """예시 그림 하나의 평가를 저장한다 (yes / no / not_sure + 메모). -> 저장한 항목.
+    모르는 id -> KeyError, 잘못된 답이나 메모 -> ValueError (파일은 그대로). 저장 뒤 보고서를 다시 쓴다."""
+    ids = {i["id"] for i in marking_illustrations(run_dir)}
+    if item_id not in ids:
+        raise KeyError(item_id)
+    if answer not in RATING_ANSWERS:
+        raise ValueError("answer must be one of %s" % (RATING_ANSWERS,))
+    note = "" if note is None else note
+    if not isinstance(note, str) or len(note) > MAX_NOTE_LEN:
+        raise ValueError("note must be text of at most %d characters" % MAX_NOTE_LEN)
+    with _MARKS_LOCK:
+        doc = load_marks(run_dir)
+        doc["illustrations"][item_id] = _entry(doc["illustrations"].get(item_id), {"answer": answer, "note": note})
+        _write_json(marks_path(run_dir), doc)
+        write_report(run_dir)
+        return doc["illustrations"][item_id]
+
+
+def agreement_counts(pairs, total):
+    """짝 [(판정 yes|no, 주인 yes|no|not_sure)] -> 일치 숫자. 주인의 not_sure 는 따로 센다.
+
+    -> {"total" (표시할 수 있는 수), "marked", "unmarked", "agree", "disagree", "not_sure",
+        "agreement_rate" (= agree / (agree + disagree), 없으면 None), "not_sure_rate" (= not_sure / marked),
+        "matrix": {"judge_yes"|"judge_no": {"owner_yes", "owner_no", "owner_not_sure"}}}"""
+    matrix = {j: {"owner_yes": 0, "owner_no": 0, "owner_not_sure": 0} for j in ("judge_yes", "judge_no")}
+    agree = disagree = not_sure = 0
+    for judge, owner in pairs:
+        matrix["judge_" + judge]["owner_" + owner] += 1
+        if owner == "not_sure":
+            not_sure += 1
+        elif owner == judge:
+            agree += 1
+        else:
+            disagree += 1
+    marked = len(pairs)
+    return {"total": total, "marked": marked, "unmarked": total - marked, "agree": agree, "disagree": disagree,
+            "not_sure": not_sure, "agreement_rate": _rate(agree, agree + disagree),
+            "not_sure_rate": _rate(not_sure, marked), "matrix": matrix}
+
+
+def judge_owner_agreement(run_dir, table=None):
+    """marks.json 이 있으면 판정-주인 일치를 계산한다 (없으면 None: 보고서는 예전 값을 둔다).
+
+    traits: 짝 = (표시한 후보, 고른 특징). illustrations: 짝 = 평가한 예시 그림. 아무것도 표시하지 않았으면 그 칸은 None."""
+    run_dir = Path(run_dir)
+    if not marks_path(run_dir).is_file():
+        return None
+    doc = load_marks(run_dir)
+    cands = marking_candidates(run_dir, table)
+    t_pairs, per_trait, marked_c = [], {}, 0
+    t_total = sum(len(c["picks"]) for c in cands)
+    for c in cands:
+        e = doc["traits"].get(c["id"])
+        if not e:
+            continue
+        marked_c += 1
+        for p in c["picks"]:
+            owner = e["marks"].get(p["trait"])
+            if owner is None:
+                continue
+            pair = (c["judge"][p["trait"]]["visible"], owner)
+            t_pairs.append(pair)
+            per_trait.setdefault(p["trait"], []).append(pair)
+    ills = marking_illustrations(run_dir)
+    i_pairs = [(i["judge"]["answer"], doc["illustrations"][i["id"]]["answer"])
+               for i in ills if i["id"] in doc["illustrations"]]
+    traits = None
+    if t_pairs:
+        traits = agreement_counts(t_pairs, t_total)
+        traits["candidates_marked"] = marked_c
+        traits["candidates_total"] = len(cands)
+        traits["per_trait"] = {tid: {k: v for k, v in agreement_counts(pp, len(pp)).items()
+                                     if k in ("agree", "disagree", "not_sure", "agreement_rate")}
+                               for tid, pp in per_trait.items()}
+    return {"traits": traits,
+            "illustrations": agreement_counts(i_pairs, len(ills)) if i_pairs else None,
+            "filled_by": "T11 marking page",
+            "marks_file": "%s/%s" % (MARKING_DIR, MARKS_FILE),
+            "note": ("judge answer for a pick = yes if either view's trait verdict is yes (not_in_frame counts as not "
+                     "visible); for an illustration = the auto-check result (passed = yes). Owner not sure is "
+                     "counted on its own, never as agree or disagree; agreement_rate = agree / (agree + disagree).")}
 
 
 # ---------------- 스모크 빌드 ----------------

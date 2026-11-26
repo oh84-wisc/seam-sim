@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marking</title>
+<link rel="stylesheet" href="viewer.css?v=4">
+</head>
+<body data-page="marking">
+<!-- 주인 표시 페이지 (얼굴 만들기 평가, 검토 모드만). 보이는 글은 모두 /api/strings 에서 온다. -->
+<header class="top">
+  <h1 id="page-title" data-key="view.marking_title"></h1>
+  <nav class="links">
+    <a href="review.html" data-key="view.nav_review"></a>
+    <a href="tuning.html" data-key="view.nav_tuning"></a>
+    <a href="summary.html" data-key="view.nav_summary"></a>
+    <a href="marking.html" class="here" data-key="view.marking_nav"></a>
+  </nav>
+</header>
+<main>
+  <!-- 실행 고르기와 두 단계 (특징 표시, 예시 그림 평가) -->
+  <div class="round-bar" id="run-bar">
+    <label class="round-label" for="run-select" data-key="view.marking_run"></label>
+    <select id="run-select"></select>
+    <span class="group">
+      <button type="button" id="tab-traits" data-tab="traits" aria-pressed="true" data-key="view.marking_tab_traits"></button>
+      <button type="button" id="tab-illustrations" data-tab="illustrations" aria-pressed="false" data-key="view.marking_tab_illustrations"></button>
+    </span>
+    <span class="marking-fictional hidden" id="run-fictional" data-key="view.marking_fictional"></span>
+  </div>
+
+  <!-- 보고서의 판정-주인 일치 숫자 (저장할 때마다 새로 쓴다) -->
+  <div class="marking-agreement" id="agreement">
+    <strong data-key="view.marking_agreement_title"></strong>
+    <span id="agreement-traits"></span>
+    <span id="agreement-illustrations"></span>
+  </div>
+
+  <p id="message" class="message" data-key="view.loading"></p>
+
+  <!-- 1단계: 후보마다 고른 특징이 보이는지 (판정 에이전트의 답은 저장 뒤에만) -->
+  <section id="traits-section" class="hidden">
+    <div class="pager">
+      <button type="button" id="t-prev" data-key="view.previous"></button>
+      <select id="t-jump"></select>
+      <button type="button" id="t-next" data-key="view.next"></button>
+      <span class="progress" id="t-progress"></span>
+    </div>
+    <h2 id="t-title"></h2>
+    <div class="side marking-pair">
+      <figure>
+        <img id="t-front" alt="">
+        <figcaption data-key="view.front"></figcaption>
+      </figure>
+      <figure>
+        <img id="t-profile" alt="">
+        <figcaption data-key="view.profile"></figcaption>
+      </figure>
+    </div>
+    <div class="rating">
+      <p class="question" data-key="view.marking_trait_question"></p>
+      <p class="hint" data-key="view.marking_trait_hint"></p>
+      <div class="table-wrap">
+        <table class="marking-table">
+          <thead>
+            <tr>
+              <th data-key="view.marking_col_trait"></th>
+              <th data-key="view.marking_col_pick"></th>
+              <th data-key="view.marking_col_mark"></th>
+              <th data-key="view.marking_col_judge"></th>
+            </tr>
+          </thead>
+          <tbody id="t-rows"></tbody>
+        </table>
+      </div>
+      <button type="button" id="t-save" class="marking-save" data-key="view.marking_save"></button>
+      <div class="save-state" id="t-state"></div>
+    </div>
+  </section>
+
+  <!-- 2단계: 자동 확인을 통과한 예시 그림의 가려진 평가 (ADR 0001 의 한 질문, 섞은 순서) -->
+  <section id="ill-section" class="hidden">
+    <div class="pager">
+      <button type="button" id="i-prev" data-key="view.previous"></button>
+      <select id="i-jump"></select>
+      <button type="button" id="i-next" data-key="view.next"></button>
+      <span class="progress" id="i-progress"></span>
+    </div>
+    <div class="views">
+      <section class="view-panel">
+        <h3 class="view-name" data-key="view.front"></h3>
+        <div class="side">
+          <figure>
+            <img id="i-front-original" alt="">
+            <figcaption data-key="view.original"></figcaption>
+          </figure>
+          <figure>
+            <img id="i-front-illustration" alt="">
+            <figcaption data-key="view.illustration"></figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="view-panel" id="i-profile-panel">
+        <h3 class="view-name" data-key="view.profile"></h3>
+        <div class="side">
+          <figure>
+            <img id="i-profile-original" alt="">
+            <figcaption data-key="view.original"></figcaption>
+          </figure>
+          <figure>
+            <img id="i-profile-illustration" alt="">
+            <figcaption data-key="view.illustration"></figcaption>
+          </figure>
+        </div>
+      </section>
+    </div>
+    <div class="rating">
+      <p class="question" id="i-question"></p>
+      <p class="hint" id="i-hint"></p>
+      <div class="answers">
+        <button type="button" id="i-answer-yes" data-answer="yes" aria-pressed="false" data-key="rating.answer.yes"></button>
+        <button type="button" id="i-answer-no" data-answer="no" aria-pressed="false" data-key="rating.answer.no"></button>
+        <button type="button" id="i-answer-not_sure" data-answer="not_sure" aria-pressed="false" data-key="rating.answer.not_sure"></button>
+      </div>
+      <div class="note-row">
+        <label for="i-note" data-key="rating.note"></label>
+        <textarea id="i-note" maxlength="2000"></textarea>
+      </div>
+      <div class="save-state" id="i-state"></div>
+      <p class="marking-check" id="i-check"></p>
+    </div>
+  </section>
+</main>
+<script src="marking.js?v=1"></script>
+</body>
+</html>
