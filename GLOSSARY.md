@@ -71,7 +71,7 @@ The fixed, pre-written text added to the safety path when a message suggests pos
 _Avoid_: hotline popup, emergency mode
 
 **Safety text**:
-One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the safety-path notice that replaces illustrations, and the placeholder clinician label. Always shown at full strength from the moment it appears; never animated, faded or dimmed. The label strip baked into an image may blend or swap in a comparison mode; the caption copy under the comparison is the one kept at full strength.
+One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the auto-checked badge on built-face illustrations, the safety-path notice that replaces illustrations, and the placeholder clinician label. Always shown at full strength from the moment it appears; never animated, faded or dimmed. The label strip baked into an image may blend or swap in a comparison mode; the caption copy under the comparison is the one kept at full strength.
 _Avoid_: disclaimer (for the whole set), warning, banner
 
 ## Treatments and changes
@@ -103,7 +103,7 @@ The camera angle of a face image: the front view (looking at the camera) or the 
 _Avoid_: angle, pose, side shot
 
 **Face trait**:
-A recorded feature of a face that fit is decided from, such as a monolid, a low nose bridge, wide jaw angles, thin lips or visible skin texture. Known in advance for sample faces and face-builder faces.
+A recorded feature of a face that fit is decided from, such as a monolid, a low nose bridge, wide jaw angles, thin lips or visible skin texture. Known in advance for sample faces; for built faces it comes from the trait picks.
 _Avoid_: flaw, problem, defect
 
 **Fit**:
@@ -115,7 +115,7 @@ The fixed instruction a method gives an image-editing model for one visible chan
 _Avoid_: prompt (alone), template
 
 **Face prompt**:
-The text used to create a face: what the owner gives ChatGPT for a sample face, or what the face builder sends to an image generator. Unrelated to edit prompts.
+The text used to create a face: what the owner gives ChatGPT for a sample face, or what the face builder's code fills in from approved phrases and sends to the image generator. Unrelated to edit prompts.
 _Avoid_: prompt (alone), generation prompt
 
 **View switcher**:
@@ -169,6 +169,32 @@ _Avoid_: proven cell, best model, winner
 **Placeholder illustration**:
 One illustration (front and profile) the owner picked by hand for a visible change that has no chosen method yet, shown with the "개발용 임시 예시" badge on top of the usual label. It has not passed the final round, and it disappears as soon as that change has a chosen method.
 _Avoid_: sample result, temp image, demo image
+
+## Face builder
+
+**Face builder**:
+The start pop-up and agent that make a built face from a pre-consult adult's trait picks, so they can see illustrations on a face with the traits they chose. It is not own-photo upload and does not replace it. Code writes the face prompt from approved phrases; the agent judges each generated image and decides what to retry.
+_Avoid_: avatar maker, face generator, character creator
+
+**Built face**:
+A fictional, AI-generated face, front and profile, made by the face builder from one pre-consult adult's trait picks. Never a real person and never a sample face: it is not rated.
+_Avoid_: my face, user face, avatar, generated sample face
+
+**Trait pick**:
+One value the user chooses in the face builder pop-up, either for a face trait (eyelid, nose, jaw, skin, lips, and later ones such as an aquiline nose) or for the overall look (gender, age band, hairstyle, body build). Every value states, for each visible change, whether that change fits; face-trait picks become the built face's face traits.
+_Avoid_: option, setting, preference, flaw
+
+**Candidate**:
+One front and profile pair made in a build that passed the face check, shown for the user to pick. A build shows at most three.
+_Avoid_: result, draft, option
+
+**Face check**:
+The agent's check of one generated image: exactly one face, an adult look, landmarks found, every trait pick visible, and for the profile a true 90-degree view facing the right edge, of the same person with the same traits. A failed image is retried with an approved fix line or dropped.
+_Avoid_: validation, QA, filter
+
+**Auto-checked illustration**:
+An illustration on a built face that passed the agent's automatic check but was never rated by the owner. Shown with an extra badge saying so, on top of the usual label.
+_Avoid_: verified result, approved illustration, passing illustration
 
 ## Rating
 

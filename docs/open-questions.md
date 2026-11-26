@@ -5,12 +5,12 @@ Not decided. Nothing here is in scope until the owner decides it in a `/grill-wi
 ## Feature ideas (order agreed 2026-11-16: 1 → 2 → 3)
 1. **Simulator on prepared sample faces, plus the review viewer and the simulator tab.** This is the base and the only feature being specced now. Its input is the face input (ADR-0002). Decisions from 2026-11-17 are in `docs/proposal.md` section 9.
 2. **Face builder** (own spec, after feature 1). It records the chosen traits as face traits, so the fit rule applies to it unchanged. A start pop-up where the user picks traits with icons or example images: gender; age 20s/30s/40s/50s/60s/70+; face fullness; traits such as double eyelid, aquiline nose, facial asymmetry. An agent turns the choices into a prompt, calls an image generator, checks the result (one frontal face, landmarks found), shows one or several candidates for the user to pick, then hands over to the simulator.
-   - Open: which image API. The ChatGPT app has no API, so likely OpenAI's paid image API. Ask the owner with provider, purpose and rough cost before any call.
-   - Open: how reliably traits can be controlled, and the check/retry step.
+   - **Resolved 2026-11-26** in the face-builder grill (ADR 0015, ADR 0016, `GLOSSARY.md` "Face builder"): OpenAI GPT Image 2.5 (cap USD 20), prompts filled by code from approved phrases, Haiku 5.5 vision judges and retries, the profile is an edit of each passing front, auto-checked illustrations with their own badge on built faces. How reliably traits are followed stays UNVERIFIED until the smoke test and the eval.
    - Fit to the instructor's agent criteria: **best of the ideas**. It has a real judge-and-retry loop over 3+ tools, and it is measurable (check pass rate, trait match).
 3. **Own-photo upload** (procedure buttons applied to the user's photo), only if time allows.
    - Open: privacy (local only, no external API, not stored after the session); the FLUX.1 Kontext license bans "biometric processing"; F0 never tested real faces.
    - Fit: low. Same pipeline as (1), so no added judgment, and the highest risk.
+   - (2026-11-26) The owner has a photo of the instructor, who agreed to have it used as a real example. It belongs here, not in the face builder. Before it is used anywhere outside the machine (e.g. sent to OpenAI), ask the owner (CLAUDE.md data rules); the licence and privacy questions above still apply.
 
 ## Prototype items (`docs/prototype/index.html`)
 The prototype is a rough day-one mock-up for the instructor, not a template. Owner's answers (2026-11-16):
@@ -43,7 +43,7 @@ The prototype is a rough day-one mock-up for the instructor, not a template. Own
 - **Qwen-Image-2.1 on 18 GB: resolved 2026-11-18.** It runs locally at 768 with mflux's low-RAM mode (peak 9.75 GB, no swap growth); see `docs/simulator-report.md` section 9, step 6.
 - **Raising the GPU memory ceiling** (`sudo sysctl iogpu.wired_limit_mb=14336`, owner runs it, resets on restart): only if a measured model is just over the limit.
 - **SDXL inpainting (B2) was back in the test** as an old baseline (on disk). The instructor noted that LoRA on SDXL is not worthless, but hard to diagnose; same LoRA rule applies. **Dropped 2026-11-18** by the owner after it failed all five changes in practice; fine-tuning it stays an option only if time allows.
-- **Face-builder face prompts: template or LLM?** Decide in the face-builder grill. Leaning: a fill-in template from the chosen traits (free, repeatable, testable); the agent's judgment goes in checking the generated face and retrying, not in writing the prompt.
+- **Face-builder face prompts: template or LLM?** Resolved 2026-11-26 (ADR 0016): code fills approved phrases into the short training-style prompt. Earlier leaning: a fill-in template from the chosen traits (free, repeatable, testable); the agent's judgment goes in checking the generated face and retrying, not in writing the prompt.
 - **Licenses:** Qwen-Image-2.1 is research/non-commercial and FLUX 3 Image Klein is free under $5M revenue. Confirmed OK for this course project by the instructor on 2026-11-18 (recorded in `sim/model_register.json`).
 - **LoRA, only if needed:** for "close but failed" visible changes, synthetic pairs only, pipeline check first. Whether mflux's paired (before/after) training works for FLUX.2 klein 4B is UNVERIFIED.
 
@@ -60,7 +60,7 @@ Recorded in `GLOSSARY.md`, ADR 0001 and 0002 (amended) and ADR 0006. In short:
 
 Still open:
 - **Mixing methods across views** (e.g. one method for the front and another for the profile). The owner will explain what they mean once front and profile results from the methods differ.
-- **Face builder and own-photo upload** must also produce a profile view (ADR 0002 and 0006); how is for their own grill sessions.
+- **Face builder and own-photo upload** must also produce a profile view (ADR 0002 and 0006); how is for their own grill sessions. Face builder resolved 2026-11-26: the profile is an edit of each passing front (ADR 0016).
 - **Colour matching on profiles:** the ring just outside a profile region lies partly on the background; whether the fit still works is UNVERIFIED.
 
 ## Resolved in the chat-agent grill (2026-11-20)
