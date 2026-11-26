@@ -36,3 +36,19 @@ The name fits the habit parts best: there, tomorrow really does depend on what t
 
 1. How the procedure part is reached from the main service, and how clearly it is separated from goals and progress tracking.
 2. Whether the project name changes before or only after the bigger scope exists.
+
+## Ideas not built (roadmap candidates)
+
+Collected 2026-11-26 from `docs/open-questions.md` and the specs' out-of-scope lists. The owner's rule: if an idea costs too much work for what it adds, it stays here as a roadmap item for the presentation instead of being built.
+
+| Idea | What it is | Why it is not built (yet) | Rough work if built |
+|---|---|---|---|
+| Clinic finder tab | Plastic-surgery clinics near the user on a map | HIRA's 병원정보서비스 API (data.go.kr 15001698) looks usable: free, KOGL Type 1 (credit the source), XML, filters by 진료과목 (`dgsbjtCd`) and by location (`xPos`, `yPos`, `radius`). But it clashes with the rule "never name or rank clinics", medical-advertising law (의료법 제56조) is unverified, and a map needs a map provider key. Response fields, the 성형외과 code and daily limits are not on the page (UNVERIFIED). | A rule change and legal check first, then about 1 grill + 1 build run, plus a service key and a map key from the owner |
+| Popular-procedures tab | Which procedures are common, with "not encouragement" wording | No licensed public statistics found yet; HIRA claims likely exclude cosmetic procedures | Research first; small build if data exists |
+| General / expert modes | Simpler or more detailed answers | Deferred after the simulator | Prompt and UI work, 1 grill + 1 run |
+| Evidence-strength dots | Show how strong each cited source is | Deferred; needs a rating rule per source | 1 grill + 1 run |
+| Recovery-timeline tab | Typical recovery stages, sourced | Deferred; needs sourced content per procedure | 1 grill + 1 run, plus source research |
+| Compare / cost-factor tab | Compare procedures and what drives cost | Deferred; cost talk is close to advertising | 1 grill + 1 run, plus a rule check |
+| Mixed methods across views | Front from one method, profile from another | Unclear if better; each chosen method keeps one clear claim (ADR 0001) | Summary rule change + re-rating |
+| Consistency LoRAs (ADR 0008) | Downloaded add-on LoRAs that keep the rest of the face unchanged (dx8152 for 9B, lrzjason for 4B) | Stacking them on the edit LoRAs mixes two effects and doubles tuning | Tuning sweeps on Colab and the Mac; possible after the presentation (Colab Pro+ kept) |
+| Own-photo upload | Apply changes to the user's own photo | Highest risk: privacy, the Kontext license ban on biometric processing, never tested on real faces | Large; privacy and license work first |
