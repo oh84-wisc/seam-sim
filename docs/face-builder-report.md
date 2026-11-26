@@ -276,6 +276,13 @@ Marking (T11)
 - No .png, log, usage, ratings, database or .env file is tracked or staged (`git diff --cached` empty; tracked files matching those words are only source modules such as `sim/imagegen/usage.py`).
 - T1-T8 code is already in commit 868f2c7. T9-T12 changes are uncommitted, waiting for the owner's review of this report.
 
+## Live build, 2026-11-27 (owner-approved, before the presentation)
+
+The owner approved both configs and one build. Model `gpt-image-2.5-sunburst` (confirmed on OpenAI's image-generation guide). The build made 9 front photos in 160 s for USD 0.19 (images 0.16, Haiku 0.02) and ended `none_passed`, so no face came out.
+- Candidate 1: every photo passed the code check; the Haiku judge said the jaw was not clearly broad and square three times.
+- Candidates 2 and 3: the first photos failed the frontal check in code (6.5% and 3.7% off against the 3% limit). There is no front fix line for this, so the agent retried with the profile line `not_90_degrees`, which turned later fronts fully sideways (one with no face found).
+- The owner chose not to fix it before the presentation. The fix (a `not_frontal` fix line, a guard against profile lines on a front, a look at the jaw check) is in `docs/roadmap.md`. AC-23's live half is therefore run but not passed.
+
 ## Checked by the orchestrator at the end
 
 - Full suite once (result above) and `test_face_input.py` alone (31 OK). `npm --prefix web run build` OK.

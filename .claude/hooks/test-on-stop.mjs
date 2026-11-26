@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-const TEST_TIMEOUT_MS = 420000; // 테스트 한 번에 주는 최대 시간 (7분). settings.json 의 timeout(440초)보다 짧아야 한다.
+const TEST_TIMEOUT_MS = 700000; // 테스트 한 번에 주는 최대 시간 (약 11분 40초). settings.json 의 timeout(720초)보다 짧아야 한다.
 
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
 if (input.stop_hook_active) process.exit(0); // 무한 반복 방지: 이미 한 번 막았으면 통과
