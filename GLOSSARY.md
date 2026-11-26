@@ -71,7 +71,7 @@ The fixed, pre-written text added to the safety path when a message suggests pos
 _Avoid_: hotline popup, emergency mode
 
 **Safety text**:
-One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the safety-path notice that replaces illustrations, and the placeholder clinician label. Always shown at full strength from the moment it appears; never animated, faded or dimmed.
+One of the fixed notices that carry the app's safety promises: the "참고용 정보이며 공식 의료 자문이 아닙니다" disclaimer, the crisis message, the handoff start and end notices, the illustration label "AI-generated illustration, not a prediction", the "개발용 임시 예시" badge, the safety-path notice that replaces illustrations, and the placeholder clinician label. Always shown at full strength from the moment it appears; never animated, faded or dimmed. The label strip baked into an image may blend or swap in a comparison mode; the caption copy under the comparison is the one kept at full strength.
 _Avoid_: disclaimer (for the whole set), warning, banner
 
 ## Treatments and changes
@@ -119,8 +119,24 @@ The text used to create a face: what the owner gives ChatGPT for a sample face, 
 _Avoid_: prompt (alone), generation prompt
 
 **View switcher**:
-The two buttons on the simulator tab, 정면 and 측면, that switch the shown face, region outline and illustration between the front view and the profile view. Not 3D and not free rotation.
+The two buttons on the simulator tab, 정면 and 측면, that switch the shown original and illustration between the front view and the profile view. Not 3D and not free rotation.
 _Avoid_: angle switcher, 3D view, rotation
+
+**Comparison mode**:
+One of the three ways the simulator tab shows the original and the illustration of one view in a single box, picked with tabs: split, overlay or blink.
+_Avoid_: compare view, viewer mode, slider (alone)
+
+**Split (나눠 보기)**:
+The comparison mode where a draggable line divides the box, the illustration on one side and the original on the other. The mode a page opens in, and the only one with the one-time slider hint.
+_Avoid_: slider view, before/after slider
+
+**Overlay (겹쳐 보기)**:
+The comparison mode where the illustration lies over the original and a slider blends between the two pictures, from the original alone to the illustration alone. The blend is only a way of looking, never an amount of treatment.
+_Avoid_: opacity view, strength, intensity
+
+**Blink (번갈아 보기)**:
+The comparison mode where the original and the illustration take turns in the same place, on a timer the user can pause.
+_Avoid_: flicker, toggle view, animation
 
 **Face input**:
 What the simulator takes in: one face image together with its landmarks. Sample faces now, and later face-builder output or the user's own photo, all arrive in this form.
