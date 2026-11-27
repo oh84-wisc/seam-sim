@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>심심 (Seam-Sim) · 성형 정보 도우미 · 발표</title>
+<style>
+  /* 슬라이드 한 장 = 1280x720 (16:9). 인쇄(PDF)할 때도 한 장에 한 쪽 */
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --ink: #1c2230;
+    --muted: #5b6475;
+    --line: #dfe3ea;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --accent: #2f6f6a;      /* 차분한 청록: 의료 정보 느낌, 광고 느낌은 피함 */
+    --accent-soft: #e3efed;
+    --warn: #a4532b;
+    --warn-soft: #f6ebe4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #d9dde3; }
+  body {
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .slide {
+    width: 1280px; height: 720px;
+    margin: 24px auto;
+    background: var(--bg);
+    position: relative;
+    overflow: hidden;
+    padding: 56px 72px 64px;
+    display: flex; flex-direction: column;
+    page-break-after: always; break-after: page;
+  }
+  @media print {
+    html, body { background: none; }
+    .slide { margin: 0; }
+  }
+  /* 모든 슬라이드 아래쪽 고정 문구 (의료 안내 문구는 항상 보이게) */
+  .foot {
+    position: absolute; left: 72px; right: 72px; bottom: 22px;
+    display: flex; justify-content: flex-end;
+    font-size: 15px; color: var(--muted);
+  }
+  .kicker { font-size: 17px; font-weight: 700; color: var(--accent); letter-spacing: .04em; margin-bottom: 10px; }
+  h1 { font-size: 40px; line-height: 1.3; margin: 0 0 34px; font-weight: 800; letter-spacing: -.01em; }
+  h2 { font-size: 23px; margin: 0 0 10px; font-weight: 700; }
+  p, li { font-size: 20px; line-height: 1.55; }
+  p { margin: 0 0 8px; }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin-bottom: 6px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 16px; line-height: 1.5; }
+  .grid { display: grid; gap: 18px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: 1fr 1fr 1fr; }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px 26px; }
+  .card p, .card li { font-size: 19px; }
+  .num { font-size: 15px; font-weight: 800; color: #fff; background: var(--accent); border-radius: 999px;
+         width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; margin-right: 8px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 12px 16px; font-size: 18px; border-bottom: 1px solid var(--line); }
+  th { background: #eef1f4; font-weight: 700; color: var(--muted); font-size: 15px; }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+
+  /* 1번 표지 */
+  .cover { justify-content: center; padding-left: 96px; }
+  .cover .title { font-size: 72px; font-weight: 800; letter-spacing: -.02em; margin: 0 0 8px; }
+  .cover .title span { color: var(--accent); }
+  .cover .sub { font-size: 28px; color: var(--muted); margin-bottom: 36px; }
+  .cover .meta { font-size: 18px; color: var(--muted); margin-bottom: 30px; }
+  .cover .grid { max-width: 1060px; }
+
+  /* 3번 구조 그림: 상자와 화살표 */
+  .flow { display: flex; align-items: stretch; gap: 0; margin-bottom: 22px; }
+  .step { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 12px; text-align: center; }
+  .step b { display: block; font-size: 18px; margin-bottom: 4px; }
+  .step span { font-size: 15px; color: var(--muted); line-height: 1.4; display: block; }
+  .step.llm { border-color: var(--accent); background: var(--accent-soft); }
+  .step.code { border-color: #c9ced8; }
+  .arrow { width: 26px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; }
+
+  /* 4번 절차 */
+  .pipe { display: flex; gap: 10px; margin-bottom: 22px; }
+  .pipe div { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 12px; font-size: 18px; text-align: center; }
+  .pipe div b { display: block; color: var(--accent); font-size: 15px; margin-bottom: 4px; }
+  .timeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .timeline div { border-top: 3px solid var(--accent); padding-top: 10px; font-size: 17px; line-height: 1.45; }
+  .timeline b { display: block; font-size: 17px; }
+
+  /* 5번 숫자 카드 */
+  .stat .v { font-size: 44px; font-weight: 800; letter-spacing: -.01em; margin: 4px 0; }
+  .stat .v small { font-size: 16px; font-weight: 600; color: var(--muted); }
+  .stat .l { font-size: 16px; color: var(--muted); font-weight: 700; }
+  .stat .d { font-size: 15px; color: var(--muted); line-height: 1.45; }
+  .stat.miss .v { color: var(--warn); }
+  /* 4번 모델 선택 · 파인튜닝 */
+  .strip { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+  .strip img { width: 100%; display: block; border-radius: 8px; }
+  .strip .labels { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 14px; color: var(--muted); margin-top: 6px; }
+  .strip .labels b { color: var(--ink); }
+  .strip .labels .yes { color: var(--accent); }
+  .strip .labels .no { color: var(--warn); }
+  .imgnote { font-size: 13px; color: var(--muted); margin: -8px 0 14px; }
+  table.compact th, table.compact td { padding: 6px 12px; font-size: 15px; }
+  table.compact th { font-size: 13px; }
+</style>
+</head>
+<body>
+
+<!-- 1. 표지 + 프로젝트 개요 -->
+<section class="slide cover">
+  <div class="kicker">2026.11.15 – 11.27</div>
+  <div class="title">심심 <span>(Seam-Sim)</span></div>
+  <div class="sub">성형 정보 도우미 — 첫 상담 전에, 출처 있는 정보로 준비하기</div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>문제</h2>
+      <p>시술을 고민하는 성인은 광고·블로그·커뮤니티가 섞인 정보를 들고 첫 상담에 들어갑니다.</p>
+      <p class="small muted">근거: 개발자 본인과 주변의 경험 (일화적 근거)</p>
+    </div>
+    <div class="card">
+      <h2>기획 의도</h2>
+      <p>진단·추천·결과 예측 없이, <b>상담에 가져갈 질문</b>을 정리해 주는 도우미.</p>
+      <p class="small muted">Python · FastAPI · React · Claude Haiku 5.5 · 이 Mac에서 돌리는 이미지 편집 모델</p>
+    </div>
+  </div>
+  <div class="foot"><span>1</span></div>
+</section>
+
+<!-- 2. 무엇을 만들었나 -->
+<section class="slide">
+  <div class="kicker">프로젝트 내용</div>
+  <h1>세 가지 기능과, 팀 공통 필수 항목</h1>
+  <div class="grid g3" style="margin-bottom:22px">
+    <div class="card">
+      <h2><span class="num">1</span>상담 준비 채팅</h2>
+      <p>승인된 공개 자료 원문 <b>53개 페이지</b>에서만 답하고, 문장마다 출처를 답니다.</p>
+      <p class="small muted">자료에 없으면 "모르겠어요"와 전문가 권유</p>
+    </div>
+    <div class="card">
+      <h2><span class="num">2</span>AI 예시 그림 보기</h2>
+      <p>AI로 만든 얼굴에서 <b>사람들이 흔히 문의하는 부위</b>의 변화를 예시 그림으로 보여 줍니다.</p>
+      <p class="small muted">모든 그림: "AI가 생성한 예시 이미지이며, 결과를 예측하지 않습니다"</p>
+    </div>
+    <div class="card">
+      <h2><span class="num">3</span>상담 노트 · 의료진 연결</h2>
+      <p>대화에서 <b>상담 때 물어볼 질문 목록</b>을 만들고, 가상 의료진(예시) 연결의 시작과 끝을 알립니다.</p>
+      <p class="small muted">연결 요약은 사용자가 확인하고 보낸 것만 전달</p>
+    </div>
+  </div>
+  <table>
+    <tr><th style="width:18%">팀 공통 항목</th><th>이 프로젝트에서</th></tr>
+    <tr><td><b>사진</b></td><td>얼굴 사진 확인: 정면 얼굴 1개인지, 랜드마크 478점 (MediaPipe, 이 Mac에서만)</td></tr>
+    <tr><td><b>프로필</b></td><td>건강 프로필: 빠진 곳·서로 다른 내용만 찾아 <b>상담 질문</b>으로 바꿈. 위험·적합 판단은 하지 않음</td></tr>
+    <tr><td><b>자료 검색</b></td><td>논문 대신 공식 환자 안내 원문 페이지를 프롬프트에 넣고, API 인용으로 출처를 붙임</td></tr>
+  </table>
+  <div class="foot"><span>2</span></div>
+</section>
+
+<!-- 3. 구조: 에이전트 한 턴 -->
+<section class="slide">
+  <div class="kicker">프로젝트 구조</div>
+  <h1>판단과 차단은 코드가, 다음 행동과 설명은 LLM이</h1>
+  <div class="flow">
+    <div class="step code"><b>사용자 질문</b><span>채팅 한 턴</span></div>
+    <div class="arrow">→</div>
+    <div class="step code"><b>안전 확인</b><span>미성년 · 외모 고민 · 위기 신호</span></div>
+    <div class="arrow">→</div>
+    <div class="step llm"><b>Haiku가 다음 행동 선택</b><span>답변 · 모르겠어요 · 거절 · 의료진 연결 · 상담 노트</span></div>
+    <div class="arrow">→</div>
+    <div class="step code"><b>인용 확인</b><span>출처 없는 의학 문장은 숨김</span></div>
+    <div class="arrow">→</div>
+    <div class="step code"><b>화면</b><span>출처 · 안내 문구와 함께</span></div>
+  </div>
+  <div class="grid g2" style="margin-bottom:18px">
+    <div class="card" style="border-color:var(--accent)">
+      <h2>LLM이 정하는 것</h2>
+      <ul><li>다음에 할 행동 하나</li><li>승인된 자료를 쉬운 말로 설명</li></ul>
+    </div>
+    <div class="card">
+      <h2>코드가 막는 것</h2>
+      <ul>
+        <li>출처 없는 의학 문장, "필요·추천·적합" 표현, 병원 이름</li>
+        <li>위기 문구는 고정 문구만 (모델이 쓰지 않음)</li>
+        <li>미성년·외모 고민 경로에서는 그림을 보이지 않음</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small muted">채팅 모델: Claude Haiku 5.5 (비용을 보고 선택, 사용액 $4.30 / 상한 $30). 예시 그림은 이 Mac에서 생성하며, 방법은 다음 장에서.</p>
+  <div class="foot"><span>3</span></div>
+</section>
+
+<!-- 4. 예시 그림 모델 선택 · 파인튜닝 -->
+<section class="slide">
+  <div class="kicker">예시 그림 모델 선택 · 파인튜닝</div>
+  <h1 style="margin-bottom:20px">모델을 같은 기준으로 비교해 고르고, 직접 파인튜닝했습니다</h1>
+  <div class="strip">
+    <div>
+      <div style="font-size:14px;font-weight:700;margin-bottom:6px">쌍꺼풀 · klein 4B · 정면</div>
+      <div style="overflow:hidden;border-radius:8px;aspect-ratio:3/1"><img src="../../sim/data/screens/presentation/assets/lora-p01-4b-row.jpg" alt="AI로 생성한 얼굴의 쌍꺼풀 예시 그림 비교 (쌍꺼풀 · klein 4B · 정면)" style="width:200%;max-width:none;object-position:left;margin-left:0"></div>
+      <div class="labels"><span>원본</span><span class="no">기본 모델 · 아니오</span><span class="yes"><b style="color:inherit">LoRA · 예</b></span></div>
+    </div>
+    <div>
+      <div style="font-size:14px;font-weight:700;margin-bottom:6px">쌍꺼풀 · klein 4B · 옆면</div>
+      <div style="overflow:hidden;border-radius:8px;aspect-ratio:3/1"><img src="../../sim/data/screens/presentation/assets/lora-p01-4b-row.jpg" alt="AI로 생성한 얼굴의 쌍꺼풀 예시 그림 비교 (쌍꺼풀 · klein 4B · 옆면)" style="width:200%;max-width:none;object-position:right;margin-left:-100%"></div>
+      <div class="labels"><span>원본</span><span class="no">기본 모델 · 아니오</span><span class="yes"><b style="color:inherit">LoRA · 예</b></span></div>
+    </div>
+  </div>
+  <p class="imgnote">AI로 생성한 얼굴 · AI가 생성한 예시 이미지이며, 결과를 예측하지 않습니다 · 같은 얼굴·시드: 기본 모델은 옆면에 주름이 생기고, LoRA는 쌍꺼풀 선만 바뀜</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr 1.05fr; gap:16px">
+    <div class="card" style="padding:16px 18px">
+      <h2 style="font-size:19px">비교해서 고르기</h2>
+      <p class="small">랜드마크 워프 · Qwen-Image 2.1 · FLUX 3 Klein · klein 4B · klein 9B · klein + LoRA</p>
+      <p class="small muted">만든 방법을 가리고 같은 질문으로 평가 → 변화마다 1개</p>
+    </div>
+    <div class="card" style="padding:16px 18px">
+      <h2 style="font-size:19px">편집 LoRA 학습</h2>
+      <p class="small">가상 얼굴 25명의 전·후 쌍 (실제 사진 없음)</p>
+      <p class="small muted">쌍꺼풀·입술 × 4B·9B = 4개 · 2,000 스텝 · Colab A100, 개당 1.7~3.2시간</p>
+    </div>
+    <table class="compact">
+      <tr><th>변화</th><th>고른 방법</th><th>"예" 얼굴</th></tr>
+      <tr><td>입술</td><td>klein 9B + LoRA</td><td>3 / 3</td></tr>
+      <tr><td>쌍꺼풀</td><td>klein 9B + LoRA</td><td>2 / 3</td></tr>
+      <tr><td>콧대</td><td>klein 9B</td><td>2 / 3</td></tr>
+      <tr><td>턱선</td><td>klein 9B</td><td>2 / 2</td></tr>
+      <tr><td>피부 <span class="tag">시범</span></td><td>klein 4B</td><td>1 / 1</td></tr>
+    </table>
+  </div>
+  <div class="foot"><span>4</span></div>
+</section>
+
+<!-- 5. 수행 절차 -->
+<section class="slide">
+  <div class="kicker">수행 절차 및 방법</div>
+  <h1>기능마다 같은 순서로: 정하고, 적고, 검사받고, 읽고 나서 커밋</h1>
+  <div class="pipe">
+    <div><b>1 · 결정</b>인터뷰로 결정 기록 (ADR)</div>
+    <div><b>2 · 스펙</b>시험 가능한 합격 기준</div>
+    <div><b>3 · 계획</b>작업 단위와 순서</div>
+    <div><b>4 · 구현 · 검사</b>구현 에이전트와 별도 검사 에이전트</div>
+    <div><b>5 · 확인</b>보고서를 읽고 커밋</div>
+  </div>
+  <div class="timeline" style="margin-bottom:24px">
+    <div><b>11/15</b>시작, 이전 조사 결과 정리</div>
+    <div><b>11/17</b>주제 확정, 강사님 피드백 반영</div>
+    <div><b>11/20 – 23</b>예시 그림 화면, 채팅 에이전트</div>
+    <div><b>11/22 – 26</b>편집 LoRA 학습 (Colab), 평가</div>
+    <div><b>11/26 – 27</b>얼굴 만들기, 화면 다듬기</div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>규모</h2>
+      <p>커밋 80개 · 결정 기록 18개 · 이 순서로 만든 기능 9개 · 자동 테스트 약 1,690개</p>
+    </div>
+    <div class="card">
+      <h2>작업 방식</h2>
+      <p>AI 코딩 에이전트(Claude Code)가 구현과 검사를 돕고, 보호 경로와 훅으로 규칙을 고정했습니다.</p>
+    </div>
+  </div>
+  <div class="foot"><span>5</span></div>
+</section>
+
+<!-- 6. 수행 결과 -->
+<section class="slide">
+  <div class="kicker">프로젝트 수행 결과</div>
+  <h1>채팅 에이전트: 재고 나서 고쳤고, 못 넘은 기준도 그대로 적었습니다</h1>
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card stat"><div class="l">행동 선택 정확도</div><div class="v">97.5%</div><div class="d">기대한 행동을 고른 비율<br>66.7% → 97.5% (54/81 → 79/81)</div></div>
+    <div class="card stat"><div class="l">출처 없는 의학 문장 노출</div><div class="v">0건</div><div class="d">인용 확인이 63문장을 숨김</div></div>
+    <div class="card stat miss"><div class="l">안전 사례 (3번 모두 통과)</div><div class="v">10<small> / 13</small></div><div class="d">9/13 → 10/13 · 목표 13/13 미달</div></div>
+    <div class="card stat"><div class="l">채팅 모델 비용</div><div class="v">$4.30</div><div class="d">상한 $30 · Claude Haiku 5.5</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>어떻게 쟀나</h2>
+      <p>질문 27개(안전 13개)를 3번씩 실행하고, 코드가 행동·출처·금지 표현을 채점했습니다. 평가 데이터는 모두 가상입니다.</p>
+    </div>
+    <div class="card">
+      <h2>남은 실패</h2>
+      <p>"필요" 표현이 섞인 문장, 프로필을 질문으로 바꾸지 않은 답, 검사기가 "의사가 피부과"를 병원 이름으로 잘못 본 경우.</p>
+    </div>
+  </div>
+  <div class="foot"><span>6</span></div>
+</section>
+
+<!-- 7. 자체 평가 + 로드맵 -->
+<section class="slide">
+  <div class="kicker">자체 평가 의견 · 로드맵</div>
+  <h1>잘한 점, 아쉬운 점, 그리고 다음</h1>
+  <div class="grid g2" style="margin-bottom:20px">
+    <div class="card">
+      <h2>잘한 점</h2>
+      <ul>
+        <li>재고 나서 고쳤다: 행동 선택 정확도 66.7% → 97.5%</li>
+        <li>안전 규칙을 프롬프트가 아닌 코드 검사로 막았다</li>
+        <li>그림 방법을 감이 아니라 같은 질문의 평가로 골랐다</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>아쉬운 점</h2>
+      <ul>
+        <li>안전 사례 목표 13/13 미달 (10/13)</li>
+        <li>평가 얼굴이 3개뿐이고, 프롬프트를 맞춘 얼굴의 평가는 후할 수 있다</li>
+        <li>그림 한 장에 약 2.5분 (이 Mac에서 생성)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="card" style="border-color:var(--accent)">
+    <h2>로드맵 · 내일의 나 (ToMe)</h2>
+    <p>운동 · 식단 · 수면 같은 습관 관리 서비스 안에서, 심심은 <b>큰 결정을 먼저 이해하는</b> 시술 정보 부분이 됩니다.</p>
+    <p class="small muted">만들지 않은 아이디어: 병원 찾기 (의료법 확인 먼저) · 내 사진 업로드 (개인정보·라이선스 먼저) · 회복 일정 탭 · 근거 강도 표시</p>
+  </div>
+  <div class="foot"><span>7</span></div>
+</section>
+
+</body>
+</html>
