@@ -9,7 +9,7 @@ git status --short:
 
 # Common rules for every face-builder unit (worker and critic)
 
-Repo: /Users/sunkeunoh/Documents/plastic-surgery-sim (branch main). Do NOT commit, push, amend, or stash.
+Repo: this repository (branch main). Do NOT commit, push, amend, or stash.
 Spec: docs/face-builder-spec.md. Plan: docs/face-builder-plan.json (read your unit's goal, method, verification, files, forbidden in full there; do not edit plan.json — the orchestrator owns it).
 Glossary: GLOSSARY.md (use its terms for names). ADRs: docs/adr/ (your unit's `adrs` list; never contradict them).
 Project rules: CLAUDE.md in the repo root. Key ones:
@@ -21,9 +21,9 @@ Project rules: CLAUDE.md in the repo root. Key ones:
 - Never commit images/logs/usage/DB/.env; new data files go under git-ignored paths (check with git check-ignore).
 - Protected: GLOSSARY.md, docs/adr/, existing files in sim/tests/ (add new test files only; never edit/delete existing tests — if one must change, STOP and report), tests/cases/, .env*, .claude/settings.json, sim/placeholders.json (has an unrelated uncommitted owner change; never touch or revert it), docs/face-builder-spec.md.
 - Frontend work: verify with built-in browser screenshots saved to sim/data/screens/face-builder/ (git-ignored).
-Scratchpad for throwaway scripts: /private/tmp/claude-501/-Users-sunkeunoh-Documents-plastic-surgery-sim/a8927708-5d13-483e-b333-ba8fa7a56a2d/scratchpad
+Scratchpad for throwaway scripts: the session's scratchpad folder (outside the repo)
 Test command: .venv/bin/python -W ignore -m unittest discover -s sim/tests
-Previous unit interfaces: see /private/tmp/claude-501/-Users-sunkeunoh-Documents-plastic-surgery-sim/a8927708-5d13-483e-b333-ba8fa7a56a2d/scratchpad/interfaces.md (approved units only).
+Previous unit interfaces: see interfaces.md in the session's scratchpad folder (approved units only).
 
 # Approved unit interfaces
 
