@@ -56,3 +56,41 @@ Collected 2026-11-26 from `docs/open-questions.md` and the specs' out-of-scope l
 | Photo at sign-up | Optional photo (upload or camera) linked to the account at sign-up, used by the simulator and the chat agent | Today photos are never linked to accounts or sent to any API (ADR 0017); chat-agent use would send a face to an API | Rule change and privacy check first, then 1 grill + 1 run |
 | Face-area-clear check | Retake hint when a hand, hair or an object covers part of the face | MediaPipe still guesses landmarks under a hand; needs a hand or occlusion detector (UNVERIFIED) | Small research + 1 run |
 | Face builder: reliable live builds | The face builder (ADR 0015, 0016) is built and tested on fakes, but the first live build on 2026-11-27 made 9 front photos (USD 0.19) and none passed, so no face came out. Next: a front fix line for "not facing the camera" (the agent reused the profile line "turn fully to 90 degrees", which turned later fronts sideways), a code guard so profile fix lines are never used on a front, and a look at how strict the jaw check is ("broad square jaw" failed three times) | Found the morning of the presentation; no time to fix and re-test. The front-only 3% frontal limit stays, since the illustration methods were tuned on faces within it | Small: 1 run (fix line + guard + tests), then 1-2 live builds of about USD 0.2-0.5 each |
+
+## Feedback after the presentation (TODO)
+
+Received 2026-11-29 from the presentation and the instructor. Not decisions yet: each item goes through `/grill-with-docs` first, and items 1 and 2 likely need an ADR.
+
+Suggested order: 3 (smallest, low risk) → 2 (most value) → 1 (needs new sources).
+
+### 1. Side-effect cases (부작용 사례)
+
+> 추후 더 규모가 큰 서비스로 이어질 경우, 의료랑 관련된 주제이다 보니 부작용 사례들이 더 도움될 수 있다
+
+- [ ] Find side-effect case sources on allow-listed sites: 한국의료분쟁조정중재원 case collections, 한국소비자원 피해 사례, MFDS side-effect pages.
+- [ ] Check each source's license before adding it (UNVERIFIED for case collections).
+- [ ] Owner approves the new sources; add them to the knowledge base (ADR 0009: original saved text, cited, no LLM summary).
+- [ ] Add test questions about side effects to the eval set.
+- Keep: general information only, always cited. Never "your risk is X" (ADR 0010). No generated side-effect images (could mislead or scare).
+- Check: the sources stay under the 100K-token prompt limit (pricing jumps above it).
+
+### 2. Several illustrations per procedure instead of one
+
+> 시술/수술하는 병원마다 결과의 변동폭이 크니, 한 가지 시술/수술에 대한 하나의 결과만이 아닌 여러 가지의 결과를 보여주면 더 좋을 수 있다
+
+- [ ] Decide how to make the variety: different seeds, strengths, or both (e.g. subtle / moderate / clear).
+- [ ] Decide how many (e.g. 3) and precompute them for the built-in faces (about 143 s per view on the Mac, so about 15 min per change for 3 × front + profile).
+- [ ] Rate the extra illustrations blind, like the current ones.
+- [ ] UI: show them side by side with wording that results vary.
+- Keep: label every image "AI-generated illustration, not a prediction". The spread comes from the AI model, not from real clinic data, so never present it as a statistical range of outcomes.
+
+### 3. A better response than refusing hard photos
+
+> 너무 틀어진 각도 등 infer 하기 힘든 사진이 들어온 경우 그저 거부하는게 아닌, 다른 반응도 있으면 좋을 수 있다
+
+- [ ] Specific retake hint from the measured head angle (e.g. "고개를 왼쪽으로 조금 더 돌려 주세요"), using the 478 landmarks the photo check already has.
+- [ ] Front-only mode when the profile photo fails.
+- [ ] Automatic straightening for small tilts (roll) only.
+- [ ] Offer a built-in face as a fallback.
+- [ ] Hint texts go in the strings file; add tests for each new photo-check result.
+- Keep: truly extreme angles are still refused, with the reason and a next step. No guessing from a bad photo.
