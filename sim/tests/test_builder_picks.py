@@ -63,8 +63,9 @@ class TableFile(unittest.TestCase):
         cls.table = P.load_table()
         cls.strings = read_json("strings.json")
 
-    def test_status_is_draft(self):
-        self.assertEqual(self.doc["status"], "DRAFT")
+    def test_status_is_approved(self):
+        # 주인이 2026-11-27 에 승인했다 (커밋 1304c6b)
+        self.assertEqual(self.doc["status"], "APPROVED")
         self.assertIn("approves", self.doc["_note"])
 
     def test_traits_in_order(self):

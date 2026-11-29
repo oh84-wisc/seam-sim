@@ -547,7 +547,8 @@ class ConfigAndSafety(unittest.TestCase):
             self.assertIn(ct, AGENT_CFG["effort"])
 
     def test_builder_config_agent_section(self):
-        self.assertEqual(TABLE["status"], "DRAFT")
+        # 주인이 2026-11-27 에 승인했다 (커밋 1304c6b)
+        self.assertEqual(TABLE["status"], "APPROVED")
         limits, prompt = build.agent_settings(TABLE)
         self.assertEqual((limits["max_images"], limits["max_retries_per_image"], limits["target_candidates"]),
                          (12, 2, 3))

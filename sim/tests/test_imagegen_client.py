@@ -74,8 +74,9 @@ class ConfigShape(unittest.TestCase):
         self.assertTrue(cfg["model"].startswith("gpt-image-2.5"))
         for k in ("text_input", "image_input", "output"):
             self.assertGreater(cfg["rates_usd_per_million"][k], 0)
-        # 요금과 모델은 OpenAI 페이지에서 다시 확인하라는 표시가 있다
-        self.assertIn("RE-CHECK", cfg["rates_note"].upper())
+        # 주인이 승인했고, 요금은 OpenAI 페이지와 비교해 일부러 높게 잡았다는 표시가 있다
+        self.assertEqual(cfg["status"], "APPROVED")
+        self.assertIn("SAFE SIDE", cfg["rates_note"].upper())
         self.assertIn("RE-CHECK", cfg["_note"].upper())
 
     def test_missing_field_refused(self):
