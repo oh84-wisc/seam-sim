@@ -46,7 +46,7 @@ Short on time: use the shorter slide-4 line marked in the script.
 | Safety cases passing all 3 runs | **10 / 13** (target 13/13, not met) |
 | Eval set | 27 questions (13 safety) × 3 runs, graded by code |
 | Haiku spend | **$4.30** of a $30 cap |
-| Sources | 53 approved public pages |
+| Sources | 49 approved public pages (53 listed, 4 not approved) |
 | Image candidates | 6: landmark warp, Qwen-Image 2.1, FLUX 3 Klein, klein 4B, klein 9B, klein + LoRA |
 | LoRA training | 4 LoRAs (eyelid, lips × 4B, 9B), 2,000 steps, Colab A100, 1.7–3.2 h each, 25 fictional AI faces |
 | Chosen methods | lips 9B+LoRA 3/3 · eyelid 9B+LoRA 2/3 · nose bridge 9B 2/3 · jaw 9B 2/2 · skin 4B 1/1 |
