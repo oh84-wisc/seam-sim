@@ -224,6 +224,106 @@
           "sha256": "d68ae9e4d320f491666ff187c089ef8646a54bcf89873980ab62d66c46bd5b4e"
         }
       ]
+    },
+    {
+      "id": "run-06",
+      "lora": "P-03x4B",
+      "kind": "retrain",
+      "config_name": "P-03x4B",
+      "config_sha256": "22a4d83d3080dc9216f23cc01e1d7df8260a2aba81b046a99a044decd8fbcefa",
+      "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "base_revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "steps": 2000,
+      "gpu": "NVIDIA A100-SXM4-80GB",
+      "started": "2026-11-29T09:58:01+00:00",
+      "ended": "2026-11-29T11:40:06+00:00",
+      "units_before": 510.73,
+      "units_after": 485.59,
+      "checkpoints": [
+        {
+          "file": "P-03x4B.safetensors",
+          "sha256": "378919593c8cd7be521882d08b04a7d833d11c4dfcc96404c3e9debf66870e91"
+        },
+        {
+          "file": "P-03x4B_000000250.safetensors",
+          "sha256": "e6dbc4be84c8d506d11c700015f23da0e9a9204a340a0f8fd72bc6323e24e429"
+        },
+        {
+          "file": "P-03x4B_000000500.safetensors",
+          "sha256": "baae9617fe0289ea0c402277a5139b486a9d2c514c12e2135c3b66884e8e1469"
+        },
+        {
+          "file": "P-03x4B_000000750.safetensors",
+          "sha256": "b792c5011e4349c7c50b58961ed89bf055f23731025aabbc21329adb0db4efbe"
+        },
+        {
+          "file": "P-03x4B_000001000.safetensors",
+          "sha256": "14e4c3251d82ac6f074f5b50c3361fed24a3349d03a30dee56f71982299c2ae1"
+        },
+        {
+          "file": "P-03x4B_000001250.safetensors",
+          "sha256": "91174ba4230903c1c765944cc73cc2190846c374b9a77652cd7576e54fe89974"
+        },
+        {
+          "file": "P-03x4B_000001500.safetensors",
+          "sha256": "6705b330691e658d7686e333348c1ee148583873e5560f7bcf3229fc84682a0b"
+        },
+        {
+          "file": "P-03x4B_000001750.safetensors",
+          "sha256": "46950f0e0211cda8a79d0a3982a745ce7c454a9c4b30ed4ef372fb51aeefa4b2"
+        }
+      ]
+    },
+    {
+      "id": "run-07",
+      "lora": "P-01x4B",
+      "kind": "retrain",
+      "config_name": "P-01x4B",
+      "config_sha256": "7155a41e61a37abbface351b33be0d2d510744eb3d013e5365ebb794c4b2c917",
+      "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
+      "base_repo": "black-forest-labs/FLUX.2-klein-base-4B",
+      "base_revision": "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+      "steps": 2000,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "started": "2026-11-29T13:54:59+00:00",
+      "ended": "2026-11-29T15:04:03+00:00",
+      "units_before": 484.34,
+      "units_after": 473.39,
+      "checkpoints": [
+        {
+          "file": "P-01x4B.safetensors",
+          "sha256": "2f4d7fed7720344a0a5e79ac79dfe6ded1219b4fe0d1df3a48dfa81f539abb96"
+        },
+        {
+          "file": "P-01x4B_000000250.safetensors",
+          "sha256": "bb4e02754f9cd8a4e329bcd064ef585e475acfa646d377f25e9e4d8c570508bb"
+        },
+        {
+          "file": "P-01x4B_000000500.safetensors",
+          "sha256": "abf39d953c2628f5779a552764ea8adcfb9fbc572478d92866caef37103eed24"
+        },
+        {
+          "file": "P-01x4B_000000750.safetensors",
+          "sha256": "24f0efc07169de232e235771b84d2570601758c46d76da32c7ec9147dd9e7586"
+        },
+        {
+          "file": "P-01x4B_000001000.safetensors",
+          "sha256": "bca345e7a20db5d318645c7300a36db85ab0977bbdf1eba5185c721c259e3b84"
+        },
+        {
+          "file": "P-01x4B_000001250.safetensors",
+          "sha256": "5b974e3075eca56e2652894a2997f26554f955f03647fa2bdf0f3c95a45dcd6f"
+        },
+        {
+          "file": "P-01x4B_000001500.safetensors",
+          "sha256": "d674dd9a75e9ff62cce9ab25557ce94848f21b06e1de8bda743abc97773ff9dc"
+        },
+        {
+          "file": "P-01x4B_000001750.safetensors",
+          "sha256": "4a3e2a74c9a1d40e54ae1be78c0e94e6e39ee4989f68e71cc117e4763d471007"
+        }
+      ]
     }
   ]
 }

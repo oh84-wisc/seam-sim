@@ -93,14 +93,27 @@ def _sha256_bytes(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def training_config(cfg, vc, model, steps=None, name=None):
-    """ai-toolkit 학습 설정 dict 하나. LoRA 4개는 모델(repo, 리비전, arch), 데이터셋, 이름만 다르다."""
+def training_config(cfg, vc, model, steps=None, name=None, experiment=None):
+    """ai-toolkit 학습 설정 dict 하나. LoRA 4개는 모델(repo, 리비전, arch), 데이터셋, 이름만 다르다.
+
+    experiment: None 이거나 실험 이름 (cfg["experiments"] 의 키). 실험이면 그 실험의 설정 값으로 바꾸고
+    meta 에 실험 이름과 바꾼 값을 적는다. None 이면 예전과 글자 하나 다르지 않은 설정을 만든다.
+    """
     lo = cfg["loras"][lora_config.lora_id(vc, model)]
     s = cfg["settings"]
+    changed = None
+    if experiment is not None:
+        exp = cfg["experiments"][experiment]
+        if exp["lora"] != lora_config.lora_id(vc, model):
+            raise PackError("experiment %s is for %s, not %s" % (experiment, exp["lora"], lora_config.lora_id(vc, model)))
+        # 공통 설정을 복사한 뒤 실험 값만 바꾼다 (공통 설정 원본은 그대로)
+        changed = dict(exp["settings"])
+        s = dict(s)
+        s.update(changed)
     steps = s["steps"] if steps is None else steps
     # 저장 간격은 전체 단계 수보다 클 수 없다 (짧은 확인 실행이면 끝에서 한 번 저장)
     save_every = min(s["checkpoint_interval"], steps)
-    return {
+    out = {
         "job": "extension",
         "config": {
             "name": name or lora_config.lora_id(vc, model),
@@ -133,14 +146,23 @@ def training_config(cfg, vc, model, steps=None, name=None):
         "meta": {"name": "[name]", "version": "1.0", "base_revision": lo["base_revision"],
                  "ai_toolkit_commit": cfg["ai_toolkit_commit"], "note": NOTE},
     }
+    if changed is not None:
+        # 나중에 설정 파일만 봐도 어떤 실험인지 알 수 있게 적어 둔다
+        out["meta"]["experiment"] = experiment
+        out["meta"]["experiment_settings"] = changed
+    return out
 
 
 def _json_bytes(x):
     return (json.dumps(x, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def plan_members(doc, folder, cfg):
-    """압축 파일에 넣을 것들. -> [(압축 안 이름, 디스크 경로 Path 또는 bytes)] (manifest 는 빼고)."""
+def plan_members(doc, folder, cfg, experiment=None):
+    """압축 파일에 넣을 것들. -> [(압축 안 이름, 디스크 경로 Path 또는 bytes)] (manifest 는 빼고).
+
+    experiment 가 있으면 그 실험의 LoRA 설정 파일만 실험 값으로 만든다 (다른 설정과 그림은 같다).
+    """
+    exp_lora = cfg["experiments"][experiment]["lora"] if experiment is not None else None
     folder = Path(folder)
     made = [f for f in doc["faces"] if f["status"] == "made"]
     members = []
@@ -156,8 +178,9 @@ def plan_members(doc, folder, cfg):
                                 lora_config.caption_for(vc, v, cfg).encode("utf-8")))
     for vc in lora_config.LORA_CHANGES:
         for model in sorted(lora_config.MODEL_BASE_METHODS):
+            use = experiment if lora_config.lora_id(vc, model) == exp_lora else None
             members.append(("%s/%s%s" % (CONFIG_FOLDER, config_name(vc, model), CONFIG_EXT),
-                            _json_bytes(training_config(cfg, vc, model))))
+                            _json_bytes(training_config(cfg, vc, model, experiment=use))))
     pc = training_config(cfg, PIPELINE_CHECK_CHANGE, PIPELINE_CHECK_MODEL, steps=cfg["settings"]["pipeline_check_steps"],
                          name="%s-%s" % (PIPELINE_CHECK, lora_config.lora_id(PIPELINE_CHECK_CHANGE, PIPELINE_CHECK_MODEL)))
     members.append(("%s/%s%s" % (CONFIG_FOLDER, PIPELINE_CHECK, CONFIG_EXT), _json_bytes(pc)))
@@ -185,10 +208,17 @@ def _guard_registry(doc, members, ids):
             raise PackError("refused: %s holds rated sample face id %s" % (arc, hit[0]))
 
 
-def build_pack(doc, folder, data_root=None, cfg=None, registry_path=None, say=print):
+def pack_folder(experiment=None):
+    """묶음 폴더 이름: 보통은 lora-pack, 실험이면 lora-pack-<실험 이름> (보통 묶음을 덮어쓰지 않게)."""
+    return PACK_FOLDER if experiment is None else "%s-%s" % (PACK_FOLDER, experiment)
+
+
+def build_pack(doc, folder, data_root=None, cfg=None, registry_path=None, say=print, experiment=None):
     """검사 후 묶음을 쓴다.
 
     doc: training_faces.load_list() 결과. folder: 학습 얼굴 그림 폴더. data_root: 기본 sim/data.
+    experiment: 실험 이름 (lora_config.json 의 experiments). 주면 <data root>/lora-pack-<이름>/lora-pack.zip 에 쓰고,
+    그 실험의 LoRA 설정 파일만 다르다. 압축 파일 이름은 같아서 노트북은 그대로 쓴다.
     -> {"archive": Path, "pairs": {"P-01": n, "P-03": n}, "faces": [made id], "files": n (manifest 포함),
         "manifest": dict}
     문제가 있으면 PackError (아무 파일도 쓰지 않음). 실패하면 임시 파일을 지운다.
@@ -200,7 +230,9 @@ def build_pack(doc, folder, data_root=None, cfg=None, registry_path=None, say=pr
     if not made:
         raise PackError("no made training faces; nothing was written")
     cfg = lora_config.load_lora_config() if cfg is None else cfg
-    members = plan_members(doc, folder, cfg)
+    if experiment is not None and experiment not in cfg["experiments"]:
+        raise PackError("unknown experiment %r; known: %s" % (experiment, sorted(cfg["experiments"]) or "none"))
+    members = plan_members(doc, folder, cfg, experiment)
     _guard_registry(doc, members, registry_ids(registry_path))
 
     # manifest: 모든 파일의 크기와 SHA-256 (그림은 한 번씩 읽어 해시를 잰다)
@@ -210,9 +242,12 @@ def build_pack(doc, folder, data_root=None, cfg=None, registry_path=None, say=pr
         files.append({"path": arc, "size": len(b), "sha256": _sha256_bytes(b)})
     manifest = {"_note": NOTE, "ai_toolkit_commit": cfg["ai_toolkit_commit"], "faces": made,
                 "pairs": {vc: len(made) * len(tf.VIEWS) for vc in tf.TRAINED_CHANGES}, "files": files}
+    if experiment is not None:
+        # 실험 묶음이라는 표시 (보통 묶음의 manifest 는 예전 그대로)
+        manifest["experiment"] = {"name": experiment, **cfg["experiments"][experiment]}
 
     # 임시 파일에 다 쓴 뒤 이름을 바꾼다: 중간에 실패하면 묶음이 남지 않는다
-    out_dir = paths.data_root(data_root) / PACK_FOLDER
+    out_dir = paths.data_root(data_root) / pack_folder(experiment)
     made_dir = not out_dir.exists()
     out_dir.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".lora-pack-", suffix=".tmp", dir=str(out_dir))
@@ -233,5 +268,8 @@ def build_pack(doc, folder, data_root=None, cfg=None, registry_path=None, say=pr
         raise
     say("wrote %s (%d faces, %d pairs per change, %d files)" % (archive, len(made), len(made) * len(tf.VIEWS),
                                                                 len(members) + 1))
+    if experiment is not None:
+        say("experiment %s: only %s's config differs (%s)" % (experiment, cfg["experiments"][experiment]["lora"],
+                                                             cfg["experiments"][experiment]["settings"]))
     return {"archive": archive, "pairs": manifest["pairs"], "faces": made, "files": len(members) + 1,
             "manifest": manifest}

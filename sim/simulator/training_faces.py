@@ -334,14 +334,26 @@ def main(argv=None, say=print, list_path=None, folder=None):
     """명령 실행. list_path, folder 는 테스트가 가상 목록과 임시 폴더를 넣을 때만 쓴다."""
     argv = list(sys.argv[1:] if argv is None else argv)
     data_root = None
-    if argv[:1] == ["pack"] and argv[1:2] == ["--data-root"] and len(argv) == 3:
-        data_root, argv = argv[2], argv[:1]
+    experiment = None
+    # pack 뒤의 선택 인자: --data-root DIR, --experiment NAME (순서 상관없이, 각각 한 번씩)
+    if argv[:1] == ["pack"]:
+        rest, ok = argv[1:], True
+        while rest and ok:
+            if rest[0] == "--data-root" and len(rest) >= 2 and data_root is None:
+                data_root, rest = rest[1], rest[2:]
+            elif rest[0] == "--experiment" and len(rest) >= 2 and experiment is None:
+                experiment, rest = rest[1], rest[2:]
+            else:
+                ok = False
+        argv = ["pack"] if ok else argv
     if argv not in (["check"], ["page"], ["pack"]):
-        say("usage: training_faces.py check | page | pack [--data-root DIR]\n"
+        say("usage: training_faces.py check | page | pack [--data-root DIR] [--experiment NAME]\n"
             "  check: checks the files in sim/data/training-faces against sim/training_faces.json (writes nothing)\n"
             "  page:  writes the copy page to sim/data/training-faces/" + PAGE_FILE + "\n"
             "  pack:  runs check, then (only if there is no problem) writes <data root>/lora-pack/lora-pack.zip\n"
-            "         with the P-01 and P-03 datasets, the ai-toolkit configs and a manifest (data root: sim/data)")
+            "         with the P-01 and P-03 datasets, the ai-toolkit configs and a manifest (data root: sim/data)\n"
+            "         --experiment NAME: a separate pack in <data root>/lora-pack-NAME/ where only that\n"
+            "         experiment's LoRA config differs (experiments are listed in sim/lora_config.json)")
         return 2
     doc = load_list(list_path)
     faces = Path(folder) if folder is not None else paths.REPO_ROOT / doc["folder"]
@@ -355,7 +367,7 @@ def main(argv=None, say=print, list_path=None, folder=None):
         # 여기서만 불러온다 (lora_pack 이 이 모듈을 불러오므로 서로 맞물리지 않게)
         from simulator import lora_pack
         try:
-            lora_pack.build_pack(doc, faces, data_root=data_root, say=say)
+            lora_pack.build_pack(doc, faces, data_root=data_root, say=say, experiment=experiment)
         except lora_pack.PackError as e:
             say("pack refused: %s" % e)
             return 1

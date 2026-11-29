@@ -82,5 +82,19 @@
   "ai_toolkit_commit": "73c84b091dd0f5647fc6a4b59122a2efc1c8147b",
   "ai_toolkit_commit_source": "Head of main from https://api.github.com/repos/ostris/ai-toolkit/commits/main (read 2026-11-22, committed 2026-11-18). At this commit config/examples/ has no klein edit example (only flux, flux kontext and qwen image edit), so the settings above come from Black Forest Labs' guide and docs.",
   "unit_cap": 400,
-  "max_retrains_per_lora": 1
+  "max_retrains_per_lora": 1,
+  "experiments": {
+    "_note": "Opt-in retrains that change one setting of one LoRA (owner decision 2026-11-29). The normal pack never uses these; `training_faces.py pack --experiment NAME` writes a separate pack to <data root>/lora-pack-NAME/lora-pack.zip in which only that LoRA's config differs. The run keeps the LoRA's name (e.g. P-01x4B), is recorded with --kind retrain, and its config_sha256 tells it apart from the first run.",
+    "P-01x4B-512": {
+      "lora": "P-01x4B",
+      "purpose": "A/B test: train the P-01 4B edit LoRA at 512 px instead of 1024 px, all else equal, and compare with run-04 (1024 px) on the same faces and seeds.",
+      "settings": {
+        "resolution": {
+          "value": 512,
+          "verified": true,
+          "settings_source": "https://huggingface.co/blog/black-forest-labs/flux-2-klein-lora (the guide's edit example trains at resolution [512]; 'match your source; bucketing higher just upscales')"
+        }
+      }
+    }
+  }
 }

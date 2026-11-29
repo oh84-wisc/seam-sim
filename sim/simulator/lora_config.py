@@ -26,6 +26,10 @@ INT_SETTINGS = ("rank", "rank_alpha", "conv_rank", "conv_alpha", "steps",
 FORBIDDEN_CAPTION_WORDS = ("수술", "시술", "필러", "쌍꺼풀", "보톡스", "surgery", "surgical",
                            "procedure", "filler", "blepharoplasty", "botox", "injection")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
+# 실험(experiment): 한 LoRA 의 다시 학습에서 설정 하나만 바꾼다. 바꿀 수 있는 설정은 이것뿐이다.
+EXPERIMENT_SETTINGS = ("resolution",)
+# 실험 이름은 폴더 이름에 들어가므로 글자, 숫자, 빼기표만 쓴다
+EXPERIMENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 
 
 class LoraConfigError(ConfigError):
@@ -117,6 +121,46 @@ def _validate_settings(doc, file):
     return values
 
 
+def _validate_experiments(doc, file, lora_ids):
+    """선택 항목 "experiments" 를 검사한다 -> {이름: {"lora": id, "settings": {설정: 값}}}.
+
+    없으면 빈 dict. 각 실험은 있는 LoRA 하나를 가리키고, EXPERIMENT_SETTINGS 안의 설정만 바꾼다.
+    값마다 출처 URL 이 있어야 하고, 출처에서 읽지 못한 값은 UNVERIFIED 표시가 있어야 한다 (settings 와 같은 규칙).
+    """
+    exps = doc.get("experiments")
+    if exps is None:
+        return {}
+    _check(isinstance(exps, dict), file, "experiments", "must be an object")
+    out = {}
+    for name, e in exps.items():
+        if name.startswith("_"):
+            continue   # "_note" 같은 설명 칸은 건너뛴다
+        p = "experiments.%s" % name
+        _check(bool(EXPERIMENT_NAME.match(name)), file, p, "name may use only letters, digits and '-'")
+        _check(isinstance(e, dict), file, p, "must be an object")
+        lora = _wrap(_str, e, "lora", file, p)
+        _check(lora in lora_ids, file, p + ".lora", "must be one of %s, got %r" % (lora_ids, lora))
+        _wrap(_str, e, "purpose", file, p)
+        settings, sf = _wrap(_get, e, "settings", file, p)
+        _check(isinstance(settings, dict) and settings, file, sf, "must be a non-empty object")
+        values = {}
+        for key, s in settings.items():
+            kp = "%s.%s" % (sf, key)
+            _check(key in EXPERIMENT_SETTINGS, file, kp, "only %s may change in an experiment" % list(EXPERIMENT_SETTINGS))
+            v, vf = _wrap(_get, s, "value", file, kp)
+            # 지금 바꿀 수 있는 설정은 모두 양의 정수다
+            _check(isinstance(v, int) and not isinstance(v, bool) and v > 0, file, vf, "must be a positive whole number")
+            verified, bf = _wrap(_get, s, "verified", file, kp)
+            _check(isinstance(verified, bool), file, bf, "must be true or false")
+            src = _wrap(_str, s, "settings_source", file, kp)
+            _check("https://" in src, file, kp + ".settings_source", "must name the URL it was read at (or should be checked at)")
+            if not verified:
+                _check("UNVERIFIED" in src, file, kp + ".settings_source", "an unverified setting must say UNVERIFIED")
+            values[key] = v
+        out[name] = {"lora": lora, "settings": values}
+    return out
+
+
 def validate_lora_config(doc, file="lora_config.json"):
     """설정 dict를 검사한다.
 
@@ -127,7 +171,8 @@ def validate_lora_config(doc, file="lora_config.json"):
         "ai_toolkit_commit": str, "unit_cap": int, "max_retrains_per_lora": int,
         "lora_ids": ["P-01x4B", "P-01x9B", "P-03x4B", "P-03x9B"],
         "loras": {lora id: {"visible_change", "model", "base_repo", "base_revision",
-                            "ai_toolkit_arch", "mac_base_method"}}}
+                            "ai_toolkit_arch", "mac_base_method"}},
+        "experiments": {name: {"lora": lora id, "settings": {name: value}}}   (없으면 {})}
     """
     _check(isinstance(doc, dict), file, "(file)", "must be a JSON object")
     caps = _validate_captions(doc, file)
@@ -154,6 +199,7 @@ def validate_lora_config(doc, file="lora_config.json"):
                 "ai_toolkit_arch": m["ai_toolkit_arch"],
                 "mac_base_method": m["mac_base_method"],
             }
+    experiments = _validate_experiments(doc, file, list(loras))
     return {
         "captions": {vc: {v: caps[vc][v] for v in VIEWS} for vc in LORA_CHANGES},
         "models": models,
@@ -164,6 +210,7 @@ def validate_lora_config(doc, file="lora_config.json"):
         "max_retrains_per_lora": retrains,
         "lora_ids": list(loras),
         "loras": loras,
+        "experiments": experiments,
     }
 
 
